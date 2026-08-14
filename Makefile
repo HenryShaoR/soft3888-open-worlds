@@ -10,7 +10,7 @@ frontend: .npm-installed
 	touch $@
 
 backend: .docker-built
-	docker run -p 8000:8000 backend
+	docker run --rm -p 8000:8000 backend
 
 .docker-built: $(shell find backend -type f ! -name '.docker-built')
 	docker build -t backend ./backend
