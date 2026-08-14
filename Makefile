@@ -5,7 +5,7 @@ all: frontend backend
 frontend: .npm-installed
 	npm --prefix ./frontend run dev
 
-.npm-installed: frontend/package.json frontend/package-lock.json
+.npm-installed: frontend/package.json
 	npm --prefix ./frontend install
 	touch $@
 
