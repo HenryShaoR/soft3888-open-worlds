@@ -21,6 +21,8 @@
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
 | **~~8~~** | — | — | — | — |
 
+Everyone automatically gets the roles of developer and tester
+
 **Submission Date:** DD/MM/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
@@ -38,89 +40,75 @@
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 7 Aug 2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** H04.01.156
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Ruiheng Shao
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xiang Li, Xieyu Huang
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** Xuhao Qiu
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
+During the tutorial, we looked through all available projects and decided our top 5 preferences. The order of the final preferences is:
 
-* Winnie Bear presented …  
-* Doraemon asked …
+1. P5
+2. P27
+3. P21
+4. P15
+5. P18
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+NA
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+NA
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+Wait for confirmation of the project allocated; contact with the assigned client.
 
 ## Out-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 11 Aug 2026, after the client meeting
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/89293847653
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Ruiheng Shao
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xiang Li, Xieyu Huang
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** 
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
+We have discussed about the client's requirements and possible tech stacks to use.
 
-* Winnie Bear presented …  
-* Doraemon asked …
+Fudong proposed that we can use MySQL/PostgreSQL as our database;
+Yuchen proposed that we can use git-like system as the world version control tool;
+Ruiheng proposed that we can use React to build the frontend and FastAPI to build the backend.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+The tech stack is finalised. 
+- React.js + TS is used to build the frontend; Tailwind CSS is used to apply styling;
+- Python + FastAPI is used to build the backend API endpoints;
+- SQL database is used as the DBMS.
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+NA
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+* Chengyi is responsible for building a high-fidelity prototype using Figma;
+* Yuchen and Ruiheng are responsible for developing the first web prototype using the Figma designs.
 
 ## Client Meeting
 
