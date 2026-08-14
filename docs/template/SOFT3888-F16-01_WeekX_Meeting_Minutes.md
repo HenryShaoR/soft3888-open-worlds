@@ -21,6 +21,8 @@
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
 | **~~8~~** | — | — | — | — |
 
+Everyone automatically gets the roles of developer and tester
+
 **Submission Date:** DD/MM/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
