@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-WORKDIR ./
+WORKDIR /app
 
 # Install dependencies first for better Docker layer caching
 COPY requirements.txt .
