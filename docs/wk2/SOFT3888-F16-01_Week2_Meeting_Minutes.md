@@ -12,11 +12,11 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 |  |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 |  |
-| **3**  | Fudong Chen | 540237920 | fche0907 |  |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Manager |
+| **2**  | Yuchen Liu | 540671263 | yliu0603 | Doomsayer |
+| **3**  | Fudong Chen | 540237920 | fche0907 | Tracker |
 | **4**  | Chengye Li | 540016705 | chli0861 |  |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Customer Liaison |
 | **6**  | Xiang Li | 530216124 | xili7505 |  |
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
 | **~~8~~** | — | — | — | — |
@@ -25,13 +25,13 @@
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
-| **7** | **What’s Next** |  |  |  |  |
+| **1** | What has been completed?  | NA | NA | NA | NA |
+| **2** | What is in progress?  | NA | NA | NA | NA |
+| **3** | What is working well?  | NA | NA | NA | NA |
+| **4** | What needs improvement?  | NA | NA | NA | NA |
+| **5** | Reminders  | NA | NA | NA | NA |
+| **6** | What needs to be completed before the next meeting?  | The first prototype and includes the login and the home page. | NA | Yuchen Liu and Henry Shap | NA |
+| **7** | Artifact | Low-Fidelity Prototype | NA | Chengye Li | NA |
 | **…** | …..   |  |  |  |  |
 
 ## In-Tutorial Meeting
