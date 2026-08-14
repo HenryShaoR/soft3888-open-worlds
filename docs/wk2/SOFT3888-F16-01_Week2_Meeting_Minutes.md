@@ -90,9 +90,9 @@ Wait for confirmation of the project allocated; contact with the assigned client
 
 We have discussed about the client's requirements and possible tech stacks to use.
 
-Fudong proposed that we can use MySQL/PostgreSQL as our database;
-Yuchen proposed that we can use git-like system as the world version control tool;
-Ruiheng proposed that we can use React to build the frontend and FastAPI to build the backend.
+- Fudong proposed that we can use MySQL/PostgreSQL as our database;
+- Yuchen proposed that we can use git-like system as the world version control tool;
+- Ruiheng proposed that we can use React to build the frontend and FastAPI to build the backend.
 
 ### Key Takeaways
 
@@ -114,114 +114,125 @@ NA
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 11 August 2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/89293847653
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Yuchen Liu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xiang Li, Xieyu Huang.
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** NA
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
+The first meeting with the client aimed for further clarification on the requirement provided. Our client first gave us a full description of the entire project including the project context and the functionalities he expected in the final product. Then, the following questions were asked:
 
-* Winnie Bear presented …  
-* Doraemon asked …
+1. What is a knowledge graph, are there any example of it?
+2. Suppose we have a world setting, but the user provides a prompt that contradicts the setting; what should the system do?
+3. How should the output be presented to users?
+4. Regarding to the requirement “Community editing with version control and permission management”, following questions were asked:
+   1. How can permission be set for a world, will it be similar to git?
+   2. Can other users fork a World?
+   3. What are some permissions that must be included?
+5. Regarding to the requirement “Search, visualisation and documentation of the completed system”, following questions are asked:
+   1. What should we search on, based on worldID or keywords?
+   2. What should we visualise, the knowledge graph or generated asset?
+   3. What should we document?
+6. Are there any legal constraints that should be taken into consideration?
+7. Should the generated content conforms with the game developing need? For example, generate a 3D Model that can be directly imported into Unreal Engine.
+ 
+Then, the estimated project cost is also presented to the client.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
+In general, we developed a basic understanding of the project, including its background, context, and purposes. We understand the major requirements and expected deliverables of this project. In addition, we identified the requirements and constraints that are fixed and cannot be changed, as well as the aspects where we have flexibility to make our own decisions. The clarification acts as part of the key takeaway and is listed as follows:
 
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+1. No legal regulation needs to be considered from a project perspective
+2. A good example for reference is “World Anvil”
+3. Client wishes us to deploy the product on localhost first
+4. More development-specific takeaways
+   1. No specific tech stack required
+   2. Each world serves as a git-like system; all contributors can make changes to a world but must be permitted by world owners
+   3. Forking a world is allowed, but must be permitted by world owners
+   4. World settings, characters and all information should be available to users, and presented in the style of Wiki
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+A meeting was held with the clients to discuss the brief requirements and scope of the project.
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+Schedule a catch-up meeting for further planning and prepare for the target deliverables for the next meeting.
 
 # Individual Progress Report
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 **Individual Progress Report**
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 **Individual Progress Report**
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 **Individual Progress Report**
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 **Individual Progress Report**
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 **Individual Progress Report**
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 **Individual Progress Report**
 
 ## Xieyu Huang (540313453)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** NA
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 
