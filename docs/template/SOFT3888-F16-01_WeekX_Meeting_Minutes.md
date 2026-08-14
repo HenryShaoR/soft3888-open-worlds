@@ -21,19 +21,9 @@
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
 | **~~8~~** | — | — | — | — |
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
-
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+Everyone automatically gets the roles of developer and tester
 
 **Submission Date:** DD/MM/2026
-
-### Weekly Group Meeting Minutes
-
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
-
-**Venue:** *\[place/zoom link\]*
-
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
@@ -45,6 +35,108 @@
 | **6** | What needs to be completed before the next meeting?  |  |  |  |  |
 | **7** | **What’s Next** |  |  |  |  |
 | **…** | …..   |  |  |  |  |
+
+## In-Tutorial Meeting
+
+### Weekly Group Meeting Minutes
+
+**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+
+**Venue:** *\[place/zoom link\]*
+
+**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+
+**Attendances:** *\[the names of all people who attend the meeting\]*
+
+**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+
+### Main Discussions
+
+*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
+
+* Winnie Bear presented …  
+* Doraemon asked …
+
+### Key Takeaways
+
+*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
+
+* Use xx method to ...  
+* Xxx needs to be updated.  
+* Xxx would be a tool to help ...
+
+### What Happened
+
+* From last week XXX was completed  
+* From last week, YYY is carried over and is present in the What’s Next list
+
+### What’s Next
+
+*\[Actions for the coming weeks, an example could be found as follows.*
+
+*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
+
+* Mickey is responsible for ensuring the team will finish XXX part by next week  
+* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
+* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+
+## Out-Tutorial Meeting
+
+### Weekly Group Meeting Minutes
+
+**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+
+**Venue:** *\[place/zoom link\]*
+
+**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+
+**Attendances:** *\[the names of all people who attend the meeting\]*
+
+**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+
+### Main Discussions
+
+*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
+
+* Winnie Bear presented …  
+* Doraemon asked …
+
+### Key Takeaways
+
+*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
+
+* Use xx method to ...  
+* Xxx needs to be updated.  
+* Xxx would be a tool to help ...
+
+### What Happened
+
+* From last week XXX was completed  
+* From last week, YYY is carried over and is present in the What’s Next list
+
+### What’s Next
+
+*\[Actions for the coming weeks, an example could be found as follows.*
+
+*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
+
+* Mickey is responsible for ensuring the team will finish XXX part by next week  
+* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
+* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+
+## Client Meeting
+
+### Weekly Group Meeting Minutes
+
+**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+
+**Venue:** *\[place/zoom link\]*
+
+**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+
+**Attendances:** *\[the names of all people who attend the meeting\]*
+
+**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
 
 ### Main Discussions
 
@@ -145,4 +237,5 @@
 **Progress Made** *\[What progress was made? Are the goals satisfied?\]*
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+
 
