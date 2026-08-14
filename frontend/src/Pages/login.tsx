@@ -5,11 +5,33 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = (event) => {
-    console.log({ email, password });
-    event.preventDefault(); 
+  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
+    event.preventDefault();
 
-    {/* FIXME: Connect to authentication API*/}
+    const API_URL = import.meta.env.VITE_API_URL;
+
+    try {
+      const response = await fetch(`${API_URL}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      console.log(data);
+
+      if (data.authenticated) {
+        window.location.href = "/";
+      }
+    } catch (error) {
+      console.error("Login request failed:", error);
+    }
   };
 
   return (
