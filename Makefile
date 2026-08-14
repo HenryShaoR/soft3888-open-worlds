@@ -1,4 +1,4 @@
-.PHONY: all frontend backend
+.PHONY: all frontend backend clean
 
 all: frontend backend
 
@@ -15,3 +15,6 @@ backend: .docker-built
 .docker-built: $(shell find backend -type f ! -name '.docker-built')
 	docker build -t backend ./backend
 	touch $@
+
+clean:
+	rm -f .npm-installed .docker-built
