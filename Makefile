@@ -1,6 +1,8 @@
-.PHONY: all frontend backend clean
+.PHONY: all frontend backend logs clean
 
-all: frontend backend
+BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
+
+all: backend frontend
 
 frontend: .npm-installed
 	npm --prefix ./frontend run dev
@@ -9,12 +11,13 @@ frontend: .npm-installed
 	npm --prefix ./frontend install
 	touch $@
 
-backend: .docker-built
-	docker run -p 8000:8000 backend
+backend: .backend-built
+	docker compose up -d backend
 
-.docker-built: $(shell find backend -type f ! -name '.docker-built')
-	docker build -t backend ./backend
+.backend-built: $(BACKEND_FILES) docker-compose.yml
+	docker compose up --build --force-recreate --always-recreate-deps -d backend
 	touch $@
-
+	
 clean:
-	rm -f .npm-installed .docker-built
+	rm -f .npm-installed .backend-built
+	docker compose down --volumes --remove-orphans

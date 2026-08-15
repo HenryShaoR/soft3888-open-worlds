@@ -1,8 +1,12 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from redis import Redis
 
 app = FastAPI()
+redis_client = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,11 +26,17 @@ class LoginRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return "OK"
+    redis_client.ping()
+    return {
+        "status": "OK",
+        "redis": "connected",
+    }
 
 
 @app.post("/login")
 def login(request: LoginRequest):
+    redis_client.set("last_login_email", request.email)
+
     return {
         "authenticated": True,
         "user": {
