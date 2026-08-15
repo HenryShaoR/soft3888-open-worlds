@@ -26,6 +26,8 @@ class LoginRequest(BaseModel):
 
 @app.get("/health")
 def health():
+    import db
+    db.test_connection()
     redis_client.ping()
     return {
         "status": "OK",

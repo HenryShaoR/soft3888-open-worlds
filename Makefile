@@ -17,7 +17,10 @@ backend: .backend-built
 .backend-built: $(BACKEND_FILES) docker-compose.yml
 	docker compose up --build --force-recreate --always-recreate-deps -d backend
 	touch $@
-	
+
+logs:
+	docker compose logs -f
+
 clean:
 	rm -f .npm-installed .backend-built
 	docker compose down --volumes --remove-orphans
