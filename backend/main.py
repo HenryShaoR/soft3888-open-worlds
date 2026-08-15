@@ -22,6 +22,8 @@ class LoginRequest(BaseModel):
 
 @app.get("/health")
 def health():
+    import db
+    db.test_connection()
     return "OK"
 
 
