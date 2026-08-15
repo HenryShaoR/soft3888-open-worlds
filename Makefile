@@ -12,7 +12,7 @@ frontend: .npm-installed
 	touch $@
 
 backend: .backend-built
-	docker compose up -d backend
+	docker compose up backend
 
 .backend-built: $(BACKEND_FILES) docker-compose.yml
 	docker compose up --build --force-recreate --always-recreate-deps -d backend

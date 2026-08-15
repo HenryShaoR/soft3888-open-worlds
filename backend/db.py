@@ -26,7 +26,7 @@ def test_connection():
 
     except Exception as e:
         print("Failed to connect to PostgreSQL:")
-        print(e)
+        raise e
 
 
 # if __name__ == "__main__":
