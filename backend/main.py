@@ -6,7 +6,7 @@ from redis import Redis
 
 import db
 from endpoint.auth import router as auth_router
-from log import log_endpoint
+from logger import log_endpoint
 
 
 app = FastAPI()

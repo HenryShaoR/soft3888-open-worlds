@@ -19,11 +19,7 @@ def log_endpoint(func: Callable) -> Callable:
         except (ValueError, InvalidTextRepresentation):
             pass
 
-        print(payload)
-
         log_id = -1
-
-        # print(request)
 
         # Record request
         if request:
@@ -93,7 +89,7 @@ def log_endpoint(func: Callable) -> Callable:
                         """,
                         (
                             500,
-                            str(e),
+                            Jsonb({"_error": str(e)}),
                             log_id,
                         ),
                     )
