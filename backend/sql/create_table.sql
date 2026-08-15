@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS api_logs (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     resolved_at     TIMESTAMPTZ,
 
-    path            TEXT NOT NULL,
-    query_params    JSONB,
+    url             TEXT NOT NULL,
+    payload         JSONB,
 
     status_code     SMALLINT,
     response        JSONB,

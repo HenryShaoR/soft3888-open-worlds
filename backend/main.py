@@ -1,10 +1,12 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from endpoint.auth import router as auth_router
-import db
 from redis import Redis
+
+import db
+from endpoint.auth import router as auth_router
+from log import log_endpoint
 
 
 app = FastAPI()
@@ -23,10 +25,10 @@ app.add_middleware(
 app.include_router(auth_router)
 
 @app.get("/health")
-def health():
+@log_endpoint
+def health(request: Request):
     db.test_connection()
     redis_client.ping()
-
     return {
         "status": "OK",
         "redis": "connected",
