@@ -1,10 +1,11 @@
 import os
 import psycopg
+from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
 
-DATABASE_URL = "postgresql://tristcz:@host.docker.internal:5432/opendb"
-
+load_dotenv()
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 def get_db_connection():
     return psycopg.connect(
@@ -28,5 +29,5 @@ def test_connection():
         print(e)
 
 
-if __name__ == "__main__":
-    test_connection()
+# if __name__ == "__main__":
+#     test_connection()
