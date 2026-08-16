@@ -67,7 +67,7 @@ def insert_api_log(
 
 async def _extract_request_payload(request: Request | None) -> Any:
     """Extracts JSON payload or raw text from request without exhausting body stream."""
-    if not request:
+    if request is None:
         return None
     try:
         body = await request.body()
@@ -114,9 +114,8 @@ def log_endpoint(func: Callable) -> Callable:
 
         created_at = datetime.now(timezone.utc)
         payload = await _extract_request_payload(request)
-        url = f"{request.method}: {request.url}" if request else "UNKNOWN"
-        ip_address = request.client.host if request and request.client else None
-        user_id = getattr(getattr(request, "state", None), "user_id", None)
+        url = f"{request.method}: {request.url}" if request is not None else "UNKNOWN"
+        ip_address = request.client.host if (request is not None and request.client is not None) else None
 
         func_kwargs = dict(kwargs)
         if not has_bg and not has_var_kw:
@@ -134,6 +133,7 @@ def log_endpoint(func: Callable) -> Callable:
             resolved_at = datetime.now(timezone.utc)
             status_code = getattr(response, "status_code", 200)
             formatted_response = _format_response_for_log(response)
+            user_id = getattr(getattr(request, "state", None), "user_id", None)
 
             if background_tasks is not None:
                 background_tasks.add_task(
@@ -168,6 +168,7 @@ def log_endpoint(func: Callable) -> Callable:
             resolved_at = datetime.now(timezone.utc)
             status_code = getattr(e, "status_code", 500)
             error_response = {"_error": str(e)}
+            user_id = getattr(getattr(request, "state", None), "user_id", None)
 
             asyncio.create_task(
                 asyncio.to_thread(

@@ -1,4 +1,4 @@
-.PHONY: all frontend backend logs clean
+.PHONY: all frontend backend logs test clean
 
 BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
 
@@ -17,6 +17,13 @@ backend: .backend-built
 .backend-built: $(BACKEND_FILES) docker-compose.yml
 	docker compose up --build --force-recreate --always-recreate-deps -d backend
 	touch $@
+
+test:
+	@if [ -f "./backend/.venv/bin/python" ]; then \
+		./backend/.venv/bin/python -m unittest discover -s backend/tests -p "test_*.py" -v; \
+	else \
+		python3 -m unittest discover -s backend/tests -p "test_*.py" -v; \
+	fi
 
 logs:
 	docker compose logs -f
