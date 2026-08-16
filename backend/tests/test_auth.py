@@ -37,14 +37,21 @@ class FakeRequest:
 
 
 class FakeCursor:
-    def __init__(self, user: dict[str, Any] | None):
+    def __init__(
+        self,
+        user: dict[str, Any] | None = None,
+        rows: list[dict[str, Any] | None] | None = None,
+    ):
         self.user = user
+        self.rows = rows
         self.queries: list[tuple[str, tuple[Any, ...] | None]] = []
 
     def execute(self, query: str, params: tuple[Any, ...] | None = None) -> None:
         self.queries.append((" ".join(query.split()), params))
 
     def fetchone(self) -> dict[str, Any] | None:
+        if self.rows is not None:
+            return self.rows.pop(0)
         return self.user
 
     def __enter__(self) -> "FakeCursor":
@@ -141,6 +148,124 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("FROM users", cursor.queries[0][0])
         self.assertEqual(cursor.queries[0][1], ("missing@example.com", "wrong"))
         mock_redis_set.assert_not_called()
+
+
+class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
+    async def test_register_creates_user_when_email_is_not_registered(self):
+        registered_user = {
+            "user_id": 2,
+            "username": "alice",
+            "email": "alice@example.com",
+        }
+        cursor = FakeCursor(rows=[None, registered_user])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            {
+                "username": "alice",
+                "email": "alice@example.com",
+                "password": "secret",
+                "phone": "+61 400 000 000",
+                "first_name": "Alice",
+                "last_name": "Story",
+            }
+        )
+
+        with patch.object(auth.database, "get_db", return_value=connection):
+            response = await auth.register(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertEqual(
+            response,
+            {
+                "registered": True,
+                "user": {
+                    "user_id": 2,
+                    "username": "alice",
+                    "email": "alice@example.com",
+                },
+            },
+        )
+        self.assertEqual(connection.commit_count, 1)
+        self.assertEqual(len(cursor.queries), 2)
+        self.assertIn("FROM users", cursor.queries[0][0])
+        self.assertEqual(cursor.queries[0][1], ("alice@example.com",))
+        self.assertIn("INSERT INTO users", cursor.queries[1][0])
+        self.assertEqual(
+            cursor.queries[1][1],
+            (
+                "alice",
+                "alice@example.com",
+                "secret",
+                "+61 400 000 000",
+                "Alice",
+                "Story",
+            ),
+        )
+
+    async def test_register_uses_email_as_username_when_username_is_missing(self):
+        registered_user = {
+            "user_id": 3,
+            "username": "bob@example.com",
+            "email": "bob@example.com",
+        }
+        cursor = FakeCursor(rows=[None, registered_user])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            {
+                "email": "bob@example.com",
+                "password": "secret",
+                "phone": "+61 411 111 111",
+                "first_name": None,
+                "last_name": None,
+            }
+        )
+
+        with patch.object(auth.database, "get_db", return_value=connection):
+            response = await auth.register(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertEqual(response["registered"], True)
+        self.assertEqual(response["user"]["username"], "bob@example.com")
+        self.assertEqual(cursor.queries[1][1][0], "bob@example.com")
+
+    async def test_register_returns_409_when_email_is_already_registered(self):
+        cursor = FakeCursor(rows=[{"user_id": 10}])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            {
+                "username": "alice",
+                "email": "alice@example.com",
+                "password": "secret",
+                "phone": "+61 400 000 000",
+                "first_name": "Alice",
+                "last_name": "Story",
+            }
+        )
+
+        with patch.object(auth.database, "get_db", return_value=connection):
+            response = await auth.register(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "registered": False,
+                "field": "email",
+                "message": "Email is already registered",
+            },
+        )
+        self.assertEqual(connection.commit_count, 0)
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertIn("FROM users", cursor.queries[0][0])
+        self.assertEqual(cursor.queries[0][1], ("alice@example.com",))
 
 
 if __name__ == "__main__":
