@@ -231,11 +231,21 @@ Chocie of db selection. How to design the table and each attribute as well as it
 
 ## Xiang Li (530216124)
 
-**Goals** NA
+**Goals**
 
-**Progress Made** NA
+- Understand the project requirements and the client's expectations through the initial client meeting.
+- Clarify the project scope and prepare for project planning and proposal writing.
 
-**Blockers to Progress/Issues** NA
+**Progress Made**
+
+- Participated in the tutorial, client meeting, and post-client group discussion.
+- Reviewed and summarised the client's requirements concerning world creation, AI-assisted content generation, collaborative editing, permission management, search, and visualisation.
+- Reviewed the agreed technology stack and followed up with teammates regarding the latest task allocation.
+- Reviewed the Week 3 Project Scope and Proposal template.
+
+**Blockers to Progress/Issues**
+
+- No major blocker. The specific sections of the Project Scope and Proposal Report assigned to me still need to be confirmed.
 
 
 ## Xieyu Huang (540313453)
