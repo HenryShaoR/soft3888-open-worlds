@@ -210,9 +210,12 @@ NA
 
 ## Chengye Li (540016705)
 
-**Goals** NA
+**Goals** 
+- Finish the project scope & proposal with the teams
+- Update the prototype based on the requirements
 
-**Progress Made** NA
+**Progress Made** 
+- Made the first version of prototype
 
 **Blockers to Progress/Issues** NA
 
