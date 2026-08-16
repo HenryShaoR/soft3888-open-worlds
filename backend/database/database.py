@@ -23,7 +23,6 @@ def get_db():
     return pool.connection()
 
 
-
 def test_connection():
     try:
         with get_db() as conn:
@@ -37,7 +36,3 @@ def test_connection():
     except Exception as e:
         print("Failed to connect to PostgreSQL:")
         raise e
-
-
-# if __name__ == "__main__":
-#     test_connection()

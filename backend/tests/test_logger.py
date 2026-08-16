@@ -17,9 +17,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-import db
-import logger
-from logger import (
+from database import database
+from utils import logger
+from utils.logger import (
     _extract_request_payload,
     _format_response_for_log,
     insert_api_log,
@@ -30,7 +30,7 @@ from logger import (
 def tearDownModule():
     """Ensure database connection pool threads are cleanly closed after tests."""
     try:
-        db.pool.close()
+        database.pool.close()
     except Exception:
         pass
 
@@ -126,7 +126,7 @@ class TestInsertApiLog(unittest.TestCase):
 
     def setUp(self):
         self.spy_db = SpyDatabase()
-        self.patcher = patch("logger.db.get_db", side_effect=self.spy_db.get_db)
+        self.patcher = patch("utils.logger.database.get_db", side_effect=self.spy_db.get_db)
         self.patcher.start()
 
     def tearDown(self):
@@ -235,7 +235,7 @@ class TestInsertApiLog(unittest.TestCase):
         """Branch: DB query raises exception and is caught without raising to caller."""
         self.spy_db.fail_next = True
 
-        with patch("logger.logger.error") as mock_log_err:
+        with patch("utils.logger.logger.error") as mock_log_err:
             # Should not raise exception
             insert_api_log(
                 user_id=1,
@@ -342,7 +342,7 @@ class TestLogEndpointDecoratorIntegration(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.spy_db = SpyDatabase()
-        self.patcher = patch("logger.db.get_db", side_effect=self.spy_db.get_db)
+        self.patcher = patch("utils.logger.database.get_db", side_effect=self.spy_db.get_db)
         self.patcher.start()
 
     def tearDown(self):
