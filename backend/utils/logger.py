@@ -9,7 +9,7 @@ from typing import Any, Callable
 from fastapi import BackgroundTasks, Request
 from psycopg.types.json import Jsonb
 
-import db
+from database import database
 
 logger = logging.getLogger("api_logger")
 
@@ -42,7 +42,7 @@ def insert_api_log(
             else:
                 response_jsonb = Jsonb({"_string_response": str(response)})
 
-        with db.get_db() as conn:
+        with database.get_db() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """

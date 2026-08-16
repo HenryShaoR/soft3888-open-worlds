@@ -4,8 +4,8 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 from redis import Redis
 
-import db
-from logger import log_endpoint
+from database import database
+from utils.logger import log_endpoint
 
 router = APIRouter()
 redis_client = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
@@ -18,7 +18,7 @@ async def login(request: Request, background_tasks: BackgroundTasks):
     email = request.payload["email"]
     password = request.payload["password"]
 
-    with db.get_db() as conn:
+    with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
