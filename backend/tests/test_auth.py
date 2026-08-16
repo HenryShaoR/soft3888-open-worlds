@@ -1,0 +1,147 @@
+import json
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+from fastapi import BackgroundTasks
+from fastapi.responses import JSONResponse
+
+
+TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+
+from util import auth_dependency_fakes
+
+
+with auth_dependency_fakes():
+    from endpoint import auth
+
+
+class FakeRequest:
+    def __init__(self, payload: dict[str, Any]):
+        self._payload = payload
+        self.method = "POST"
+        self.url = "http://testserver/login"
+        self.client = SimpleNamespace(host="127.0.0.1")
+        self.state = SimpleNamespace()
+
+    async def json(self) -> dict[str, Any]:
+        return self._payload
+
+    async def body(self) -> bytes:
+        return json.dumps(self._payload).encode("utf-8")
+
+
+class FakeCursor:
+    def __init__(self, user: dict[str, Any] | None):
+        self.user = user
+        self.queries: list[tuple[str, tuple[Any, ...] | None]] = []
+
+    def execute(self, query: str, params: tuple[Any, ...] | None = None) -> None:
+        self.queries.append((" ".join(query.split()), params))
+
+    def fetchone(self) -> dict[str, Any] | None:
+        return self.user
+
+    def __enter__(self) -> "FakeCursor":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        pass
+
+
+class FakeConnection:
+    def __init__(self, cursor: FakeCursor):
+        self.cursor_instance = cursor
+        self.commit_count = 0
+
+    def cursor(self) -> FakeCursor:
+        return self.cursor_instance
+
+    def commit(self) -> None:
+        self.commit_count += 1
+
+    def __enter__(self) -> "FakeConnection":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        pass
+
+
+class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
+    async def test_login_returns_authenticated_user_for_matching_credentials(self):
+        user = {
+            "user_id": 1,
+            "username": "alice",
+            "email": "alice@example.com",
+        }
+        cursor = FakeCursor(user)
+        connection = FakeConnection(cursor)
+        request = FakeRequest({"email": "alice@example.com", "password": "secret"})
+
+        with patch.object(auth.db, "get_db", return_value=connection), patch.object(
+            auth.redis_client,
+            "set",
+        ) as mock_redis_set:
+            response = await auth.login(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertEqual(
+            response,
+            {
+                "authenticated": True,
+                "user": {
+                    "user_id": 1,
+                    "username": "alice",
+                    "email": "alice@example.com",
+                },
+            },
+        )
+        self.assertEqual(request.payload, {"email": "alice@example.com", "password": "secret"})
+        self.assertEqual(connection.commit_count, 1)
+        self.assertEqual(len(cursor.queries), 2)
+        self.assertIn("FROM users", cursor.queries[0][0])
+        self.assertEqual(cursor.queries[0][1], ("alice@example.com", "secret"))
+        self.assertIn("UPDATE users", cursor.queries[1][0])
+        self.assertEqual(cursor.queries[1][1], (1,))
+        mock_redis_set.assert_called_once_with("last_login_email", "alice@example.com")
+
+    async def test_login_returns_401_for_invalid_credentials(self):
+        cursor = FakeCursor(None)
+        connection = FakeConnection(cursor)
+        request = FakeRequest({"email": "missing@example.com", "password": "wrong"})
+
+        with patch.object(auth.db, "get_db", return_value=connection), patch.object(
+            auth.redis_client,
+            "set",
+        ) as mock_redis_set:
+            response = await auth.login(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "authenticated": False,
+                "message": "Invalid email or password",
+            },
+        )
+        self.assertEqual(request.payload, {"email": "missing@example.com", "password": "wrong"})
+        self.assertEqual(connection.commit_count, 0)
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertIn("FROM users", cursor.queries[0][0])
+        self.assertEqual(cursor.queries[0][1], ("missing@example.com", "wrong"))
+        mock_redis_set.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

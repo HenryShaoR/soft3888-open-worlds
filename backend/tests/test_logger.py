@@ -11,14 +11,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 # Ensure backend directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from util import import_real_logger
+
+logger = import_real_logger()
 import db
-import logger
 from logger import (
     _extract_request_payload,
     _format_response_for_log,
