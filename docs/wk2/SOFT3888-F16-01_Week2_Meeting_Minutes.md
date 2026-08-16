@@ -201,11 +201,14 @@ NA
 
 ## Fudong Chen (540237920)
 
-**Goals** NA
+**Goals**  
+Help with the schema design and sql construction.
 
-**Progress Made** NA
+**Progress Made**  
+We choose to use postgre as our backend DB. The table name and corresponding attributes are decided. The create table sql is written. Implement the db.py that connect the backend to our db.
 
-**Blockers to Progress/Issues** NA
+**Blockers to Progress/Issues**  
+Chocie of db selection. How to design the table and each attribute as well as its field type.
 
 
 ## Chengye Li (540016705)
@@ -222,28 +225,41 @@ NA
 
 ## Xuhao Qiu (540254949)
 
-**Goals** NA
+**Goals**  working on the project scope and software requirements
 
-**Progress Made** NA
+**Progress Made** 
+proposed some ideas and communicated with client to get futher understandings
+get familiar with stack techs and prepared futher implementations 
 
-**Blockers to Progress/Issues** NA
+**Blockers to Progress/Issues** 
+some requirements may be modified according to the client's demands
 
 
 ## Xiang Li (530216124)
 
-**Goals** NA
+**Goals**
 
-**Progress Made** NA
+- Understand the project requirements and the client's expectations through the initial client meeting.
+- Clarify the project scope and prepare for project planning and proposal writing.
 
-**Blockers to Progress/Issues** NA
+**Progress Made**
+
+- Participated in the tutorial, client meeting, and post-client group discussion.
+- Reviewed and summarised the client's requirements concerning world creation, AI-assisted content generation, collaborative editing, permission management, search, and visualisation.
+- Reviewed the agreed technology stack and followed up with teammates regarding the latest task allocation.
+- Reviewed the Week 3 Project Scope and Proposal template.
+
+**Blockers to Progress/Issues**
+
+- No major blocker. The specific sections of the Project Scope and Proposal Report assigned to me still need to be confirmed.
 
 
 ## Xieyu Huang (540313453)
 
-**Goals** NA
+**Goals** contributed to the project proposal and project scope. 
 
-**Progress Made** NA
+**Progress Made** I looked through the template of the proposal. Have a fundamental understanding of project key features and deliverables.
 
-**Blockers to Progress/Issues** NA
+**Blockers to Progress/Issues** One potential issue is that the AI-related features are planned to be implemented after Iteration 3. In particular, whether we include AI-based 3D model generation will depend on the client’s feedback and approval of our initial product. Therefore, the final project scope may need to be adjusted based on the client’s evaluation and the feasibility of the AI features.
 
 
