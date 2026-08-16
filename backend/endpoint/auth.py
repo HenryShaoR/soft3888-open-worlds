@@ -6,9 +6,17 @@ from fastapi.responses import JSONResponse
 from database import database
 from utils.logger import log_endpoint
 
-from utils.session import create_session
+from utils.session import create_session, require_session
 
 router = APIRouter()
+
+@router.get("/me")
+@log_endpoint
+@require_session
+async def get_me(request: Request):
+    return {
+        "user_id": request.state.user_id,
+    }
 
 @router.post("/login")
 @log_endpoint
