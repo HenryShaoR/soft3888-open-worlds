@@ -201,11 +201,14 @@ NA
 
 ## Fudong Chen (540237920)
 
-**Goals** NA
+**Goals**  
+Help with the schema design and sql construction.
 
-**Progress Made** NA
+**Progress Made**  
+We choose to use postgre as our backend DB. The table name and corresponding attributes are decided. The create table sql is written. Implement the db.py that connect the backend to our db.
 
-**Blockers to Progress/Issues** NA
+**Blockers to Progress/Issues**  
+Chocie of db selection. How to design the table and each attribute as well as its field type.
 
 
 ## Chengye Li (540016705)
