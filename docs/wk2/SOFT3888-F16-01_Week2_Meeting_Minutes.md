@@ -250,10 +250,10 @@ Chocie of db selection. How to design the table and each attribute as well as it
 
 ## Xieyu Huang (540313453)
 
-**Goals** NA
+**Goals** contributed to the project proposal and project scope. 
 
-**Progress Made** NA
+**Progress Made** I looked through the template of the proposal. Have a fundamental understanding of project key features and deliverables.
 
-**Blockers to Progress/Issues** NA
+**Blockers to Progress/Issues** One potential issue is that the AI-related features are planned to be implemented after Iteration 3. In particular, whether we include AI-based 3D model generation will depend on the client’s feedback and approval of our initial product. Therefore, the final project scope may need to be adjusted based on the client’s evaluation and the feasibility of the AI features.
 
 
