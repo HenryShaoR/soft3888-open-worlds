@@ -2,14 +2,21 @@ import os
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
-from redis import Redis
 
 from database import database
 from utils.logger import log_endpoint
 
-router = APIRouter()
-redis_client = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+from utils.session import create_session, require_session
 
+router = APIRouter()
+
+@router.get("/me")
+@log_endpoint
+@require_session
+async def get_me(request: Request):
+    return {
+        "user_id": request.state.user_id,
+    }
 
 @router.post("/register")
 @log_endpoint
@@ -122,13 +129,23 @@ async def login(request: Request, background_tasks: BackgroundTasks):
             )
             conn.commit()
 
-    redis_client.set("last_login_email", email)
+    session_id = create_session(user["user_id"])
 
-    return {
-        "authenticated": True,
-        "user": {
-            "user_id": user["user_id"],
-            "username": user["username"],
-            "email": user["email"],
-        },
-    }
+    response = JSONResponse(status_code=200,
+                            content={
+                                "authenticated": True,
+                                "user": {
+                                    "user_id": user["user_id"],
+                                    "username": user["username"],
+                                    "email": user["email"],
+                                },
+                            })
+    response.set_cookie(
+        key="access_token",
+        value=session_id,
+        httponly=True,
+        secure=bool(os.getenv("HTTPS")),
+        samesite="lax"
+    )
+
+    return response

@@ -1,5 +1,4 @@
 import os
-import psycopg
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -27,12 +26,8 @@ def test_connection():
     try:
         with get_db() as conn:
             with conn.cursor() as cursor:
-                cursor.execute("SELECT version();")
-                result = cursor.fetchone()
-
-                print("Connected to PostgreSQL successfully.")
-                print(result["version"])
-
+                cursor.execute("SELECT version();").fetchone()
+                return True
     except Exception as e:
-        print("Failed to connect to PostgreSQL:")
-        raise e
+        print(e)
+        return False
