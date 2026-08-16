@@ -222,11 +222,14 @@ Chocie of db selection. How to design the table and each attribute as well as it
 
 ## Xuhao Qiu (540254949)
 
-**Goals** NA
+**Goals**  working on the project scope and software requirements
 
-**Progress Made** NA
+**Progress Made** 
+proposed some ideas and communicated with client to get futher understandings
+get familiar with stack techs and prepared futher implementations 
 
-**Blockers to Progress/Issues** NA
+**Blockers to Progress/Issues** 
+some requirements may be modified according to the client's demands
 
 
 ## Xiang Li (530216124)
