@@ -1,3 +1,6 @@
 fastapi
+python-dotenv
+redis
 uvicorn[standard]
-
+psycopg[binary]
+psycopg_pool

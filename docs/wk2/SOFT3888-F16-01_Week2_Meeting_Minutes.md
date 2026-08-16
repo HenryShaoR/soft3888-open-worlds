@@ -99,7 +99,7 @@ We have discussed about the client's requirements and possible tech stacks to us
 The tech stack is finalised. 
 - React.js + TS is used to build the frontend; Tailwind CSS is used to apply styling;
 - Python + FastAPI is used to build the backend API endpoints;
-- SQL database is used as the DBMS.
+- PosgreSQL database is used as the DBMS.
 
 ### What Happened
 
@@ -109,6 +109,7 @@ NA
 
 * Chengyi is responsible for building a high-fidelity prototype using Figma;
 * Yuchen and Ruiheng are responsible for developing the first web prototype using the Figma designs.
+* FUdong Chen is responsible for producing the first version of database schema design
 
 ## Client Meeting
 
@@ -169,23 +170,34 @@ Schedule a catch-up meeting for further planning and prepare for the target deli
 
 ## Ruiheng Shao (540760716)
 
-**Goals** NA
+**Goals**
+- Lead the development team
 
-**Progress Made** NA
+**Progress Made**
+- Established the database schema, set up the backend server
+- Developed the logger decorator for all route endpoint
+- Assisted in writing week 2 meeting minute
 
-**Blockers to Progress/Issues** NA
 
-**Individual Progress Report**
+**Blockers to Progress/Issues** 
+NA
+
 
 ## Yuchen Liu (540761263)
 
-**Goals** NA
+**Goals** 
 
-**Progress Made** NA
+- Assist Ruiheng Shao to develop the project prototype for the first iteration
+- Writing week 2 meeting minute
 
-**Blockers to Progress/Issues** NA
+**Progress Made**
+- Finished writing week 2 meeting minute
+- Developed the login interface, linked to backend and the database
 
-**Individual Progress Report**
+
+**Blockers to Progress/Issues** 
+NA
+
 
 ## Fudong Chen (540237920)
 
@@ -195,7 +207,6 @@ Schedule a catch-up meeting for further planning and prepare for the target deli
 
 **Blockers to Progress/Issues** NA
 
-**Individual Progress Report**
 
 ## Chengye Li (540016705)
 
@@ -205,7 +216,6 @@ Schedule a catch-up meeting for further planning and prepare for the target deli
 
 **Blockers to Progress/Issues** NA
 
-**Individual Progress Report**
 
 ## Xuhao Qiu (540254949)
 
@@ -215,7 +225,6 @@ Schedule a catch-up meeting for further planning and prepare for the target deli
 
 **Blockers to Progress/Issues** NA
 
-**Individual Progress Report**
 
 ## Xiang Li (530216124)
 
@@ -225,7 +234,6 @@ Schedule a catch-up meeting for further planning and prepare for the target deli
 
 **Blockers to Progress/Issues** NA
 
-**Individual Progress Report**
 
 ## Xieyu Huang (540313453)
 
