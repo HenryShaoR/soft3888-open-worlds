@@ -1,100 +1,202 @@
+import asyncio
 import inspect
+import json
+import logging
+from datetime import datetime, timezone
 from functools import wraps
 from typing import Any, Callable
 
-from fastapi import Request
+from fastapi import BackgroundTasks, Request
 from psycopg.types.json import Jsonb
-from psycopg.errors import InvalidTextRepresentation
 
 import db
 
+logger = logging.getLogger("api_logger")
+
+
+def insert_api_log(
+    user_id: int | None,
+    url: str,
+    payload: Any,
+    ip_address: str | None,
+    status_code: int | None,
+    response: Any,
+    created_at: datetime | None = None,
+    resolved_at: datetime | None = None,
+) -> None:
+    """Inserts a complete API log record into the database in a background task."""
+    try:
+        payload_jsonb = None
+        if payload is not None:
+            if isinstance(payload, Jsonb):
+                payload_jsonb = payload
+            else:
+                payload_jsonb = Jsonb(payload)
+
+        response_jsonb = None
+        if response is not None:
+            if isinstance(response, Jsonb):
+                response_jsonb = response
+            elif isinstance(response, (dict, list, int, float, bool, str)):
+                response_jsonb = Jsonb(response)
+            else:
+                response_jsonb = Jsonb({"_string_response": str(response)})
+
+        with db.get_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO api_logs (user_id, created_at, resolved_at, url, payload, status_code, response, ip_address)
+                    VALUES (%s, COALESCE(%s, NOW()), COALESCE(%s, NOW()), %s, %s, %s, %s, %s);
+                    """,
+                    (
+                        user_id,
+                        created_at,
+                        resolved_at,
+                        url,
+                        payload_jsonb,
+                        status_code,
+                        response_jsonb,
+                        ip_address,
+                    ),
+                )
+                conn.commit()
+    except Exception as e:
+        logger.error("Failed to insert api log to database: %s", e)
+
+
+async def _extract_request_payload(request: Request | None) -> Any:
+    """Extracts JSON payload or raw text from request without exhausting body stream."""
+    if not request:
+        return None
+    try:
+        body = await request.body()
+        if not body:
+            return None
+        try:
+            return json.loads(body)
+        except Exception:
+            return {"_raw": body.decode("utf-8", errors="replace")}
+    except Exception:
+        return None
+
+
+def _format_response_for_log(response: Any) -> Any:
+    """Formats response object into JSON-serializable structure for logging."""
+    if response is None:
+        return None
+    if isinstance(response, (dict, list, int, float, bool, str)):
+        return response
+    if hasattr(response, "model_dump") and callable(response.model_dump):
+        return response.model_dump()
+    if hasattr(response, "dict") and callable(response.dict):
+        return response.dict()
+    if hasattr(response, "body") and isinstance(response.body, bytes):
+        try:
+            return json.loads(response.body)
+        except Exception:
+            return {"_string_response": response.body.decode("utf-8", errors="replace")}
+    return {"_string_response": str(response)}
+
 
 def log_endpoint(func: Callable) -> Callable:
+    """Decorator to log endpoint requests and responses asynchronously using FastAPI BackgroundTasks."""
+    sig = inspect.signature(func)
+    func_params = sig.parameters
+    has_bg = "background_tasks" in func_params
+    has_req = "request" in func_params
+    has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in func_params.values())
+
     @wraps(func)
     async def wrapper(*args: Any, **kwargs: Any) -> Any:
         request: Request | None = kwargs.get("request")
-        payload = None
-        try:
-            payload = Jsonb(await request.json())
-        except (ValueError, InvalidTextRepresentation):
-            pass
+        background_tasks: BackgroundTasks | None = kwargs.get("background_tasks")
 
-        log_id = -1
+        created_at = datetime.now(timezone.utc)
+        payload = await _extract_request_payload(request)
+        url = f"{request.method}: {request.url}" if request else "UNKNOWN"
+        ip_address = request.client.host if request and request.client else None
+        user_id = getattr(getattr(request, "state", None), "user_id", None)
 
-        # Record request
-        if request:
-            with db.get_db() as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        """
-                        INSERT INTO api_logs (user_id, url, payload, ip_address)
-                        VALUES (%s, %s, %s, %s)
-                        RETURNING log_id;
-                        """,
-                        (
-                            None,  # FIXME: Replace with actual user_id if available
-                            f"{request.method}: {request.url}",
-                            payload,
-                            request.client.host if request.client else None,
-                        ),
-                    )
-
-                    row = cursor.fetchone()
-                    log_id = row["log_id"]
-                    conn.commit()
-
-                    request.state.log_id = log_id
+        func_kwargs = dict(kwargs)
+        if not has_bg and not has_var_kw:
+            func_kwargs.pop("background_tasks", None)
+        if not has_req and not has_var_kw:
+            func_kwargs.pop("request", None)
 
         try:
-            # Support both sync and async endpoints.
-            result = func(*args, **kwargs)
-
+            result = func(*args, **func_kwargs)
             if inspect.isawaitable(result):
                 response = await result
             else:
                 response = result
 
-            # Record response
-            if log_id != -1:
-                with db.get_db() as conn:
-                    with conn.cursor() as cursor:
-                        cursor.execute(
-                            """
-                            UPDATE api_logs
-                            SET status_code = %s,
-                                response = %s,
-                                resolved_at = NOW()
-                            WHERE log_id = %s;
-                            """,
-                            (
-                                getattr(response, "status_code", 200),
-                                Jsonb(response) if isinstance(response, dict) else Jsonb({"_string_response": str(response)}),
-                                log_id,
-                            ),
-                        )
-                        conn.commit()
+            resolved_at = datetime.now(timezone.utc)
+            status_code = getattr(response, "status_code", 200)
+            formatted_response = _format_response_for_log(response)
+
+            if background_tasks is not None:
+                background_tasks.add_task(
+                    insert_api_log,
+                    user_id=user_id,
+                    url=url,
+                    payload=payload,
+                    ip_address=ip_address,
+                    status_code=status_code,
+                    response=formatted_response,
+                    created_at=created_at,
+                    resolved_at=resolved_at,
+                )
+            else:
+                asyncio.create_task(
+                    asyncio.to_thread(
+                        insert_api_log,
+                        user_id=user_id,
+                        url=url,
+                        payload=payload,
+                        ip_address=ip_address,
+                        status_code=status_code,
+                        response=formatted_response,
+                        created_at=created_at,
+                        resolved_at=resolved_at,
+                    )
+                )
 
             return response
 
         except Exception as e:
-            if log_id != -1:
-                with conn.cursor() as cursor:
-                    cursor.execute(
-                        """
-                        UPDATE api_logs
-                        SET status_code = %s,
-                            response = %s,
-                            resolved_at = NOW()
-                        WHERE log_id = %s;
-                        """,
-                        (
-                            500,
-                            Jsonb({"_error": str(e)}),
-                            log_id,
-                        ),
-                    )
-                    conn.commit()
+            resolved_at = datetime.now(timezone.utc)
+            status_code = getattr(e, "status_code", 500)
+            error_response = {"_error": str(e)}
 
+            asyncio.create_task(
+                asyncio.to_thread(
+                    insert_api_log,
+                    user_id=user_id,
+                    url=url,
+                    payload=payload,
+                    ip_address=ip_address,
+                    status_code=status_code,
+                    response=error_response,
+                    created_at=created_at,
+                    resolved_at=resolved_at,
+                )
+            )
             raise
 
+    params = list(func_params.values())
+
+    def _insert_param(param: inspect.Parameter) -> None:
+        for i, p in enumerate(params):
+            if p.kind == inspect.Parameter.VAR_KEYWORD:
+                params.insert(i, param)
+                return
+        params.append(param)
+
+    if not has_req:
+        _insert_param(inspect.Parameter("request", inspect.Parameter.KEYWORD_ONLY, annotation=Request, default=None))
+    if not has_bg:
+        _insert_param(inspect.Parameter("background_tasks", inspect.Parameter.KEYWORD_ONLY, annotation=BackgroundTasks, default=None))
+
+    wrapper.__signature__ = sig.replace(parameters=params)
     return wrapper
