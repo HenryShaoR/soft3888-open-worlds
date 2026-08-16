@@ -1,25 +1,27 @@
 import os
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, Request
 from redis import Redis
+
+from logger import log_endpoint
 
 router = APIRouter()
 redis_client = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
 
 
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
 @router.post("/login")
-def login(request: LoginRequest):
-    redis_client.set("last_login_email", request.email)
+@log_endpoint
+async def login(request: Request, background_tasks: BackgroundTasks):
+    request.payload = await request.json()
+    email = request.payload["email"]
+
+    redis_client.set("last_login_email", email)
+
+    
 
     return {
         "authenticated": True,
         "user": {
-            "email": request.email,
+            "email": email,
         },
     }
