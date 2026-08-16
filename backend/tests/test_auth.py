@@ -83,7 +83,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         connection = FakeConnection(cursor)
         request = FakeRequest({"email": "alice@example.com", "password": "secret"})
 
-        with patch.object(auth.db, "get_db", return_value=connection), patch.object(
+        with patch.object(auth.database, "get_db", return_value=connection), patch.object(
             auth.redis_client,
             "set",
         ) as mock_redis_set:
@@ -117,7 +117,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         connection = FakeConnection(cursor)
         request = FakeRequest({"email": "missing@example.com", "password": "wrong"})
 
-        with patch.object(auth.db, "get_db", return_value=connection), patch.object(
+        with patch.object(auth.database, "get_db", return_value=connection), patch.object(
             auth.redis_client,
             "set",
         ) as mock_redis_set:

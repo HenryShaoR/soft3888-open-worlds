@@ -4,9 +4,9 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from redis import Redis
 
-import db
 from endpoint.auth import router as auth_router
-from logger import log_endpoint
+from database import database as db
+from utils.logger import log_endpoint
 
 
 app = FastAPI()
