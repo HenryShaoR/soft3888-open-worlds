@@ -4,6 +4,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
@@ -27,11 +28,17 @@ export default function LoginPage() {
 
       console.log(data);
 
+      if (response.status === 401 || !data.authenticated) {
+        setError("Your email and password combination is incorrect");
+        return;
+      }
+
       if (data.authenticated) {
         window.location.href = "/";
       }
     } catch (error) {
       console.error("Login request failed:", error);
+      setError("Login request failed.");
     }
   };
 
@@ -383,7 +390,10 @@ export default function LoginPage() {
                   autoComplete="email"
                   required
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setError("");
+                  }}
                   placeholder="creator@example.com"
                   className="
                     w-full rounded-xl
@@ -430,9 +440,12 @@ export default function LoginPage() {
                     id="password"
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
+                      required
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                        setError("");
+                      }}
                     placeholder="Enter your password"
                     className="
                       w-full rounded-xl
@@ -467,6 +480,12 @@ export default function LoginPage() {
                   </button>
                 </div>
               </div>
+
+              {error && (
+                <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+                  {error}
+                </p>
+              )}
 
               {/* Sign in */}
               <button
@@ -537,7 +556,7 @@ export default function LoginPage() {
             <p className="mt-7 text-center text-sm text-[#807d88]">
               New to the archive?{" "}
               <a
-                href="/signup"
+                href="/register"
                 className="
                   font-medium text-[#bbb3ca]
                   transition hover:text-white
