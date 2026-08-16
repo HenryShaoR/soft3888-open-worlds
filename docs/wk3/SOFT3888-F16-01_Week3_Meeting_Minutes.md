@@ -177,7 +177,6 @@ Everyone automatically gets the roles of developer and tester
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
-**Individual Progress Report**
 
 ## Yuchen Liu (540761263)
 
@@ -187,7 +186,6 @@ Everyone automatically gets the roles of developer and tester
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
-**Individual Progress Report**
 
 ## Fudong Chen (540237920)
 
@@ -197,7 +195,6 @@ Everyone automatically gets the roles of developer and tester
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
-**Individual Progress Report**
 
 ## Chengye Li (540016705)
 
@@ -207,7 +204,6 @@ Everyone automatically gets the roles of developer and tester
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
-**Individual Progress Report**
 
 ## Xuhao Qiu (540254949)
 
@@ -217,7 +213,6 @@ Everyone automatically gets the roles of developer and tester
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
-**Individual Progress Report**
 
 ## Xiang Li (530216124)
 
@@ -227,7 +222,6 @@ Everyone automatically gets the roles of developer and tester
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
-**Individual Progress Report**
 
 ## Xieyu Huang (540313453)
 
