@@ -81,7 +81,7 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
             )
             existing = cursor.fetchone()
 
-    # Signing up needs a free address; resetting needs a live account
+    # Signing up needs a free address, and has to say so when it is taken
     if purpose == PURPOSE_REGISTER and existing:
         return JSONResponse(
             status_code=409,
@@ -92,16 +92,9 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
             },
         )
 
-    if purpose == PURPOSE_RESET and not (existing and existing["is_active"]):
-        return JSONResponse(
-            status_code=404,
-            content={
-                "sent": False,
-                "field": "email",
-                "message": "This email is not registered",
-            },
-        )
-
+    # Started before the account lookup is acted on, so an unregistered address
+    # rate limits exactly like a registered one and cannot be told apart by
+    # hammering the endpoint.
     if not start_cooldown(email, purpose):
         retry_after = cooldown_remaining(email, purpose)
         return JSONResponse(
@@ -113,6 +106,18 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
             },
         )
 
+    accepted = {
+        "sent": True,
+        "purpose": purpose,
+        "expires_in": CODE_EXPIRATION,
+        "cooldown": SEND_COOLDOWN,
+    }
+
+    # Resetting a password must not reveal who holds an account: an address we
+    # do not know gets the same answer, and no email at all.
+    if purpose == PURPOSE_RESET and not (existing and existing["is_active"]):
+        return accepted
+
     code = create_code(email, purpose)
     subject, intro = CODE_EMAIL_COPY[purpose]
 
@@ -123,12 +128,7 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
         f"{intro} {code}. It expires in 5 minutes.",
     )
 
-    return {
-        "sent": True,
-        "purpose": purpose,
-        "expires_in": CODE_EXPIRATION,
-        "cooldown": SEND_COOLDOWN,
-    }
+    return accepted
 
 
 @router.post("/verify-code")

@@ -133,33 +133,56 @@ class SendResetCodeTest(unittest.IsolatedAsyncioTestCase):
         # Queued only, so no SMTP call happens inside the endpoint
         result.send_email.assert_not_called()
 
-    async def test_unregistered_email_is_rejected(self):
+    async def test_unregistered_email_gets_the_same_answer_as_a_known_one(self):
+        """Nothing in the reply may reveal whether the address has an account."""
+        known = await self._call(
+            {"email": "alice@example.com", "purpose": "reset"},
+            rows=[{"user_id": 7, "is_active": True}],
+        )
+        unknown = await self._call(
+            {"email": "nobody@example.com", "purpose": "reset"},
+            rows=[None],
+        )
+
+        self.assertEqual(unknown.response, known.response)
+        self.assertNotIn(NOT_REGISTERED_MESSAGE, str(unknown.response))
+
+    async def test_unregistered_email_is_never_emailed(self):
         result = await self._call(
             {"email": "nobody@example.com", "purpose": "reset"},
             rows=[None],
         )
 
-        self.assertIsInstance(result.response, JSONResponse)
-        self.assertEqual(result.response.status_code, 404)
-        self.assertEqual(
-            json.loads(result.response.body),
-            {
-                "sent": False,
-                "field": "email",
-                "message": NOT_REGISTERED_MESSAGE,
-            },
-        )
         result.create_code.assert_not_called()
         self.assertEqual(result.tasks, [])
+        result.send_email.assert_not_called()
 
-    async def test_deactivated_account_cannot_request_a_reset(self):
+    async def test_deactivated_account_is_treated_like_an_unknown_one(self):
         result = await self._call(
             {"email": "alice@example.com", "purpose": "reset"},
             rows=[{"user_id": 7, "is_active": False}],
         )
 
-        self.assertEqual(result.response.status_code, 404)
+        self.assertEqual(result.response["sent"], True)
         result.create_code.assert_not_called()
+        self.assertEqual(result.tasks, [])
+
+    async def test_unregistered_email_still_starts_the_cooldown(self):
+        """Otherwise the 429 timing itself becomes an enumeration oracle."""
+        cursor = FakeCursor([None])
+        connection = FakeConnection(cursor)
+
+        with patch.object(auth.database, "get_db", return_value=connection), patch.object(
+            auth, "start_cooldown", return_value=True
+        ) as start_cooldown, patch.object(auth, "send_email"), patch.object(
+            auth, "create_code", return_value="654321"
+        ):
+            await auth.send_code(
+                request=FakeRequest({"email": "nobody@example.com", "purpose": "reset"}),
+                background_tasks=BackgroundTasks(),
+            )
+
+        start_cooldown.assert_called_once_with("nobody@example.com", "reset")
 
     async def test_registering_still_requires_a_free_address(self):
         result = await self._call(

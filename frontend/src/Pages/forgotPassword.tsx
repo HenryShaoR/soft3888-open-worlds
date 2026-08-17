@@ -78,11 +78,6 @@ export default function ForgotPasswordPage() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        if (response.status === 404 && data.field === "email") {
-          setEmailError(data.message || "This email is not registered");
-          return;
-        }
-
         if (response.status === 429) {
           setCooldown(data.retry_after || 60);
           setCodeError(data.message || "Please wait before requesting another code.");
@@ -94,7 +89,11 @@ export default function ForgotPasswordPage() {
       }
 
       setCooldown(data.cooldown || 60);
-      setCodeNotice(`Code sent to ${trimmedEmail}. It expires in 5 minutes.`);
+      // Deliberately non-committal: the server will not say whether the
+      // address has an account, so neither can we.
+      setCodeNotice(
+        `If ${trimmedEmail} has an account, a code is on its way. It expires in 5 minutes.`,
+      );
     } catch (error) {
       console.error("Send code request failed:", error);
       setError("Could not reach the server.");
@@ -335,7 +334,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="Forgot your password?"
-      subtitle="We will email you a 6-digit code. Enter it to confirm it is you."
+      subtitle="If your email has an account, we will send it a 6-digit code. Enter it to confirm it is you."
       footer={
         <>
           Remembered it?{" "}
