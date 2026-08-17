@@ -399,7 +399,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response["registered"], True)
-        result.verify_code.assert_called_once_with("alice@example.com", "123456")
+        result.verify_code.assert_called_once_with("alice@example.com", "123456", "register")
 
     async def test_register_returns_400_when_code_is_invalid(self):
         result = await self.call_register(
@@ -442,7 +442,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response.status_code, 400)
-        result.verify_code.assert_called_once_with("alice@example.com", "")
+        result.verify_code.assert_called_once_with("alice@example.com", "", "register")
 
     async def test_register_does_not_consume_the_code_on_duplicate_email(self):
         result = await self.call_register(
@@ -609,9 +609,9 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             result.response,
-            {"sent": True, "expires_in": 300, "cooldown": 60},
+            {"sent": True, "purpose": "register", "expires_in": 300, "cooldown": 60},
         )
-        result.create_code.assert_called_once_with("alice@example.com")
+        result.create_code.assert_called_once_with("alice@example.com", "register")
 
         self.assertEqual(len(result.background_tasks.tasks), 1)
         task = result.background_tasks.tasks[0]
@@ -626,7 +626,7 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
             FakeCursor(rows=[None]),
         )
 
-        result.create_code.assert_called_once_with("alice@example.com")
+        result.create_code.assert_called_once_with("alice@example.com", "register")
 
     async def test_send_code_returns_409_for_registered_email(self):
         result = await self.call_send_code(

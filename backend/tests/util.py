@@ -21,13 +21,6 @@ fake_utils_session = types.ModuleType("utils.session")
 fake_utils_session.create_session = lambda user_id: "fake-session-id"
 fake_utils_session.require_session = lambda func: func
 fake_utils.session = fake_utils_session
-fake_utils_password_reset = types.ModuleType("utils.password_reset")
-fake_utils_password_reset.MIN_PASSWORD_LENGTH = 8
-fake_utils_password_reset.create_reset_token = lambda user_id: "fake-reset-token"
-fake_utils_password_reset.consume_reset_token = lambda token: None
-fake_utils_password_reset.send_reset_email = lambda to_email, token: None
-fake_utils_password_reset.start_cooldown = lambda email: True
-fake_utils.password_reset = fake_utils_password_reset
 
 
 class FakeRedis:
@@ -185,10 +178,13 @@ fake_utils_email_verifier.CODE_EXPIRATION = 300
 fake_utils_email_verifier.SEND_COOLDOWN = 60
 fake_utils_email_verifier.CODE_LENGTH = 6
 fake_utils_email_verifier.MAX_ATTEMPTS = 5
-fake_utils_email_verifier.create_code = lambda email: "123456"
-fake_utils_email_verifier.verify_code = lambda email, code: True
-fake_utils_email_verifier.start_cooldown = lambda email: True
-fake_utils_email_verifier.cooldown_remaining = lambda email: 0
+fake_utils_email_verifier.PURPOSE_REGISTER = "register"
+fake_utils_email_verifier.PURPOSE_RESET = "reset"
+fake_utils_email_verifier.PURPOSES = ("register", "reset")
+fake_utils_email_verifier.create_code = lambda email, purpose="register": "123456"
+fake_utils_email_verifier.verify_code = lambda email, code, purpose="register": True
+fake_utils_email_verifier.start_cooldown = lambda email, purpose="register": True
+fake_utils_email_verifier.cooldown_remaining = lambda email, purpose="register": 0
 fake_utils.email_verifier = fake_utils_email_verifier
 
 
@@ -200,7 +196,6 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils": sys.modules.get("utils"),
         "utils.logger": sys.modules.get("utils.logger"),
         "utils.session": sys.modules.get("utils.session"),
-        "utils.password_reset": sys.modules.get("utils.password_reset"),
         "utils.email": sys.modules.get("utils.email"),
         "utils.hashing": sys.modules.get("utils.hashing"),
         "utils.email_verifier": sys.modules.get("utils.email_verifier"),
@@ -216,7 +211,6 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils"] = fake_utils
     sys.modules["utils.logger"] = fake_utils_logger
     sys.modules["utils.session"] = fake_utils_session
-    sys.modules["utils.password_reset"] = fake_utils_password_reset
     sys.modules["utils.email"] = fake_utils_email
     sys.modules["utils.hashing"] = fake_utils_hashing
     sys.modules["utils.email_verifier"] = fake_utils_email_verifier

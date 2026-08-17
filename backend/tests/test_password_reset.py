@@ -1,16 +1,14 @@
 import hashlib
-import importlib
 import json
 import os
 import sys
-import types
 import unittest
-from contextlib import contextmanager
 from types import SimpleNamespace
-from typing import Any, Iterator
+from typing import Any
 from unittest.mock import patch
 
 from fastapi import BackgroundTasks
+from fastapi.responses import JSONResponse
 
 
 TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -28,7 +26,7 @@ class FakeRequest:
     def __init__(self, payload: dict[str, Any]):
         self._payload = payload
         self.method = "POST"
-        self.url = "http://testserver/forgot-password"
+        self.url = "http://testserver/reset-password"
         self.client = SimpleNamespace(host="127.0.0.1")
         self.state = SimpleNamespace()
 
@@ -77,11 +75,13 @@ class FakeConnection:
         pass
 
 
-SENT_MESSAGE = "A reset link is on its way."
+INVALID_CODE_MESSAGE = "Invalid or expired verification code"
 NOT_REGISTERED_MESSAGE = "This email is not registered"
 
 
-class ForgotPasswordTest(unittest.IsolatedAsyncioTestCase):
+class SendResetCodeTest(unittest.IsolatedAsyncioTestCase):
+    """/send-code with purpose=reset replaces the old /forgot-password."""
+
     async def _call(
         self,
         payload: dict[str, Any],
@@ -90,272 +90,228 @@ class ForgotPasswordTest(unittest.IsolatedAsyncioTestCase):
     ):
         cursor = FakeCursor(rows)
         connection = FakeConnection(cursor)
-        scheduled: list[tuple[Any, ...]] = []
-
         background_tasks = BackgroundTasks()
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
-            auth, "start_reset_cooldown", return_value=cooldown_allows
+            auth, "start_cooldown", return_value=cooldown_allows
         ), patch.object(
-            auth, "create_reset_token", return_value="token-123"
-        ) as create_token, patch.object(
-            auth, "send_reset_email"
+            auth, "cooldown_remaining", return_value=17
+        ), patch.object(
+            auth, "create_code", return_value="654321"
+        ) as create_code, patch.object(
+            auth, "send_email"
         ) as send_email:
-            response = await auth.forgot_password(
+            response = await auth.send_code(
                 request=FakeRequest(payload),
                 background_tasks=background_tasks,
             )
 
-        for task in background_tasks.tasks:
-            scheduled.append((task.func, task.args, task.kwargs))
-
-        return response, cursor, create_token, send_email, scheduled
-
-    async def test_unregistered_email_is_reported_as_not_registered(self):
-        response, _, create_token, send_email, scheduled = await self._call(
-            {"email": "nobody@example.com"}, rows=[None]
+        return SimpleNamespace(
+            response=response,
+            cursor=cursor,
+            create_code=create_code,
+            send_email=send_email,
+            tasks=background_tasks.tasks,
         )
 
-        self.assertEqual(response.status_code, 404)
-        body = json.loads(response.body)
-        self.assertEqual(body["requested"], False)
-        self.assertEqual(body["field"], "email")
-        self.assertEqual(body["message"], NOT_REGISTERED_MESSAGE)
-        create_token.assert_not_called()
-        send_email.assert_not_called()
-        self.assertEqual(scheduled, [])
-
-    async def test_known_email_schedules_a_reset_email_with_a_token(self):
-        user = {"user_id": 7, "email": "alice@example.com"}
-        response, _, create_token, _, scheduled = await self._call(
-            {"email": "alice@example.com"}, rows=[user]
+    async def test_known_email_gets_a_reset_code(self):
+        result = await self._call(
+            {"email": "alice@example.com", "purpose": "reset"},
+            rows=[{"user_id": 7, "is_active": True}],
         )
 
-        self.assertEqual(response["requested"], True)
-        self.assertEqual(response["message"], SENT_MESSAGE)
-        create_token.assert_called_once_with(7)
-        self.assertEqual(len(scheduled), 1)
-        _, args, _ = scheduled[0]
-        self.assertEqual(args, ("alice@example.com", "token-123"))
+        self.assertEqual(result.response["sent"], True)
+        self.assertEqual(result.response["purpose"], "reset")
+        result.create_code.assert_called_once_with("alice@example.com", "reset")
 
-    async def test_active_cooldown_reports_success_without_a_second_email(self):
-        response, cursor, create_token, send_email, scheduled = await self._call(
-            {"email": "alice@example.com"},
-            rows=[{"user_id": 7, "email": "alice@example.com"}],
+        self.assertEqual(len(result.tasks), 1)
+        task = result.tasks[0]
+        self.assertIs(task.func, result.send_email)
+        self.assertEqual(task.args[0], "alice@example.com")
+        self.assertEqual(task.args[1], "Reset your OpenWorld password")
+        self.assertIn("654321", task.args[2])
+        # Queued only, so no SMTP call happens inside the endpoint
+        result.send_email.assert_not_called()
+
+    async def test_unregistered_email_is_rejected(self):
+        result = await self._call(
+            {"email": "nobody@example.com", "purpose": "reset"},
+            rows=[None],
+        )
+
+        self.assertIsInstance(result.response, JSONResponse)
+        self.assertEqual(result.response.status_code, 404)
+        self.assertEqual(
+            json.loads(result.response.body),
+            {
+                "sent": False,
+                "field": "email",
+                "message": NOT_REGISTERED_MESSAGE,
+            },
+        )
+        result.create_code.assert_not_called()
+        self.assertEqual(result.tasks, [])
+
+    async def test_deactivated_account_cannot_request_a_reset(self):
+        result = await self._call(
+            {"email": "alice@example.com", "purpose": "reset"},
+            rows=[{"user_id": 7, "is_active": False}],
+        )
+
+        self.assertEqual(result.response.status_code, 404)
+        result.create_code.assert_not_called()
+
+    async def test_registering_still_requires_a_free_address(self):
+        result = await self._call(
+            {"email": "alice@example.com", "purpose": "register"},
+            rows=[{"user_id": 7, "is_active": True}],
+        )
+
+        self.assertEqual(result.response.status_code, 409)
+        result.create_code.assert_not_called()
+
+    async def test_purpose_defaults_to_register(self):
+        result = await self._call(
+            {"email": "fresh@example.com"},
+            rows=[None],
+        )
+
+        self.assertEqual(result.response["purpose"], "register")
+        result.create_code.assert_called_once_with("fresh@example.com", "register")
+
+    async def test_unknown_purpose_is_rejected(self):
+        result = await self._call(
+            {"email": "alice@example.com", "purpose": "delete-account"},
+            rows=[None],
+        )
+
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(json.loads(result.response.body)["field"], "purpose")
+        self.assertEqual(result.cursor.queries, [])
+
+    async def test_active_cooldown_reports_429(self):
+        result = await self._call(
+            {"email": "alice@example.com", "purpose": "reset"},
+            rows=[{"user_id": 7, "is_active": True}],
             cooldown_allows=False,
         )
 
-        # Still a success as far as the user is concerned, but nothing new goes out.
-        self.assertEqual(response["requested"], True)
-        self.assertIn("recently", response["message"])
-        create_token.assert_not_called()
-        send_email.assert_not_called()
-        self.assertEqual(scheduled, [])
-        # The lookup has to happen first, otherwise a cooldown would mask a 404.
-        self.assertEqual(len(cursor.queries), 1)
-
-    async def test_cooldown_does_not_turn_an_unregistered_email_into_a_success(self):
-        response, _, _, _, _ = await self._call(
-            {"email": "nobody@example.com"}, rows=[None], cooldown_allows=False
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-    async def test_blank_email_is_rejected_without_a_lookup(self):
-        response, cursor, _, send_email, _ = await self._call({"email": "   "})
-
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(cursor.queries, [])
-        send_email.assert_not_called()
-
-    async def test_missing_email_key_does_not_raise(self):
-        response, cursor, _, _, _ = await self._call({})
-
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(cursor.queries, [])
+        self.assertEqual(result.response.status_code, 429)
+        self.assertEqual(json.loads(result.response.body)["retry_after"], 17)
+        result.create_code.assert_not_called()
 
 
 class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
     async def _call(
         self,
         payload: dict[str, Any],
-        user_id: int | None = None,
         rows: list[dict[str, Any] | None] | None = None,
+        code_valid: bool = True,
     ):
         cursor = FakeCursor(rows)
         connection = FakeConnection(cursor)
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
-            auth, "consume_reset_token", return_value=user_id
-        ) as consume:
-            response = await auth.reset_password(request=FakeRequest(payload))
+            auth, "verify_code", return_value=code_valid
+        ) as verify_code:
+            response = await auth.reset_password(
+                request=FakeRequest(payload),
+                background_tasks=BackgroundTasks(),
+            )
 
-        return response, cursor, connection, consume
-
-    async def test_missing_token_is_rejected_without_consuming_anything(self):
-        response, cursor, _, consume = await self._call({"password": "longenough1"})
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(cursor.queries, [])
-        consume.assert_not_called()
-
-    async def test_short_password_is_rejected_before_the_token_is_burned(self):
-        response, cursor, _, consume = await self._call(
-            {"token": "token-123", "password": "short"}
+        return SimpleNamespace(
+            response=response,
+            cursor=cursor,
+            connection=connection,
+            verify_code=verify_code,
         )
 
-        self.assertEqual(response.status_code, 400)
-        body = json.loads(response.body)
-        self.assertEqual(body["field"], "password")
-        # The token must survive a validation failure, otherwise a typo would
-        # force the user to request a brand new link.
-        consume.assert_not_called()
-        self.assertEqual(cursor.queries, [])
-
-    async def test_expired_token_is_rejected(self):
-        response, cursor, _, consume = await self._call(
-            {"token": "token-123", "password": "longenough1"}, user_id=None
-        )
-
-        self.assertEqual(response.status_code, 400)
-        consume.assert_called_once_with("token-123")
-        self.assertEqual(cursor.queries, [])
-
-    async def test_valid_token_updates_the_password(self):
-        response, cursor, connection, _ = await self._call(
-            {"token": "token-123", "password": "longenough1"},
-            user_id=7,
+    async def test_valid_code_updates_the_password(self):
+        result = await self._call(
+            {
+                "email": "alice@example.com",
+                "code": "654321",
+                "password": "Secret123",
+            },
             rows=[{"user_id": 7}],
         )
 
-        self.assertEqual(response["reset"], True)
-        self.assertEqual(len(cursor.queries), 1)
-        query, params = cursor.queries[0]
+        self.assertEqual(result.response["reset"], True)
+        result.verify_code.assert_called_once_with("alice@example.com", "654321", "reset")
+
+        self.assertEqual(len(result.cursor.queries), 1)
+        query, params = result.cursor.queries[0]
         self.assertIn("UPDATE users", query)
-        # The reset stores the digest, matching what /login compares against
+        # Stores the digest, matching what /login compares against
         self.assertEqual(
             params,
-            (hashlib.sha256(b"longenough1").hexdigest(), 7),
+            (hashlib.sha256(b"Secret123").hexdigest(), "alice@example.com"),
         )
-        self.assertEqual(connection.commit_count, 1)
+        self.assertEqual(result.connection.commit_count, 1)
 
-    async def test_token_pointing_at_a_deleted_user_is_rejected(self):
-        response, _, _, _ = await self._call(
-            {"token": "token-123", "password": "longenough1"},
-            user_id=7,
+    async def test_wrong_code_is_rejected_without_touching_the_database(self):
+        result = await self._call(
+            {
+                "email": "alice@example.com",
+                "code": "000000",
+                "password": "Secret123",
+            },
+            code_valid=False,
+        )
+
+        self.assertIsInstance(result.response, JSONResponse)
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(
+            json.loads(result.response.body),
+            {
+                "reset": False,
+                "field": "code",
+                "message": INVALID_CODE_MESSAGE,
+            },
+        )
+        self.assertEqual(result.cursor.queries, [])
+
+    async def test_missing_code_is_rejected_without_consuming_anything(self):
+        result = await self._call(
+            {"email": "alice@example.com", "password": "Secret123"},
+        )
+
+        self.assertEqual(result.response.status_code, 400)
+        result.verify_code.assert_not_called()
+
+    async def test_missing_email_is_rejected(self):
+        result = await self._call({"code": "654321", "password": "Secret123"})
+
+        self.assertEqual(result.response.status_code, 400)
+        result.verify_code.assert_not_called()
+
+    async def test_short_password_is_rejected_before_the_code_is_burned(self):
+        result = await self._call(
+            {
+                "email": "alice@example.com",
+                "code": "654321",
+                "password": "short",
+            },
+        )
+
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(json.loads(result.response.body)["field"], "password")
+        # The code survives, so the user can retry with a longer password
+        result.verify_code.assert_not_called()
+        self.assertEqual(result.cursor.queries, [])
+
+    async def test_code_for_a_deleted_user_leaves_nothing_updated(self):
+        result = await self._call(
+            {
+                "email": "ghost@example.com",
+                "code": "654321",
+                "password": "Secret123",
+            },
             rows=[None],
         )
 
-        self.assertEqual(response.status_code, 400)
-
-
-class RecordingRedis:
-    """Minimal stand-in for the Redis client, tracking values and TTLs."""
-
-    def __init__(self) -> None:
-        self.store: dict[str, Any] = {}
-        self.expirations: dict[str, int | None] = {}
-
-    def set(self, key: str, value: Any, ex: int | None = None, nx: bool = False) -> Any:
-        if nx and key in self.store:
-            return None
-        self.store[key] = value
-        self.expirations[key] = ex
-        return True
-
-    def getdel(self, key: str) -> Any:
-        self.expirations.pop(key, None)
-        return self.store.pop(key, None)
-
-
-@contextmanager
-def real_password_reset(redis_stub: RecordingRedis) -> Iterator[Any]:
-    """Imports the real utils.password_reset with Redis and email stubbed out."""
-    fake_database_package = types.ModuleType("database")
-    fake_database_redis = types.ModuleType("database.redis")
-    fake_database_redis.redis = redis_stub
-    fake_database_package.redis = fake_database_redis
-
-    fake_utils_email = types.ModuleType("utils.email")
-    fake_utils_email.send_email = lambda *args, **kwargs: None
-
-    overrides = {
-        "database": fake_database_package,
-        "database.redis": fake_database_redis,
-        "utils.email": fake_utils_email,
-    }
-
-    with patch.dict(sys.modules, overrides):
-        sys.modules.pop("utils.password_reset", None)
-        try:
-            yield importlib.import_module("utils.password_reset")
-        finally:
-            sys.modules.pop("utils.password_reset", None)
-
-
-class ResetTokenTest(unittest.TestCase):
-    def test_raw_token_is_never_stored_in_redis(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            token = password_reset.create_reset_token(7)
-
-        stored_keys = list(redis_stub.store)
-        self.assertEqual(len(stored_keys), 1)
-        self.assertNotIn(token, stored_keys[0])
-        self.assertTrue(stored_keys[0].startswith("pwreset:"))
-
-    def test_token_carries_the_expected_expiry(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            password_reset.create_reset_token(7)
-            expected = password_reset.RESET_TOKEN_EXPIRATION
-
-        self.assertEqual(list(redis_stub.expirations.values()), [expected])
-
-    def test_token_resolves_to_the_user_then_stops_working(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            token = password_reset.create_reset_token(7)
-
-            self.assertEqual(password_reset.consume_reset_token(token), 7)
-            self.assertIsNone(password_reset.consume_reset_token(token))
-
-        self.assertEqual(redis_stub.store, {})
-
-    def test_unknown_and_blank_tokens_resolve_to_none(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            self.assertIsNone(password_reset.consume_reset_token("not-a-token"))
-            self.assertIsNone(password_reset.consume_reset_token(""))
-
-    def test_cooldown_allows_the_first_request_only(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            self.assertTrue(password_reset.start_cooldown("alice@example.com"))
-            self.assertFalse(password_reset.start_cooldown("alice@example.com"))
-            # Different address, so it gets its own window.
-            self.assertTrue(password_reset.start_cooldown("bob@example.com"))
-
-    def test_cooldown_ignores_case_and_padding(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            self.assertTrue(password_reset.start_cooldown("alice@example.com"))
-            self.assertFalse(password_reset.start_cooldown("  ALICE@Example.com  "))
-
-    def test_reset_url_uses_the_configured_frontend(self):
-        redis_stub = RecordingRedis()
-
-        with real_password_reset(redis_stub) as password_reset:
-            with patch.dict(os.environ, {"FRONTEND_URL": "https://openworld.test/"}):
-                url = password_reset.build_reset_url("token-123")
-
-        self.assertEqual(url, "https://openworld.test/reset-password?token=token-123")
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(json.loads(result.response.body)["field"], "code")
 
 
 if __name__ == "__main__":

@@ -8,17 +8,12 @@ from utils.email import send_email
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
-from utils.password_reset import (
-    MIN_PASSWORD_LENGTH,
-    consume_reset_token,
-    create_reset_token,
-    send_reset_email,
-    # Aliased: utils.email_verifier exports a start_cooldown of its own
-    start_cooldown as start_reset_cooldown,
-)
 from utils.session import create_session, require_session
 from utils.email_verifier import (
     CODE_EXPIRATION,
+    PURPOSE_REGISTER,
+    PURPOSE_RESET,
+    PURPOSES,
     SEND_COOLDOWN,
     cooldown_remaining,
     create_code,
@@ -29,6 +24,17 @@ from utils.email_verifier import (
 router = APIRouter()
 
 PASSWORD_MIN_LENGTH = 8
+
+CODE_EMAIL_COPY = {
+    PURPOSE_REGISTER: (
+        "Your OpenWorld verification code",
+        "Your verification code is",
+    ),
+    PURPOSE_RESET: (
+        "Reset your OpenWorld password",
+        "Your password reset code is",
+    ),
+}
 
 
 def password_error(password: str) -> str | None:
@@ -49,31 +55,54 @@ def password_error(password: str) -> str | None:
 async def send_code(request: Request, background_tasks: BackgroundTasks):
     request.payload = await request.json()
     email = request.payload["email"].strip()
+    purpose = request.payload.get("purpose", PURPOSE_REGISTER)
+
+    if purpose not in PURPOSES:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "sent": False,
+                "field": "purpose",
+                "message": "Unknown code purpose",
+            },
+        )
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT user_id
+                SELECT user_id, is_active
                 FROM users
                 WHERE email = %s
                     AND deleted_at IS NULL;
                 """,
                 (email,),
             )
+            existing = cursor.fetchone()
 
-            if cursor.fetchone():
-                return JSONResponse(
-                    status_code=409,
-                    content={
-                        "sent": False,
-                        "field": "email",
-                        "message": "Email is already registered",
-                    },
-                )
+    # Signing up needs a free address; resetting needs a live account
+    if purpose == PURPOSE_REGISTER and existing:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "sent": False,
+                "field": "email",
+                "message": "Email is already registered",
+            },
+        )
 
-    if not start_cooldown(email):
-        retry_after = cooldown_remaining(email)
+    if purpose == PURPOSE_RESET and not (existing and existing["is_active"]):
+        return JSONResponse(
+            status_code=404,
+            content={
+                "sent": False,
+                "field": "email",
+                "message": "This email is not registered",
+            },
+        )
+
+    if not start_cooldown(email, purpose):
+        retry_after = cooldown_remaining(email, purpose)
         return JSONResponse(
             status_code=429,
             content={
@@ -83,17 +112,19 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
             },
         )
 
-    code = create_code(email)
+    code = create_code(email, purpose)
+    subject, intro = CODE_EMAIL_COPY[purpose]
 
     background_tasks.add_task(
         send_email,
         email,
-        "Your OpenWorld verification code",
-        f"Your verification code is {code}. It expires in 5 minutes.",
+        subject,
+        f"{intro} {code}. It expires in 5 minutes.",
     )
 
     return {
         "sent": True,
+        "purpose": purpose,
         "expires_in": CODE_EXPIRATION,
         "cooldown": SEND_COOLDOWN,
     }
@@ -181,7 +212,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                 )
 
             # Checked last so a rejected registration does not burn the code
-            if not verify_code(email, code):
+            if not verify_code(email, code, PURPOSE_REGISTER):
                 return JSONResponse(
                     status_code=400,
                     content={
@@ -299,87 +330,39 @@ async def login(request: Request, background_tasks: BackgroundTasks):
     return response
 
 
-@router.post("/forgot-password")
+@router.post("/reset-password")
 @log_endpoint
-async def forgot_password(request: Request, background_tasks: BackgroundTasks):
+async def reset_password(request: Request, background_tasks: BackgroundTasks):
     request.payload = await request.json()
     email = (request.payload.get("email") or "").strip()
-    not_registered = JSONResponse(
-        status_code=404,
-        content={
-            "requested": False,
-            "field": "email",
-            "message": "This email is not registered",
-        },
-    )
+    code = request.payload.get("code", "")
+    password = request.payload.get("password") or ""
 
-    if not email:
-        return not_registered
-
-    with database.get_db() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT user_id, email
-                FROM users
-                WHERE email = %s
-                    AND is_active = TRUE
-                    AND deleted_at IS NULL;
-                """,
-                (email,),
-            )
-            user = cursor.fetchone()
-
-    if not user:
-        return not_registered
-
-    if not start_reset_cooldown(email):
-        return {
-            "requested": True,
-            "message": "A reset link was sent recently. Check your inbox, or try again in a minute.",
-        }
-
-    token = create_reset_token(user["user_id"])
-    if background_tasks is not None:
-        background_tasks.add_task(send_reset_email, user["email"], token)
-    else:
-        send_reset_email(user["email"], token)
-
-    return {
-        "requested": True,
-        "message": "A reset link is on its way.",
-    }
-
-@router.post("/reset-password")
-async def reset_password(request: Request):
-    payload = await request.json()
-    token = (payload.get("token") or "").strip()
-    password = payload.get("password") or ""
-
-    invalid_token = JSONResponse(
+    invalid_code = JSONResponse(
         status_code=400,
         content={
             "reset": False,
-            "message": "This reset link is invalid or has expired",
+            "field": "code",
+            "message": "Invalid or expired verification code",
         },
     )
 
-    if not token:
-        return invalid_token
+    if not email or not code:
+        return invalid_code
 
-    if len(password) < MIN_PASSWORD_LENGTH:
+    if len(password) < PASSWORD_MIN_LENGTH:
+        # Checked before the code so a weak password does not burn it
         return JSONResponse(
             status_code=400,
             content={
                 "reset": False,
                 "field": "password",
-                "message": f"Password must be at least {MIN_PASSWORD_LENGTH} characters",
+                "message": f"Password must be at least {PASSWORD_MIN_LENGTH} characters",
             },
         )
 
-    user_id = consume_reset_token(token)
-    if user_id is None:
-        return invalid_token
+    if not verify_code(email, code, PURPOSE_RESET):
+        return invalid_code
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -388,17 +371,18 @@ async def reset_password(request: Request):
                 UPDATE users
                 SET password = %s,
                     updated_at = NOW()
-                WHERE user_id = %s
+                WHERE email = %s
+                    AND is_active = TRUE
                     AND deleted_at IS NULL
                 RETURNING user_id;
                 """,
-                (hash_password(password), user_id),
+                (hash_password(password), email),
             )
             updated = cursor.fetchone()
             conn.commit()
 
     if not updated:
-        return invalid_token
+        return invalid_code
 
     return {
         "reset": True,

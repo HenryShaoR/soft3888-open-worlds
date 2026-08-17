@@ -38,13 +38,82 @@ class EmailVerifierTest(unittest.TestCase):
 
         self.assertTrue(key.startswith("verify:"))
         self.assertNotIn(email, key)
-        self.assertEqual(len(key), len("verify:") + 64)
+        self.assertEqual(len(key), len("verify:register:") + 64)
 
     def test_key_is_case_and_whitespace_insensitive(self):
         self.assertEqual(
             self.verifier._key("  Alice@Example.COM "),
             self.verifier._key("alice@example.com"),
         )
+
+
+class PurposeIsolationTest(unittest.TestCase):
+    """A code issued for one purpose must not work for another."""
+
+    def setUp(self):
+        self._ctx = real_module_with_fake_redis("utils.email_verifier")
+        self.verifier = self._ctx.__enter__()
+        self.redis = self.verifier.redis
+        self.addCleanup(self._ctx.__exit__, None, None, None)
+
+    def test_key_carries_the_purpose(self):
+        register_key = self.verifier._key("alice@example.com", "register")
+        reset_key = self.verifier._key("alice@example.com", "reset")
+
+        self.assertTrue(register_key.startswith("verify:register:"))
+        self.assertTrue(reset_key.startswith("verify:reset:"))
+        self.assertNotEqual(register_key, reset_key)
+
+    def test_purpose_defaults_to_register(self):
+        self.assertEqual(
+            self.verifier._key("alice@example.com"),
+            self.verifier._key("alice@example.com", "register"),
+        )
+
+    def test_a_signup_code_cannot_reset_a_password(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email, "register")
+
+        self.assertFalse(self.verifier.verify_code(email, code, "reset"))
+        self.assertTrue(self.verifier.verify_code(email, code, "register"))
+
+    def test_a_reset_code_cannot_complete_a_signup(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email, "reset")
+
+        self.assertFalse(self.verifier.verify_code(email, code, "register"))
+        self.assertTrue(self.verifier.verify_code(email, code, "reset"))
+
+    def test_both_purposes_can_hold_a_live_code_at_once(self):
+        email = "alice@example.com"
+        register_code = self.verifier.create_code(email, "register")
+        reset_code = self.verifier.create_code(email, "reset")
+
+        self.assertTrue(self.verifier.verify_code(email, register_code, "register"))
+        self.assertTrue(self.verifier.verify_code(email, reset_code, "reset"))
+
+    def test_cooldowns_are_tracked_per_purpose(self):
+        email = "alice@example.com"
+
+        self.assertTrue(self.verifier.start_cooldown(email, "register"))
+        self.assertFalse(self.verifier.start_cooldown(email, "register"))
+        # Requesting a reset code is not blocked by the signup cooldown
+        self.assertTrue(self.verifier.start_cooldown(email, "reset"))
+        self.assertEqual(
+            self.verifier.cooldown_remaining(email, "reset"),
+            self.verifier.SEND_COOLDOWN,
+        )
+
+    def test_attempt_lockout_is_scoped_to_one_purpose(self):
+        email = "alice@example.com"
+        self.verifier.create_code(email, "register")
+        reset_code = self.verifier.create_code(email, "reset")
+
+        for _ in range(self.verifier.MAX_ATTEMPTS + 1):
+            self.verifier.verify_code(email, "000000", "register")
+
+        # Burning the signup attempts must not lock the reset code out
+        self.assertTrue(self.verifier.verify_code(email, reset_code, "reset"))
 
     def test_verify_code_accepts_the_stored_code(self):
         code = self.verifier.create_code("alice@example.com")
