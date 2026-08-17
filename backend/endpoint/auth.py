@@ -32,6 +32,8 @@ async def register(request: Request, background_tasks: BackgroundTasks):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
+
+            # Check if email is already registered
             cursor.execute(
                 """
                 SELECT user_id
@@ -52,6 +54,8 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                     },
                 )
 
+
+            # Check if username is already taken
             cursor.execute(
                 """
                 SELECT user_id
@@ -72,6 +76,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                     },
                 )
 
+            # Valid to register, insert new user into database
             cursor.execute(
                 """
                 INSERT INTO users (
@@ -97,6 +102,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
             user = cursor.fetchone()
             conn.commit()
 
+    # Return to frontend
     return {
         "registered": True,
         "user": {
