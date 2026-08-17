@@ -40,7 +40,13 @@ def create_code(email: str, purpose: str = PURPOSE_REGISTER) -> str:
     return code
 
 
-def verify_code(email: str, code: str, purpose: str = PURPOSE_REGISTER) -> bool:
+def check_code(email: str, code: str, purpose: str = PURPOSE_REGISTER) -> bool:
+    """Validate a code without spending it.
+
+    Pair with :func:`consume_code`, called only once the guarded operation has
+    actually happened. Splitting the two keeps a rejected request — a weak
+    password, a taken username — from costing the user their code.
+    """
     key = _key(email, purpose)
     attempts_key = f"{key}:attempts"
 
@@ -48,15 +54,21 @@ def verify_code(email: str, code: str, purpose: str = PURPOSE_REGISTER) -> bool:
     if stored is None:
         return False
 
+    if secrets.compare_digest(stored.decode("utf-8"), str(code).strip()):
+        return True
+
+    # Only wrong guesses are counted, so presenting a correct code twice across
+    # a multi-step form does not eat into the budget.
     attempts = redis.incr(attempts_key)
     if attempts == 1:
         redis.expire(attempts_key, CODE_EXPIRATION)
-    if attempts > MAX_ATTEMPTS:
+    if attempts >= MAX_ATTEMPTS:
         redis.delete(key, attempts_key)
-        return False
 
-    if not secrets.compare_digest(stored.decode("utf-8"), str(code).strip()):
-        return False
+    return False
 
-    redis.delete(key, attempts_key)
-    return True
+
+def consume_code(email: str, purpose: str = PURPOSE_REGISTER) -> None:
+    """Burn a code once the operation it guarded has succeeded."""
+    key = _key(email, purpose)
+    redis.delete(key, f"{key}:attempts")

@@ -15,10 +15,11 @@ from utils.email_verifier import (
     PURPOSE_RESET,
     PURPOSES,
     SEND_COOLDOWN,
+    check_code,
+    consume_code,
     cooldown_remaining,
     create_code,
     start_cooldown,
-    verify_code,
 )
 
 router = APIRouter()
@@ -129,6 +130,43 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
         "cooldown": SEND_COOLDOWN,
     }
 
+
+@router.post("/verify-code")
+@log_endpoint
+async def verify_code_only(request: Request, background_tasks: BackgroundTasks):
+    """Gate step one of a multi-step form on a valid code.
+
+    Codes are not spent on use, so the same one is sent again with the request
+    that finally acts on it.
+    """
+    request.payload = await request.json()
+    email = (request.payload.get("email") or "").strip()
+    code = request.payload.get("code", "")
+    purpose = request.payload.get("purpose", PURPOSE_REGISTER)
+
+    if purpose not in PURPOSES:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "valid": False,
+                "field": "purpose",
+                "message": "Unknown code purpose",
+            },
+        )
+
+    if not email or not code or not check_code(email, code, purpose):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "valid": False,
+                "field": "code",
+                "message": "Invalid or expired verification code",
+            },
+        )
+
+    return {"valid": True, "purpose": purpose}
+
+
 @router.get("/me")
 @log_endpoint
 @require_session
@@ -211,8 +249,9 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                     },
                 )
 
-            # Checked last so a rejected registration does not burn the code
-            if not verify_code(email, code, PURPOSE_REGISTER):
+            # Checked last, and only spent once the row exists, so a rejected
+            # registration never costs the user their code
+            if not check_code(email, code, PURPOSE_REGISTER):
                 return JSONResponse(
                     status_code=400,
                     content={
@@ -247,6 +286,9 @@ async def register(request: Request, background_tasks: BackgroundTasks):
             )
             user = cursor.fetchone()
             conn.commit()
+
+    # The account now exists, so the code has done its job
+    consume_code(email, PURPOSE_REGISTER)
 
     background_tasks.add_task(
         send_email,
@@ -362,7 +404,7 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
             },
         )
 
-    if not verify_code(email, code, PURPOSE_RESET):
+    if not check_code(email, code, PURPOSE_RESET):
         return invalid_code
 
     with database.get_db() as conn:
@@ -383,7 +425,11 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
             conn.commit()
 
     if not updated:
+        # Nothing changed, so the code is still good for another attempt
         return invalid_code
+
+    # The password really did change, so the code is spent
+    consume_code(email, PURPOSE_RESET)
 
     return {
         "reset": True,

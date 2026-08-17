@@ -182,7 +182,8 @@ fake_utils_email_verifier.PURPOSE_REGISTER = "register"
 fake_utils_email_verifier.PURPOSE_RESET = "reset"
 fake_utils_email_verifier.PURPOSES = ("register", "reset")
 fake_utils_email_verifier.create_code = lambda email, purpose="register": "123456"
-fake_utils_email_verifier.verify_code = lambda email, code, purpose="register": True
+fake_utils_email_verifier.check_code = lambda email, code, purpose="register": True
+fake_utils_email_verifier.consume_code = lambda email, purpose="register": None
 fake_utils_email_verifier.start_cooldown = lambda email, purpose="register": True
 fake_utils_email_verifier.cooldown_remaining = lambda email, purpose="register": 0
 fake_utils.email_verifier = fake_utils_email_verifier

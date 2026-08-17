@@ -365,8 +365,10 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
             auth, "send_email"
         ) as mock_send_email, patch.object(
-            auth, "verify_code", return_value=code_valid
-        ) as mock_verify_code:
+            auth, "check_code", return_value=code_valid
+        ) as mock_check_code, patch.object(
+            auth, "consume_code"
+        ) as mock_consume_code:
             response = await auth.register(
                 request=FakeRequest(payload),
                 background_tasks=background_tasks,
@@ -378,7 +380,8 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             cursor=cursor,
             background_tasks=background_tasks,
             send_email=mock_send_email,
-            verify_code=mock_verify_code,
+            check_code=mock_check_code,
+            consume_code=mock_consume_code,
         )
 
     async def test_register_checks_the_code_before_inserting(self):
@@ -399,7 +402,9 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response["registered"], True)
-        result.verify_code.assert_called_once_with("alice@example.com", "123456", "register")
+        result.check_code.assert_called_once_with("alice@example.com", "123456", "register")
+        # Spent only because the row now exists
+        result.consume_code.assert_called_once_with("alice@example.com", "register")
 
     async def test_register_returns_400_when_code_is_invalid(self):
         result = await self.call_register(
@@ -425,6 +430,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(result.connection.commit_count, 0)
+        result.consume_code.assert_not_called()
         # Rejected before the INSERT, and no welcome email queued.
         self.assertEqual(len(result.cursor.queries), 2)
         self.assertEqual(result.background_tasks.tasks, [])
@@ -442,7 +448,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response.status_code, 400)
-        result.verify_code.assert_called_once_with("alice@example.com", "", "register")
+        result.check_code.assert_called_once_with("alice@example.com", "", "register")
 
     async def test_register_does_not_consume_the_code_on_duplicate_email(self):
         result = await self.call_register(
@@ -457,7 +463,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response.status_code, 409)
-        result.verify_code.assert_not_called()
+        result.check_code.assert_not_called()
 
     async def test_register_queues_welcome_email_without_sending_it(self):
         registered_user = {

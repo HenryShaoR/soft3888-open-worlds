@@ -47,6 +47,60 @@ class EmailVerifierTest(unittest.TestCase):
         )
 
 
+class MultiStepReuseTest(unittest.TestCase):
+    """A code survives use so a two-step form can present it twice."""
+
+    def setUp(self):
+        self._ctx = real_module_with_fake_redis("utils.email_verifier")
+        self.verifier = self._ctx.__enter__()
+        self.redis = self.verifier.redis
+        self.addCleanup(self._ctx.__exit__, None, None, None)
+
+    def test_gate_then_act_both_succeed(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email, "reset")
+
+        # Step one gates the form, step two performs the reset
+        self.assertTrue(self.verifier.check_code(email, code, "reset"))
+        self.assertTrue(self.verifier.check_code(email, code, "reset"))
+
+    def test_reuse_does_not_extend_the_lifetime(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+
+        self.redis.advance(self.verifier.CODE_EXPIRATION - 1)
+        self.assertTrue(self.verifier.check_code(email, code))
+
+        # Verifying is not a heartbeat: the original TTL still runs out
+        self.redis.advance(1)
+        self.assertFalse(self.verifier.check_code(email, code))
+
+    def test_wrong_guesses_still_lock_the_code_out(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+        wrong = "000000" if code != "000000" else "111111"
+
+        for _ in range(self.verifier.MAX_ATTEMPTS):
+            self.assertFalse(self.verifier.check_code(email, wrong))
+
+        self.assertFalse(self.verifier.check_code(email, code))
+        self.assertEqual(self.redis.ttl(self.verifier._key(email)), -2)
+
+    def test_a_correct_use_does_not_reset_the_failure_count(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+        wrong = "000000" if code != "000000" else "111111"
+
+        for _ in range(self.verifier.MAX_ATTEMPTS - 1):
+            self.verifier.check_code(email, wrong)
+
+        self.assertTrue(self.verifier.check_code(email, code))
+
+        # The last wrong guess still trips the lockout
+        self.assertFalse(self.verifier.check_code(email, wrong))
+        self.assertFalse(self.verifier.check_code(email, code))
+
+
 class PurposeIsolationTest(unittest.TestCase):
     """A code issued for one purpose must not work for another."""
 
@@ -74,23 +128,23 @@ class PurposeIsolationTest(unittest.TestCase):
         email = "alice@example.com"
         code = self.verifier.create_code(email, "register")
 
-        self.assertFalse(self.verifier.verify_code(email, code, "reset"))
-        self.assertTrue(self.verifier.verify_code(email, code, "register"))
+        self.assertFalse(self.verifier.check_code(email, code, "reset"))
+        self.assertTrue(self.verifier.check_code(email, code, "register"))
 
     def test_a_reset_code_cannot_complete_a_signup(self):
         email = "alice@example.com"
         code = self.verifier.create_code(email, "reset")
 
-        self.assertFalse(self.verifier.verify_code(email, code, "register"))
-        self.assertTrue(self.verifier.verify_code(email, code, "reset"))
+        self.assertFalse(self.verifier.check_code(email, code, "register"))
+        self.assertTrue(self.verifier.check_code(email, code, "reset"))
 
     def test_both_purposes_can_hold_a_live_code_at_once(self):
         email = "alice@example.com"
         register_code = self.verifier.create_code(email, "register")
         reset_code = self.verifier.create_code(email, "reset")
 
-        self.assertTrue(self.verifier.verify_code(email, register_code, "register"))
-        self.assertTrue(self.verifier.verify_code(email, reset_code, "reset"))
+        self.assertTrue(self.verifier.check_code(email, register_code, "register"))
+        self.assertTrue(self.verifier.check_code(email, reset_code, "reset"))
 
     def test_cooldowns_are_tracked_per_purpose(self):
         email = "alice@example.com"
@@ -110,37 +164,52 @@ class PurposeIsolationTest(unittest.TestCase):
         reset_code = self.verifier.create_code(email, "reset")
 
         for _ in range(self.verifier.MAX_ATTEMPTS + 1):
-            self.verifier.verify_code(email, "000000", "register")
+            self.verifier.check_code(email, "000000", "register")
 
         # Burning the signup attempts must not lock the reset code out
-        self.assertTrue(self.verifier.verify_code(email, reset_code, "reset"))
+        self.assertTrue(self.verifier.check_code(email, reset_code, "reset"))
 
-    def test_verify_code_accepts_the_stored_code(self):
+    def test_check_code_accepts_the_stored_code(self):
         code = self.verifier.create_code("alice@example.com")
 
-        self.assertTrue(self.verifier.verify_code("alice@example.com", code))
+        self.assertTrue(self.verifier.check_code("alice@example.com", code))
 
-    def test_verify_code_accepts_a_differently_cased_email(self):
+    def test_check_code_accepts_a_differently_cased_email(self):
         code = self.verifier.create_code("alice@example.com")
 
-        self.assertTrue(self.verifier.verify_code("ALICE@example.com", code))
+        self.assertTrue(self.verifier.check_code("ALICE@example.com", code))
 
-    def test_verify_code_rejects_a_wrong_code(self):
+    def test_check_code_rejects_a_wrong_code(self):
         code = self.verifier.create_code("alice@example.com")
         wrong = "000000" if code != "000000" else "111111"
 
-        self.assertFalse(self.verifier.verify_code("alice@example.com", wrong))
+        self.assertFalse(self.verifier.check_code("alice@example.com", wrong))
 
-    def test_verify_code_rejects_when_no_code_was_issued(self):
-        self.assertFalse(self.verifier.verify_code("nobody@example.com", "123456"))
+    def test_check_code_rejects_when_no_code_was_issued(self):
+        self.assertFalse(self.verifier.check_code("nobody@example.com", "123456"))
 
-    def test_code_is_single_use(self):
+    def test_code_stays_usable_until_it_expires(self):
         email = "alice@example.com"
         code = self.verifier.create_code(email)
 
-        self.assertTrue(self.verifier.verify_code(email, code))
-        self.assertFalse(self.verifier.verify_code(email, code))
-        self.assertEqual(self.redis.ttl(self.verifier._key(email)), -2)
+        # A multi-step form checks the code once to advance and again to act
+        self.assertTrue(self.verifier.check_code(email, code))
+        self.assertTrue(self.verifier.check_code(email, code))
+        self.assertEqual(
+            self.redis.ttl(self.verifier._key(email)),
+            self.verifier.CODE_EXPIRATION,
+        )
+
+    def test_a_correct_code_does_not_spend_the_attempt_budget(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+
+        for _ in range(self.verifier.MAX_ATTEMPTS + 3):
+            self.assertTrue(self.verifier.check_code(email, code))
+
+        self.assertIsNone(
+            self.redis.get(f"{self.verifier._key(email)}:attempts")
+        )
 
     def test_code_expires_after_its_ttl(self):
         email = "alice@example.com"
@@ -149,7 +218,7 @@ class PurposeIsolationTest(unittest.TestCase):
         self.redis.advance(self.verifier.CODE_EXPIRATION)
 
         self.assertIsNone(self.redis.get(self.verifier._key(email)))
-        self.assertFalse(self.verifier.verify_code(email, code))
+        self.assertFalse(self.verifier.check_code(email, code))
 
     def test_code_survives_just_before_its_ttl(self):
         email = "alice@example.com"
@@ -157,19 +226,19 @@ class PurposeIsolationTest(unittest.TestCase):
 
         self.redis.advance(self.verifier.CODE_EXPIRATION - 1)
 
-        self.assertTrue(self.verifier.verify_code(email, code))
+        self.assertTrue(self.verifier.check_code(email, code))
 
-    def test_verify_code_locks_out_after_max_attempts(self):
+    def test_check_code_locks_out_after_max_attempts(self):
         email = "alice@example.com"
         code = self.verifier.create_code(email)
         wrong = "000000" if code != "000000" else "111111"
 
         for _ in range(self.verifier.MAX_ATTEMPTS):
-            self.assertFalse(self.verifier.verify_code(email, wrong))
+            self.assertFalse(self.verifier.check_code(email, wrong))
 
         # The code is discarded once the attempt budget is spent, so even the
         # correct value no longer works.
-        self.assertFalse(self.verifier.verify_code(email, code))
+        self.assertFalse(self.verifier.check_code(email, code))
         self.assertEqual(self.redis.ttl(self.verifier._key(email)), -2)
 
     def test_creating_a_new_code_resets_the_attempt_counter(self):
@@ -178,25 +247,25 @@ class PurposeIsolationTest(unittest.TestCase):
         wrong = "000000" if first != "000000" else "111111"
 
         for _ in range(self.verifier.MAX_ATTEMPTS - 1):
-            self.verifier.verify_code(email, wrong)
+            self.verifier.check_code(email, wrong)
 
         second = self.verifier.create_code(email)
         attempts_key = f"{self.verifier._key(email)}:attempts"
         self.assertIsNone(self.redis.get(attempts_key))
-        self.assertTrue(self.verifier.verify_code(email, second))
+        self.assertTrue(self.verifier.check_code(email, second))
 
-    def test_verify_code_tolerates_surrounding_whitespace(self):
+    def test_check_code_tolerates_surrounding_whitespace(self):
         email = "alice@example.com"
         code = self.verifier.create_code(email)
 
-        self.assertTrue(self.verifier.verify_code(email, f"  {code} "))
+        self.assertTrue(self.verifier.check_code(email, f"  {code} "))
 
     def test_codes_are_scoped_per_email(self):
         alice_code = self.verifier.create_code("alice@example.com")
         self.verifier.create_code("bob@example.com")
 
-        self.assertFalse(self.verifier.verify_code("bob@example.com", alice_code))
-        self.assertTrue(self.verifier.verify_code("alice@example.com", alice_code))
+        self.assertFalse(self.verifier.check_code("bob@example.com", alice_code))
+        self.assertTrue(self.verifier.check_code("alice@example.com", alice_code))
 
 
 class CooldownTest(unittest.TestCase):

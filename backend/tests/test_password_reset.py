@@ -201,6 +201,63 @@ class SendResetCodeTest(unittest.IsolatedAsyncioTestCase):
         result.create_code.assert_not_called()
 
 
+class VerifyCodeOnlyTest(unittest.IsolatedAsyncioTestCase):
+    """/verify-code gates step one of the reset form without spending the code."""
+
+    async def _call(self, payload: dict[str, Any], code_valid: bool = True):
+        with patch.object(auth, "check_code", return_value=code_valid) as check_code:
+            response = await auth.verify_code_only(
+                request=FakeRequest(payload),
+                background_tasks=BackgroundTasks(),
+            )
+
+        return SimpleNamespace(response=response, check_code=check_code)
+
+    async def test_valid_code_passes(self):
+        result = await self._call(
+            {"email": "alice@example.com", "code": "654321", "purpose": "reset"},
+        )
+
+        self.assertEqual(result.response, {"valid": True, "purpose": "reset"})
+        result.check_code.assert_called_once_with("alice@example.com", "654321", "reset")
+
+    async def test_wrong_code_is_rejected(self):
+        result = await self._call(
+            {"email": "alice@example.com", "code": "000000", "purpose": "reset"},
+            code_valid=False,
+        )
+
+        self.assertIsInstance(result.response, JSONResponse)
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(
+            json.loads(result.response.body),
+            {
+                "valid": False,
+                "field": "code",
+                "message": INVALID_CODE_MESSAGE,
+            },
+        )
+
+    async def test_missing_fields_are_rejected_without_a_lookup(self):
+        for payload in (
+            {"code": "654321", "purpose": "reset"},
+            {"email": "alice@example.com", "purpose": "reset"},
+        ):
+            with self.subTest(payload=payload):
+                result = await self._call(payload)
+
+                self.assertEqual(result.response.status_code, 400)
+                result.check_code.assert_not_called()
+
+    async def test_unknown_purpose_is_rejected(self):
+        result = await self._call(
+            {"email": "alice@example.com", "code": "654321", "purpose": "nonsense"},
+        )
+
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(json.loads(result.response.body)["field"], "purpose")
+        result.check_code.assert_not_called()
+
 class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
     async def _call(
         self,
@@ -212,8 +269,10 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         connection = FakeConnection(cursor)
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
-            auth, "verify_code", return_value=code_valid
-        ) as verify_code:
+            auth, "check_code", return_value=code_valid
+        ) as check_code, patch.object(
+            auth, "consume_code"
+        ) as consume_code:
             response = await auth.reset_password(
                 request=FakeRequest(payload),
                 background_tasks=BackgroundTasks(),
@@ -223,8 +282,51 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
             response=response,
             cursor=cursor,
             connection=connection,
-            verify_code=verify_code,
+            check_code=check_code,
+            consume_code=consume_code,
         )
+
+    async def test_code_is_spent_only_after_the_password_really_changes(self):
+        result = await self._call(
+            {
+                "email": "alice@example.com",
+                "code": "654321",
+                "password": "Secret123",
+            },
+            rows=[{"user_id": 7}],
+        )
+
+        self.assertEqual(result.response["reset"], True)
+        result.consume_code.assert_called_once_with("alice@example.com", "reset")
+
+    async def test_code_survives_when_no_row_was_updated(self):
+        result = await self._call(
+            {
+                "email": "ghost@example.com",
+                "code": "654321",
+                "password": "Secret123",
+            },
+            rows=[None],
+        )
+
+        self.assertEqual(result.response.status_code, 400)
+        # Nothing changed, so the user can try again with the same code
+        result.consume_code.assert_not_called()
+
+    async def test_a_rejected_password_never_spends_the_code(self):
+        for password in ("short", "alllowercase1", "NoDigitsHere"):
+            with self.subTest(password=password):
+                result = await self._call(
+                    {
+                        "email": "alice@example.com",
+                        "code": "654321",
+                        "password": password,
+                    },
+                )
+
+                self.assertEqual(result.response.status_code, 400)
+                result.check_code.assert_not_called()
+                result.consume_code.assert_not_called()
 
     async def test_valid_code_updates_the_password(self):
         result = await self._call(
@@ -237,7 +339,7 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response["reset"], True)
-        result.verify_code.assert_called_once_with("alice@example.com", "654321", "reset")
+        result.check_code.assert_called_once_with("alice@example.com", "654321", "reset")
 
         self.assertEqual(len(result.cursor.queries), 1)
         query, params = result.cursor.queries[0]
@@ -277,13 +379,13 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(result.response.status_code, 400)
-        result.verify_code.assert_not_called()
+        result.check_code.assert_not_called()
 
     async def test_missing_email_is_rejected(self):
         result = await self._call({"code": "654321", "password": "Secret123"})
 
         self.assertEqual(result.response.status_code, 400)
-        result.verify_code.assert_not_called()
+        result.check_code.assert_not_called()
 
     async def test_short_password_is_rejected_before_the_code_is_burned(self):
         result = await self._call(
@@ -297,7 +399,7 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.response.status_code, 400)
         self.assertEqual(json.loads(result.response.body)["field"], "password")
         # The code survives, so the user can retry with a longer password
-        result.verify_code.assert_not_called()
+        result.check_code.assert_not_called()
         self.assertEqual(result.cursor.queries, [])
 
     async def test_reset_enforces_the_same_strength_rule_as_register(self):
@@ -322,7 +424,7 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
                 body = json.loads(result.response.body)
                 self.assertEqual(body["field"], "password")
                 self.assertEqual(body["message"], expected)
-                result.verify_code.assert_not_called()
+                result.check_code.assert_not_called()
 
     async def test_code_for_a_deleted_user_leaves_nothing_updated(self):
         result = await self._call(

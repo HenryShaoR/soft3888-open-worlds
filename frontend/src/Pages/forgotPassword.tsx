@@ -12,7 +12,12 @@ import {
   validatePassword,
 } from "../utils/password";
 
+// Both steps live on /forgot-password; only this state decides what is shown.
+type Step = "identify" | "choose-password";
+
 export default function ForgotPasswordPage() {
+  const [step, setStep] = useState<Step>("identify");
+
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [code, setCode] = useState("");
@@ -37,6 +42,12 @@ export default function ForgotPasswordPage() {
     const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
     return () => clearTimeout(timer);
   }, [cooldown]);
+
+  const backToIdentify = (message: string) => {
+    setStep("identify");
+    setCodeNotice("");
+    setCodeError(message);
+  };
 
   const handleSendCode = async () => {
     const trimmedEmail = email.trim();
@@ -92,7 +103,7 @@ export default function ForgotPasswordPage() {
     }
   };
 
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
+  const handleVerify: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
 
     const trimmedEmail = email.trim();
@@ -110,25 +121,60 @@ export default function ForgotPasswordPage() {
       return;
     }
 
+    setEmailError("");
+    setCodeError("");
+    setError("");
+    setPending(true);
+
+    const API_URL = import.meta.env.VITE_API_URL;
+
+    try {
+      const response = await fetch(`${API_URL}/verify-code`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          email: trimmedEmail,
+          code: code.trim(),
+          purpose: "reset",
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setCodeError(data.message || "This code is invalid or has expired.");
+        setCodeNotice("");
+        return;
+      }
+
+      setStep("choose-password");
+    } catch (error) {
+      console.error("Verify code request failed:", error);
+      setError("Could not reach the server.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleReset: SubmitEventHandler<HTMLFormElement> = async (event) => {
+    event.preventDefault();
+
     const passwordProblem = validatePassword(password);
     if (passwordProblem) {
-      setEmailError("");
-      setCodeError("");
       setError("");
       setPasswordError(passwordProblem);
       return;
     }
 
     if (password !== confirmPassword) {
-      setEmailError("");
-      setCodeError("");
       setError("");
       setPasswordError("The two passwords do not match.");
       return;
     }
 
-    setEmailError("");
-    setCodeError("");
     setPasswordError("");
     setError("");
     setPending(true);
@@ -142,20 +188,24 @@ export default function ForgotPasswordPage() {
           "Content-Type": "application/json",
         },
         credentials: "include",
-        body: JSON.stringify({ email: trimmedEmail, code: code.trim(), password }),
+        body: JSON.stringify({
+          email: email.trim(),
+          code: code.trim(),
+          password,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        if (data.field === "code") {
-          setCodeError(data.message || "This code is invalid or has expired.");
-          setCodeNotice("");
+        if (data.field === "password") {
+          setPasswordError(data.message || "Password does not meet the requirements.");
           return;
         }
 
-        if (data.field === "password") {
-          setPasswordError(data.message || "Password does not meet the requirements.");
+        if (data.field === "code") {
+          // The code lapsed between the two steps, so start over
+          backToIdentify(data.message || "This code is invalid or has expired.");
           return;
         }
 
@@ -185,10 +235,107 @@ export default function ForgotPasswordPage() {
     );
   }
 
+  const generalError = error && (
+    <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+      {error}
+    </p>
+  );
+
+  if (step === "choose-password") {
+    return (
+      <AuthLayout
+        title="Choose a new password"
+        subtitle={`Verified ${email.trim()}. Pick a password you have not used before.`}
+        footer={
+          <>
+            Wrong email?{" "}
+            <button
+              type="button"
+              onClick={() => backToIdentify("")}
+              className="font-medium text-[#bbb3ca] transition hover:text-white"
+            >
+              Start over
+            </button>
+          </>
+        }
+      >
+        <form onSubmit={handleReset} className="space-y-5">
+          <div>
+            <label htmlFor="password" className={authLabelClassName}>
+              NEW PASSWORD
+            </label>
+
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                autoFocus
+                minLength={PASSWORD_MIN_LENGTH}
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setPasswordError("");
+                  setError("");
+                }}
+                placeholder="Create a password"
+                className={`${
+                  passwordError ? authFieldErrorClassName : authFieldClassName
+                } pr-16`}
+              />
+
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+
+            {passwordError ? (
+              <p className="mt-2 text-sm text-red-100">{passwordError}</p>
+            ) : (
+              <p className="mt-2 text-sm text-[#6f6d77]">{PASSWORD_HINT}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="confirmPassword" className={authLabelClassName}>
+              REPEAT PASSWORD
+            </label>
+
+            <input
+              id="confirmPassword"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              required
+              value={confirmPassword}
+              onChange={(event) => {
+                setConfirmPassword(event.target.value);
+                setPasswordError("");
+                setError("");
+              }}
+              placeholder="Repeat your password"
+              className={authFieldClassName}
+            />
+          </div>
+
+          {generalError}
+
+          <button type="submit" disabled={pending} className={authButtonClassName}>
+            {pending ? "Saving…" : "Reset password"}
+          </button>
+        </form>
+      </AuthLayout>
+    );
+  }
+
   return (
     <AuthLayout
       title="Forgot your password?"
-      subtitle="We will email you a 6-digit code. Enter it below with your new password."
+      subtitle="We will email you a 6-digit code. Enter it to confirm it is you."
       footer={
         <>
           Remembered it?{" "}
@@ -201,7 +348,7 @@ export default function ForgotPasswordPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleVerify} className="space-y-5">
         <div>
           <label htmlFor="email" className={authLabelClassName}>
             EMAIL
@@ -224,67 +371,6 @@ export default function ForgotPasswordPage() {
           {emailError && (
             <p className="mt-2 text-sm text-red-100">{emailError}</p>
           )}
-        </div>
-
-        <div>
-          <label htmlFor="password" className={authLabelClassName}>
-            NEW PASSWORD
-          </label>
-
-          <div className="relative">
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              required
-              minLength={PASSWORD_MIN_LENGTH}
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setPasswordError("");
-                setError("");
-              }}
-              placeholder="Create a password"
-              className={`${
-                passwordError ? authFieldErrorClassName : authFieldClassName
-              } pr-16`}
-            />
-
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
-          </div>
-
-          {passwordError ? (
-            <p className="mt-2 text-sm text-red-100">{passwordError}</p>
-          ) : (
-            <p className="mt-2 text-sm text-[#6f6d77]">{PASSWORD_HINT}</p>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="confirmPassword" className={authLabelClassName}>
-            CONFIRM PASSWORD
-          </label>
-
-          <input
-            id="confirmPassword"
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            required
-            value={confirmPassword}
-            onChange={(event) => {
-              setConfirmPassword(event.target.value);
-              setPasswordError("");
-              setError("");
-            }}
-            placeholder="Repeat your password"
-            className={authFieldClassName}
-          />
         </div>
 
         <div>
@@ -326,14 +412,10 @@ export default function ForgotPasswordPage() {
           )}
         </div>
 
-        {error && (
-          <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
-            {error}
-          </p>
-        )}
+        {generalError}
 
         <button type="submit" disabled={pending} className={authButtonClassName}>
-          {pending ? "Saving…" : "Reset password"}
+          {pending ? "Verifying…" : "Verify"}
         </button>
       </form>
     </AuthLayout>
