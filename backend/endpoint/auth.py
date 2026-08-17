@@ -4,11 +4,75 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 
 from database import database
+from utils.email import send_email
 from utils.logger import log_endpoint
 
 from utils.session import create_session, require_session
+from utils.email_verifier import (
+    CODE_EXPIRATION,
+    SEND_COOLDOWN,
+    cooldown_remaining,
+    create_code,
+    start_cooldown,
+    verify_code,
+)
 
 router = APIRouter()
+
+
+@router.post("/send-code")
+@log_endpoint
+async def send_code(request: Request, background_tasks: BackgroundTasks):
+    request.payload = await request.json()
+    email = request.payload["email"].strip()
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT user_id
+                FROM users
+                WHERE email = %s
+                    AND deleted_at IS NULL;
+                """,
+                (email,),
+            )
+
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "sent": False,
+                        "field": "email",
+                        "message": "Email is already registered",
+                    },
+                )
+
+    if not start_cooldown(email):
+        retry_after = cooldown_remaining(email)
+        return JSONResponse(
+            status_code=429,
+            content={
+                "sent": False,
+                "retry_after": retry_after,
+                "message": f"Please wait {retry_after}s before requesting another code",
+            },
+        )
+
+    code = create_code(email)
+
+    background_tasks.add_task(
+        send_email,
+        email,
+        "Your OpenWorld verification code",
+        f"Your verification code is {code}. It expires in 5 minutes.",
+    )
+
+    return {
+        "sent": True,
+        "expires_in": CODE_EXPIRATION,
+        "cooldown": SEND_COOLDOWN,
+    }
 
 @router.get("/me")
 @log_endpoint
@@ -29,6 +93,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
     phone = request.payload.get("phone") or None
     first_name = request.payload.get("first_name")
     last_name = request.payload.get("last_name")
+    code = request.payload.get("code", "")
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -76,6 +141,17 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                     },
                 )
 
+            # Checked last so a rejected registration does not burn the code
+            if not verify_code(email, code):
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "registered": False,
+                        "field": "code",
+                        "message": "Invalid or expired verification code",
+                    },
+                )
+
             # Valid to register, insert new user into database
             cursor.execute(
                 """
@@ -101,6 +177,13 @@ async def register(request: Request, background_tasks: BackgroundTasks):
             )
             user = cursor.fetchone()
             conn.commit()
+
+    background_tasks.add_task(
+        send_email,
+        user["email"],
+        "Welcome to OpenWorld",
+        f"Hi {user['username']}, your OpenWorld account is ready.",
+    )
 
     # Return to frontend
     return {
