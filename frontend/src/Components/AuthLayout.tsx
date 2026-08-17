@@ -1,0 +1,182 @@
+import type { ReactNode } from "react";
+export const authFieldClassName =
+  "w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]";
+
+export const authFieldErrorClassName =
+  "w-full rounded-xl border border-red-300/40 bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-red-300/50 focus:bg-white/[0.09] focus:ring-4 focus:ring-red-400/[0.08]";
+
+export const authLabelClassName =
+  "mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]";
+
+export const authButtonClassName =
+  "mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60";
+
+type AuthLayoutProps = {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+  footer?: ReactNode;
+};
+
+export default function AuthLayout({
+  title,
+  subtitle,
+  children,
+  footer,
+}: AuthLayoutProps) {
+  return (
+    <main className="relative min-h-screen overflow-hidden bg-[#08090d] text-white">
+      {/* Atmospheric background, kept in sync with the login and register pages */}
+      <div className="absolute inset-0">
+        <div
+          className="
+            absolute inset-0
+            bg-[radial-gradient(circle_at_18%_22%,rgba(81,67,123,0.30),transparent_32%),
+                radial-gradient(circle_at_78%_64%,rgba(25,79,93,0.20),transparent_36%),
+                radial-gradient(circle_at_55%_105%,rgba(116,69,57,0.18),transparent_38%),
+                linear-gradient(135deg,#090a10_0%,#11101a_46%,#07090d_100%)]
+          "
+        />
+
+        <div
+          className="
+            absolute left-[12%] top-[17%]
+            h-56 w-56 rounded-full
+            bg-[#aaa2c7]/10
+            blur-3xl
+            md:h-80 md:w-80
+          "
+        />
+
+        <div
+          className="
+            absolute -bottom-24 -left-[5%]
+            h-[48%] w-[65%]
+            rotate-[-5deg]
+            bg-[#030407]/70
+            [clip-path:polygon(0_80%,12%_57%,23%_69%,38%_24%,53%_65%,65%_42%,79%_71%,100%_53%,100%_100%,0_100%)]
+          "
+        />
+
+        <div
+          className="
+            absolute -bottom-28 right-[-8%]
+            h-[46%] w-[64%]
+            bg-[#05060a]/80
+            [clip-path:polygon(0_63%,14%_42%,27%_68%,43%_32%,55%_56%,72%_23%,83%_50%,100%_38%,100%_100%,0_100%)]
+          "
+        />
+
+        <div
+          className="
+            absolute inset-0
+            bg-[radial-gradient(circle_at_center,transparent_20%,rgba(3,4,7,0.28)_68%,rgba(2,3,5,0.78)_100%)]
+          "
+        />
+      </div>
+
+      <div className="relative z-10 flex min-h-screen items-center px-6 py-12 lg:px-16 xl:px-24">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
+          <div
+            className="
+              pointer-events-none absolute
+              h-[580px] w-[580px]
+              rounded-full
+              bg-[#7d739a]/[0.065]
+              blur-[90px]
+            "
+          />
+
+          <div className="hidden w-full max-w-[680px] lg:block">
+            <div className="mb-7 flex items-center gap-3">
+              {/* FIXME: Replace with actual OpenWorld logo */}
+              <img
+                src="/src/assets/react.svg"
+                alt="OpenWorld logo"
+                className="h-10 w-10 object-contain"
+              />
+
+              <span className="text-[24px] font-semibold text-[#edf0f7]">
+                OpenWorld
+              </span>
+            </div>
+
+            <h1
+              className="
+                max-w-[650px]
+                text-[40px]
+                font-bold
+                leading-[1.04]
+                text-[#eef1f8]
+                xl:text-[48px]
+              "
+            >
+              Your worlds{" "}
+              <span
+                className="
+                  bg-gradient-to-r
+                  from-[#9d78ff]
+                  via-[#79a8f8]
+                  to-[#51d6df]
+                  bg-clip-text
+                  text-transparent
+                "
+              >
+                are still here.
+              </span>
+            </h1>
+
+            <p className="mt-4 max-w-[590px] text-[15px] leading-6 text-[#9299aa]">
+              Nothing is lost. Set a new password and pick up where you left off.
+            </p>
+          </div>
+
+          <section
+            className="
+              relative w-full max-w-[430px]
+              overflow-hidden
+              rounded-[28px]
+              border border-white/[0.09]
+              bg-[#17171f]/75
+              px-7 py-8
+              shadow-[0_30px_100px_rgba(0,0,0,0.48)]
+              backdrop-blur-2xl
+              sm:px-10 sm:py-10
+            "
+          >
+            <div
+              className="
+                pointer-events-none
+                absolute -left-20 -top-24
+                h-64 w-64
+                rounded-full
+                bg-[#9c8fbf]/[0.08]
+                blur-3xl
+              "
+            />
+
+            <div className="relative">
+              <div className="mb-8 text-center">
+                <h1 className="text-2xl font-medium tracking-[-0.02em] text-[#f1eff5]">
+                  {title}
+                </h1>
+
+                <p className="mt-2 text-sm leading-6 text-[#96939f]">
+                  {subtitle}
+                </p>
+              </div>
+
+              {children}
+
+              {footer && (
+                <p className="mt-7 text-center text-sm text-[#807d88]">
+                  {footer}
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}
