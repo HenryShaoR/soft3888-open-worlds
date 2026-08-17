@@ -155,11 +155,11 @@ export default function LoginPage() {
             rounded-full
             bg-[#7d739a]/[0.065]
             blur-[90px]
-        "
+            "
           />
           {/* =========================================================
-    Left-side WorldForge introduction
-    ========================================================= */}
+              Left-side WorldForge introduction
+              ========================================================= */}
           <div className="hidden w-full max-w-[680px] lg:block">
 
             {/* Logo */}
@@ -179,25 +179,25 @@ export default function LoginPage() {
             {/* Hero headline */}
             <h1
               className="
-        max-w-[650px]
-        text-[40px]
-        font-bold
-        leading-[1.04]
-        tracking-[-0.05em]
-        text-[#eef1f8]
-        xl:text-[48px]
-        "
+                max-w-[650px]
+                text-[40px]
+                font-bold
+                leading-[1.04]
+                tracking-[-0.05em]
+                text-[#eef1f8]
+                xl:text-[48px]
+              "
             >
               Create worlds.{" "}
               <span
                 className="
-            bg-gradient-to-r
-            from-[#9d78ff]
-            via-[#79a8f8]
-            to-[#51d6df]
-            bg-clip-text
-            text-transparent
-        "
+                  bg-gradient-to-r
+                  from-[#9d78ff]
+                  via-[#79a8f8]
+                  to-[#51d6df]
+                  bg-clip-text
+                  text-transparent
+                "
               >
                 Share ideas.
               </span>
@@ -210,12 +210,12 @@ export default function LoginPage() {
             {/* Description */}
             <p
               className="
-        mt-4
-        max-w-[590px]
-        text-[15px]
-        leading-6
-        text-[#9299aa]
-        "
+                mt-4
+                max-w-[590px]
+                text-[15px]
+                leading-6
+                text-[#9299aa]
+              "
             >
               Build, share, and remix interactive fictional worlds with the
               community — powered by version control, branching, and open
@@ -233,16 +233,16 @@ export default function LoginPage() {
                 <div
                   key={label}
                   className="
-            flex items-center gap-2
-            rounded-lg
-            border border-white/[0.09]
-            bg-[#131820]/90
-            px-3 py-2
-            font-mono
-            text-xs
-            text-[#8f97a5]
-            shadow-[inset_0_1px_0_rgba(255,255,255,0.025)]
-            "
+                    flex items-center gap-2
+                    rounded-lg
+                    border border-white/[0.09]
+                    bg-[#131820]/90
+                    px-3 py-2
+                    font-mono
+                    text-xs
+                    text-[#8f97a5]
+                    shadow-[inset_0_1px_0_rgba(255,255,255,0.025)]
+                  "
                 >
                   <span className="text-[10px] text-[#707988]">{icon}</span>
                   {label}
@@ -251,22 +251,22 @@ export default function LoginPage() {
             </div>
 
             {/* =========================================================
-        Knowledge Graph Placeholder
-        ========================================================= */}
+                Knowledge Graph Placeholder
+                ========================================================= */}
             <div
               className="
-        relative
-        mt-5
-        flex
-        h-[220px]
-        items-center
-        justify-center
-        overflow-hidden
-        rounded-2xl
-        border border-white/[0.08]
-        bg-[#080d13]/90
-        shadow-[0_16px_50px_rgba(0,0,0,0.25)]
-        "
+                relative
+                mt-5
+                flex
+                h-[220px]
+                items-center
+                justify-center
+                overflow-hidden
+                rounded-2xl
+                border border-white/[0.08]
+                bg-[#080d13]/90
+                shadow-[0_16px_50px_rgba(0,0,0,0.25)]
+              "
             >
 
               {/* FIXME: Replace with actual knowledge graph? */}
@@ -276,17 +276,17 @@ export default function LoginPage() {
             </div>
 
             {/* =========================================================
-        Stats
-        ========================================================= */}
+                Stats
+                ========================================================= */}
             <div
               className="
-        mt-3
-        grid grid-cols-3
-        overflow-hidden
-        rounded-xl
-        border border-white/[0.08]
-        bg-[#0c1118]/90
-        "
+                mt-3
+                grid grid-cols-3
+                overflow-hidden
+                rounded-xl
+                border border-white/[0.08]
+                bg-[#0c1118]/90
+              "
             >
               <div className="px-5 py-3">
                 <p className="text-lg font-semibold text-[#edf1f7]">
@@ -300,9 +300,9 @@ export default function LoginPage() {
 
               <div
                 className="
-            border-x border-white/[0.08]
-            px-5 py-3
-        "
+                  border-x border-white/[0.08]
+                  px-5 py-3
+                "
               >
                 <p className="text-lg font-semibold text-[#edf1f7]">
                   3,800+
@@ -325,43 +325,41 @@ export default function LoginPage() {
             </div>
           </div>
 
-
-
           {/* Login card */}
           <section
             className="
-            relative w-full max-w-[430px]
-            overflow-hidden
-            rounded-[28px]
-            border border-white/[0.09]
-            bg-[#17171f]/75
-            px-7 py-8
-            shadow-[0_30px_100px_rgba(0,0,0,0.48)]
-            backdrop-blur-2xl
-            sm:px-10 sm:py-10
-          "
+              relative w-full max-w-[430px]
+              overflow-hidden
+              rounded-[28px]
+              border border-white/[0.09]
+              bg-[#17171f]/75
+              px-7 py-8
+              shadow-[0_30px_100px_rgba(0,0,0,0.48)]
+              backdrop-blur-2xl
+              sm:px-10 sm:py-10
+            "
           >
             {/* Inner light helps card blend with background */}
             <div
               className="
-              pointer-events-none
-              absolute -left-20 -top-24
-              h-64 w-64
-              rounded-full
-              bg-[#9c8fbf]/[0.08]
-              blur-3xl
-            "
+                pointer-events-none
+                absolute -left-20 -top-24
+                h-64 w-64
+                rounded-full
+                bg-[#9c8fbf]/[0.08]
+                blur-3xl
+              "
             />
 
             <div
               className="
-              pointer-events-none
-              absolute -bottom-28 -right-24
-              h-72 w-72
-              rounded-full
-              bg-[#4b7680]/[0.06]
-              blur-3xl
-            "
+                pointer-events-none
+                absolute -bottom-28 -right-24
+                h-72 w-72
+                rounded-full
+                bg-[#4b7680]/[0.06]
+                blur-3xl
+              "
             />
 
             <div className="relative">
@@ -401,20 +399,20 @@ export default function LoginPage() {
                     }}
                     placeholder="creator@example.com"
                     className="
-                    w-full rounded-xl
-                    border border-white/[0.08]
-                    bg-white/[0.065]
-                    px-4 py-3.5
-                    text-base text-[#efedf3]
-                    outline-none
-                    transition
-                    placeholder:text-[#6f6d77]
-                    hover:bg-white/[0.08]
-                    focus:border-[#afa2c9]/40
-                    focus:bg-white/[0.09]
-                    focus:ring-4
-                    focus:ring-[#9e91bd]/[0.07]
-                  "
+                      w-full rounded-xl
+                      border border-white/[0.08]
+                      bg-white/[0.065]
+                      px-4 py-3.5
+                      text-base text-[#efedf3]
+                      outline-none
+                      transition
+                      placeholder:text-[#6f6d77]
+                      hover:bg-white/[0.08]
+                      focus:border-[#afa2c9]/40
+                      focus:bg-white/[0.09]
+                      focus:ring-4
+                      focus:ring-[#9e91bd]/[0.07]
+                    "
                   />
                 </div>
 
@@ -431,10 +429,10 @@ export default function LoginPage() {
                     <a
                       href="/forgot-password"
                       className="
-                      text-xs text-[#918b9e]
-                      transition
-                      hover:text-[#c5bdd4]
-                    "
+                        text-xs text-[#918b9e]
+                        transition
+                        hover:text-[#c5bdd4]
+                      "
                     >
                       Forgot password?
                     </a>
@@ -453,33 +451,33 @@ export default function LoginPage() {
                       }}
                       placeholder="Enter your password"
                       className="
-                      w-full rounded-xl
-                      border border-white/[0.08]
-                      bg-white/[0.065]
-                      px-4 py-3.5 pr-16
-                      text-base text-[#efedf3]
-                      outline-none
-                      transition
-                      placeholder:text-[#6f6d77]
-                      hover:bg-white/[0.08]
-                      focus:border-[#afa2c9]/40
-                      focus:bg-white/[0.09]
-                      focus:ring-4
-                      focus:ring-[#9e91bd]/[0.07]
-                    "
+                        w-full rounded-xl
+                        border border-white/[0.08]
+                        bg-white/[0.065]
+                        px-4 py-3.5 pr-16
+                        text-base text-[#efedf3]
+                        outline-none
+                        transition
+                        placeholder:text-[#6f6d77]
+                        hover:bg-white/[0.08]
+                        focus:border-[#afa2c9]/40
+                        focus:bg-white/[0.09]
+                        focus:ring-4
+                        focus:ring-[#9e91bd]/[0.07]
+                      "
                     />
 
                     <button
                       type="button"
                       onClick={() => setShowPassword((value) => !value)}
                       className="
-                      absolute right-4 top-1/2
-                      -translate-y-1/2
-                      text-xs font-medium
-                      text-[#888591]
-                      transition
-                      hover:text-[#c6c1cf]
-                    "
+                        absolute right-4 top-1/2
+                        -translate-y-1/2
+                        text-xs font-medium
+                        text-[#888591]
+                        transition
+                        hover:text-[#c6c1cf]
+                      "
                     >
                       {showPassword ? "Hide" : "Show"}
                     </button>
@@ -496,22 +494,22 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   className="
-                  mt-2 w-full
-                  rounded-xl
-                  border border-white/[0.08]
-                  bg-[#d3ccdf]
-                  px-4 py-3.5
-                  text-sm font-semibold
-                  text-[#1c1921]
-                  shadow-[0_8px_30px_rgba(0,0,0,0.20)]
-                  transition
-                  hover:bg-[#e1dbe9]
-                  hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)]
-                  focus:outline-none
-                  focus:ring-4
-                  focus:ring-[#c7bddb]/20
-                  active:scale-[0.99]
-                "
+                    mt-2 w-full
+                    rounded-xl
+                    border border-white/[0.08]
+                    bg-[#d3ccdf]
+                    px-4 py-3.5
+                    text-sm font-semibold
+                    text-[#1c1921]
+                    shadow-[0_8px_30px_rgba(0,0,0,0.20)]
+                    transition
+                    hover:bg-[#e1dbe9]
+                    hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)]
+                    focus:outline-none
+                    focus:ring-4
+                    focus:ring-[#c7bddb]/20
+                    active:scale-[0.99]
+                  "
                 >
                   Enter
                 </button>
@@ -532,16 +530,16 @@ export default function LoginPage() {
               <button
                 type="button"
                 className="
-                flex w-full items-center justify-center gap-3
-                rounded-xl
-                border border-white/[0.08]
-                bg-white/[0.035]
-                px-4 py-3.5
-                text-sm font-medium text-[#c7c3cd]
-                transition
-                hover:bg-white/[0.07]
-                hover:text-white
-              "
+                  flex w-full items-center justify-center gap-3
+                  rounded-xl
+                  border border-white/[0.08]
+                  bg-white/[0.035]
+                  px-4 py-3.5
+                  text-sm font-medium text-[#c7c3cd]
+                  transition
+                  hover:bg-white/[0.07]
+                  hover:text-white
+                "
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -563,9 +561,9 @@ export default function LoginPage() {
                 <a
                   href="/register"
                   className="
-                  font-medium text-[#bbb3ca]
-                  transition hover:text-white
-                "
+                    font-medium text-[#bbb3ca]
+                    transition hover:text-white
+                  "
                 >
                   Create an account
                 </a>
