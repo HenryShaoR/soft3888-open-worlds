@@ -161,7 +161,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             "username": "alice",
             "email": "alice@example.com",
         }
-        cursor = FakeCursor(rows=[None, registered_user])
+        cursor = FakeCursor(rows=[None, None, registered_user])
         connection = FakeConnection(cursor)
         request = FakeRequest(
             {
@@ -192,12 +192,14 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertEqual(connection.commit_count, 1)
-        self.assertEqual(len(cursor.queries), 2)
+        self.assertEqual(len(cursor.queries), 3)
         self.assertIn("FROM users", cursor.queries[0][0])
         self.assertEqual(cursor.queries[0][1], ("alice@example.com",))
-        self.assertIn("INSERT INTO users", cursor.queries[1][0])
+        self.assertIn("FROM users", cursor.queries[1][0])
+        self.assertEqual(cursor.queries[1][1], ("alice",))
+        self.assertIn("INSERT INTO users", cursor.queries[2][0])
         self.assertEqual(
-            cursor.queries[1][1],
+            cursor.queries[2][1],
             (
                 "alice",
                 "alice@example.com",
@@ -214,7 +216,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             "username": "bob@example.com",
             "email": "bob@example.com",
         }
-        cursor = FakeCursor(rows=[None, registered_user])
+        cursor = FakeCursor(rows=[None, None, registered_user])
         connection = FakeConnection(cursor)
         request = FakeRequest(
             {
@@ -234,7 +236,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response["registered"], True)
         self.assertEqual(response["user"]["username"], "bob@example.com")
-        self.assertEqual(cursor.queries[1][1][0], "bob@example.com")
+        self.assertEqual(cursor.queries[2][1][0], "bob@example.com")
 
     async def test_register_stores_null_when_phone_is_missing(self):
         registered_user = {
@@ -242,7 +244,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             "username": "chris",
             "email": "chris@example.com",
         }
-        cursor = FakeCursor(rows=[None, registered_user])
+        cursor = FakeCursor(rows=[None, None, registered_user])
         connection = FakeConnection(cursor)
         request = FakeRequest(
             {
@@ -261,7 +263,44 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(response["registered"], True)
-        self.assertIsNone(cursor.queries[1][1][3])
+        self.assertIsNone(cursor.queries[2][1][3])
+
+    async def test_register_returns_409_when_username_is_already_taken(self):
+        cursor = FakeCursor(rows=[None, {"user_id": 11}])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            {
+                "username": "alice",
+                "email": "new-alice@example.com",
+                "password": "secret",
+                "phone": None,
+                "first_name": "Alice",
+                "last_name": "Story",
+            }
+        )
+
+        with patch.object(auth.database, "get_db", return_value=connection):
+            response = await auth.register(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "registered": False,
+                "field": "username",
+                "message": "Username is taken",
+            },
+        )
+        self.assertEqual(connection.commit_count, 0)
+        self.assertEqual(len(cursor.queries), 2)
+        self.assertIn("FROM users", cursor.queries[0][0])
+        self.assertEqual(cursor.queries[0][1], ("new-alice@example.com",))
+        self.assertIn("FROM users", cursor.queries[1][0])
+        self.assertEqual(cursor.queries[1][1], ("alice",))
 
     async def test_register_returns_409_when_email_is_already_registered(self):
         cursor = FakeCursor(rows=[{"user_id": 10}])

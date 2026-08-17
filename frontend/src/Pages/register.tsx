@@ -12,6 +12,7 @@ export default function RegisterPage() {
   const [lastName, setLastName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [usernameError, setUsernameError] = useState("");
   const [emailError, setEmailError] = useState("");
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
@@ -22,17 +23,20 @@ export default function RegisterPage() {
     const finalUsername = trimmedUsername || trimmedEmail;
 
     if (trimmedUsername && !usernamePattern.test(trimmedUsername)) {
-      setError("Username can only use letters, numbers, - and _.");
+      setUsernameError("Username can only use letters, numbers, - and _.");
+      setError("");
       setEmailError("");
       return;
     }
 
     if (!trimmedEmail.includes("@")) {
+      setUsernameError("");
       setError("");
       setEmailError("Email must contain @.");
       return;
     }
 
+    setUsernameError("");
     setError("");
     setEmailError("");
 
@@ -56,11 +60,21 @@ export default function RegisterPage() {
         body: JSON.stringify(payload),
       });
 
-      const data = await response.json();
+      const data = await response
+        .json()
+        .catch(() => ({ message: "Registration failed." }));
 
       if (!response.ok) {
         if (response.status === 409 && data.field === "email") {
           setEmailError("This email is already registered");
+          setUsernameError("");
+          setError("");
+          return;
+        }
+
+        if (response.status === 409 && data.field === "username") {
+          setUsernameError("Username is taken");
+          setEmailError("");
           setError("");
           return;
         }
@@ -77,7 +91,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#08090d] text-white">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#08090d] text-white">
       <div className="absolute inset-0">
         <div
           className="
@@ -126,7 +140,7 @@ export default function RegisterPage() {
         />
       </div>
 
-      <div className="relative z-10 flex min-h-screen items-center px-6 py-12 lg:px-16 xl:px-24">
+      <div className="relative z-10 flex min-h-screen items-start px-6 py-10 lg:items-center lg:px-16 lg:py-12 xl:px-24">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
           <div
             className="
@@ -224,11 +238,23 @@ export default function RegisterPage() {
                   <input
                     id="username"
                     value={username}
-                    onChange={(event) => setUsername(event.target.value)}
+                    onChange={(event) => {
+                      setUsername(event.target.value);
+                      setUsernameError("");
+                    }}
                     pattern="[A-Za-z0-9_-]+"
                     placeholder="optional"
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
+                    className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
+                      usernameError
+                        ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
+                        : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
+                    }`}
                   />
+                  {usernameError && (
+                    <p className="mt-2 text-sm text-red-100">
+                      {usernameError}
+                    </p>
+                  )}
                 </div>
 
                 <div>

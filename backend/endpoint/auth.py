@@ -54,6 +54,26 @@ async def register(request: Request, background_tasks: BackgroundTasks):
 
             cursor.execute(
                 """
+                SELECT user_id
+                FROM users
+                WHERE username = %s
+                    AND deleted_at IS NULL;
+                """,
+                (username,),
+            )
+
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "registered": False,
+                        "field": "username",
+                        "message": "Username is taken",
+                    },
+                )
+
+            cursor.execute(
+                """
                 INSERT INTO users (
                     username,
                     email,
