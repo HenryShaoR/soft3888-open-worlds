@@ -4,6 +4,25 @@ import { useEffect } from "react";
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
 
+// password must be 8+ characters with an uppercase, a lowercase and a digit
+const PASSWORD_MIN_LENGTH = 8;
+
+function validatePassword(password: string): string {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  }
+  if (!/[A-Z]/.test(password)) {
+    return "Password must include an uppercase letter.";
+  }
+  if (!/[a-z]/.test(password)) {
+    return "Password must include a lowercase letter.";
+  }
+  if (!/[0-9]/.test(password)) {
+    return "Password must include a digit.";
+  }
+  return "";
+}
+
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -15,6 +34,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
   const [codeNotice, setCodeNotice] = useState("");
@@ -106,10 +126,20 @@ export default function RegisterPage() {
       return;
     }
 
+    const passwordProblem = validatePassword(password);
+    if (passwordProblem) {
+      setUsernameError("");
+      setError("");
+      setEmailError("");
+      setPasswordError(passwordProblem);
+      return;
+    }
+
     if (!code.trim()) {
       setUsernameError("");
       setError("");
       setEmailError("");
+      setPasswordError("");
       setCodeError("Enter the code we emailed you.");
       return;
     }
@@ -117,6 +147,7 @@ export default function RegisterPage() {
     setUsernameError("");
     setError("");
     setEmailError("");
+    setPasswordError("");
     setCodeError("");
 
     const API_URL = import.meta.env.VITE_API_URL;
@@ -155,6 +186,12 @@ export default function RegisterPage() {
         if (response.status === 409 && data.field === "username") {
           setUsernameError("Username is taken");
           setEmailError("");
+          setError("");
+          return;
+        }
+
+        if (response.status === 400 && data.field === "password") {
+          setPasswordError(data.message || "Password does not meet the requirements.");
           setError("");
           return;
         }
@@ -373,6 +410,47 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
+                  <label htmlFor="password" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+                    PASSWORD
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                        setPasswordError("");
+                      }}
+                      placeholder="Create a password"
+                      className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 pr-16 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
+                        passwordError
+                          ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
+                          : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
+                    >
+                      {showPassword ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                  {passwordError ? (
+                    <p className="mt-2 text-sm text-red-100">
+                      {passwordError}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-[#6f6d77]">
+                      At least 8 characters, with an uppercase, a lowercase and a digit.
+                    </p>
+                  )}
+                </div>
+
+                <div>
                   <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
                     VERIFICATION CODE
                   </label>
@@ -414,31 +492,6 @@ export default function RegisterPage() {
                       {codeNotice}
                     </p>
                   )}
-                </div>
-
-                <div>
-                  <label htmlFor="password" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    PASSWORD
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      required
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      placeholder="Create a password"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 pr-16 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((value) => !value)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
-                    >
-                      {showPassword ? "Hide" : "Show"}
-                    </button>
-                  </div>
                 </div>
 
                 <div>

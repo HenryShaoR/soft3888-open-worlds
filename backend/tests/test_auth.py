@@ -88,7 +88,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         }
         cursor = FakeCursor(user)
         connection = FakeConnection(cursor)
-        request = FakeRequest({"email": "alice@example.com", "password": "secret"})
+        request = FakeRequest({"email": "alice@example.com", "password": "Secret123"})
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
             auth,
@@ -114,11 +114,11 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertIn("access_token=session-123", response.headers["set-cookie"])
-        self.assertEqual(request.payload, {"email": "alice@example.com", "password": "secret"})
+        self.assertEqual(request.payload, {"email": "alice@example.com", "password": "Secret123"})
         self.assertEqual(connection.commit_count, 1)
         self.assertEqual(len(cursor.queries), 2)
         self.assertIn("FROM users", cursor.queries[0][0])
-        self.assertEqual(cursor.queries[0][1], ("alice@example.com", "secret"))
+        self.assertEqual(cursor.queries[0][1], ("alice@example.com", "Secret123"))
         self.assertIn("UPDATE users", cursor.queries[1][0])
         self.assertEqual(cursor.queries[1][1], (1,))
         mock_create_session.assert_called_once_with(1)
@@ -167,7 +167,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
                 "first_name": "Alice",
                 "last_name": "Story",
@@ -203,7 +203,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             (
                 "alice",
                 "alice@example.com",
-                "secret",
+                "Secret123",
                 "+61 400 000 000",
                 "Alice",
                 "Story",
@@ -221,7 +221,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
         request = FakeRequest(
             {
                 "email": "bob@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 411 111 111",
                 "first_name": None,
                 "last_name": None,
@@ -250,7 +250,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "chris",
                 "email": "chris@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "first_name": None,
                 "last_name": None,
             }
@@ -272,7 +272,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "new-alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": None,
                 "first_name": "Alice",
                 "last_name": "Story",
@@ -309,7 +309,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
                 "first_name": "Alice",
                 "last_name": "Story",
@@ -385,7 +385,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
                 "code": "123456",
             },
@@ -400,7 +400,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
                 "code": "000000",
             },
@@ -428,7 +428,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
             },
             FakeCursor(rows=[None, None]),
@@ -443,7 +443,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
                 "code": "123456",
             },
@@ -463,7 +463,7 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
             {
                 "username": "alice",
                 "email": "alice@example.com",
-                "password": "secret",
+                "password": "Secret123",
                 "phone": "+61 400 000 000",
                 "code": "123456",
             },
@@ -476,6 +476,90 @@ class AuthRegisterVerificationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(task.args[0], "alice@example.com")
         # Queued only: nothing is delivered while the endpoint runs.
         result.send_email.assert_not_called()
+
+
+class PasswordRuleTest(unittest.TestCase):
+    """8+ characters with at least one uppercase, lowercase and digit."""
+
+    def test_accepts_a_conforming_password(self):
+        self.assertIsNone(auth.password_error("Secret123"))
+
+    def test_rejects_a_short_password(self):
+        self.assertEqual(
+            auth.password_error("Ab1cdef"),
+            "Password must be at least 8 characters",
+        )
+
+    def test_rejects_a_password_without_uppercase(self):
+        self.assertEqual(
+            auth.password_error("secret123"),
+            "Password must include an uppercase letter",
+        )
+
+    def test_rejects_a_password_without_lowercase(self):
+        self.assertEqual(
+            auth.password_error("SECRET123"),
+            "Password must include a lowercase letter",
+        )
+
+    def test_rejects_a_password_without_digit(self):
+        self.assertEqual(
+            auth.password_error("SecretPass"),
+            "Password must include a digit",
+        )
+
+    def test_accepts_symbols_and_counts_them_towards_length(self):
+        self.assertIsNone(auth.password_error("Ab1!@#$%"))
+
+
+class AuthRegisterPasswordTest(unittest.IsolatedAsyncioTestCase):
+    async def call_register(self, password: str, *, reaches_insert: bool = False):
+        registered_user = {
+            "user_id": 8,
+            "username": "alice",
+            "email": "alice@example.com",
+        }
+        rows = [None, None, registered_user] if reaches_insert else [None, None]
+        cursor = FakeCursor(rows=rows)
+        connection = FakeConnection(cursor)
+
+        with patch.object(auth.database, "get_db", return_value=connection):
+            response = await auth.register(
+                request=FakeRequest(
+                    {
+                        "username": "alice",
+                        "email": "alice@example.com",
+                        "password": password,
+                        "phone": "+61 400 000 000",
+                        "code": "123456",
+                    }
+                ),
+                background_tasks=BackgroundTasks(),
+            )
+
+        return response, cursor
+
+    async def test_register_returns_400_for_a_weak_password(self):
+        response, cursor = await self.call_register("secret")
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "registered": False,
+                "field": "password",
+                "message": "Password must be at least 8 characters",
+            },
+        )
+        # Rejected before any database round trip.
+        self.assertEqual(cursor.queries, [])
+
+    async def test_register_accepts_a_conforming_password(self):
+        response, cursor = await self.call_register("Secret123", reaches_insert=True)
+
+        self.assertEqual(response["registered"], True)
+        self.assertIn("INSERT INTO users", cursor.queries[2][0])
 
 
 class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):

@@ -19,6 +19,21 @@ from utils.email_verifier import (
 
 router = APIRouter()
 
+PASSWORD_MIN_LENGTH = 8
+
+
+def password_error(password: str) -> str | None:
+    """Return why the password is unacceptable, or None if it passes."""
+    if len(password) < PASSWORD_MIN_LENGTH:
+        return f"Password must be at least {PASSWORD_MIN_LENGTH} characters"
+    if not any(character.isupper() for character in password):
+        return "Password must include an uppercase letter"
+    if not any(character.islower() for character in password):
+        return "Password must include a lowercase letter"
+    if not any(character.isdigit() for character in password):
+        return "Password must include a digit"
+    return None
+
 
 @router.post("/send-code")
 @log_endpoint
@@ -94,6 +109,18 @@ async def register(request: Request, background_tasks: BackgroundTasks):
     first_name = request.payload.get("first_name")
     last_name = request.payload.get("last_name")
     code = request.payload.get("code", "")
+
+    # Cheapest check first: no database round trip, and the code stays unused
+    invalid_password = password_error(password)
+    if invalid_password:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "registered": False,
+                "field": "password",
+                "message": invalid_password,
+            },
+        )
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
