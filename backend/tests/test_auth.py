@@ -91,16 +91,19 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         request = FakeRequest({"email": "alice@example.com", "password": "secret"})
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
-            auth.redis_client,
-            "set",
-        ) as mock_redis_set:
+            auth,
+            "create_session",
+            return_value="session-123",
+        ) as mock_create_session:
             response = await auth.login(
                 request=request,
                 background_tasks=BackgroundTasks(),
             )
 
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            response,
+            json.loads(response.body),
             {
                 "authenticated": True,
                 "user": {
@@ -110,6 +113,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
                 },
             },
         )
+        self.assertIn("access_token=session-123", response.headers["set-cookie"])
         self.assertEqual(request.payload, {"email": "alice@example.com", "password": "secret"})
         self.assertEqual(connection.commit_count, 1)
         self.assertEqual(len(cursor.queries), 2)
@@ -117,7 +121,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cursor.queries[0][1], ("alice@example.com", "secret"))
         self.assertIn("UPDATE users", cursor.queries[1][0])
         self.assertEqual(cursor.queries[1][1], (1,))
-        mock_redis_set.assert_called_once_with("last_login_email", "alice@example.com")
+        mock_create_session.assert_called_once_with(1)
 
     async def test_login_returns_401_for_invalid_credentials(self):
         cursor = FakeCursor(None)
@@ -125,9 +129,9 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         request = FakeRequest({"email": "missing@example.com", "password": "wrong"})
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
-            auth.redis_client,
-            "set",
-        ) as mock_redis_set:
+            auth,
+            "create_session",
+        ) as mock_create_session:
             response = await auth.login(
                 request=request,
                 background_tasks=BackgroundTasks(),
@@ -147,7 +151,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 1)
         self.assertIn("FROM users", cursor.queries[0][0])
         self.assertEqual(cursor.queries[0][1], ("missing@example.com", "wrong"))
-        mock_redis_set.assert_not_called()
+        mock_create_session.assert_not_called()
 
 
 class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):

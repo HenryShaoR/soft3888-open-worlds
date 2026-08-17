@@ -16,6 +16,10 @@ fake_utils = types.ModuleType("utils")
 fake_utils_logger = types.ModuleType("utils.logger")
 fake_utils_logger.log_endpoint = fake_logger.log_endpoint
 fake_utils.logger = fake_utils_logger
+fake_utils_session = types.ModuleType("utils.session")
+fake_utils_session.create_session = lambda user_id: "fake-session-id"
+fake_utils_session.require_session = lambda func: func
+fake_utils.session = fake_utils_session
 
 
 class FakeRedis:
@@ -46,6 +50,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "logger": sys.modules.get("logger"),
         "utils": sys.modules.get("utils"),
         "utils.logger": sys.modules.get("utils.logger"),
+        "utils.session": sys.modules.get("utils.session"),
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
         "redis": sys.modules.get("redis"),
@@ -56,6 +61,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["logger"] = fake_logger
     sys.modules["utils"] = fake_utils
     sys.modules["utils.logger"] = fake_utils_logger
+    sys.modules["utils.session"] = fake_utils_session
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
     sys.modules["redis"] = fake_redis
