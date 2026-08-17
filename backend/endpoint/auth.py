@@ -26,7 +26,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
     username = request.payload.get("username") or request.payload["email"]
     email = request.payload["email"]
     password = request.payload["password"]
-    phone = request.payload["phone"]
+    phone = request.payload.get("phone") or None
     first_name = request.payload.get("first_name")
     last_name = request.payload.get("last_name")
 

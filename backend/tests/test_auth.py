@@ -236,6 +236,33 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["user"]["username"], "bob@example.com")
         self.assertEqual(cursor.queries[1][1][0], "bob@example.com")
 
+    async def test_register_stores_null_when_phone_is_missing(self):
+        registered_user = {
+            "user_id": 4,
+            "username": "chris",
+            "email": "chris@example.com",
+        }
+        cursor = FakeCursor(rows=[None, registered_user])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            {
+                "username": "chris",
+                "email": "chris@example.com",
+                "password": "secret",
+                "first_name": None,
+                "last_name": None,
+            }
+        )
+
+        with patch.object(auth.database, "get_db", return_value=connection):
+            response = await auth.register(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertEqual(response["registered"], True)
+        self.assertIsNone(cursor.queries[1][1][3])
+
     async def test_register_returns_409_when_email_is_already_registered(self):
         cursor = FakeCursor(rows=[{"user_id": 10}])
         connection = FakeConnection(cursor)

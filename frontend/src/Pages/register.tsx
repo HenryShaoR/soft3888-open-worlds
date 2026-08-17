@@ -41,7 +41,7 @@ export default function RegisterPage() {
       username: finalUsername,
       email: trimmedEmail,
       password,
-      phone: phone.trim(),
+      phone: phone.trim() || null,
       first_name: firstName.trim() || null,
       last_name: lastName.trim() || null,
     };
@@ -292,10 +292,9 @@ export default function RegisterPage() {
                     id="phone"
                     type="tel"
                     autoComplete="tel"
-                    required
                     value={phone}
                     onChange={(event) => setPhone(event.target.value)}
-                    placeholder="+61 400 000 000"
+                    placeholder="optional"
                     className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
                   />
                 </div>
