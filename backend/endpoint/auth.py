@@ -4,6 +4,8 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 
 from database import database
+from utils.email import send_email
+from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
 from utils.password_reset import (
@@ -11,11 +13,90 @@ from utils.password_reset import (
     consume_reset_token,
     create_reset_token,
     send_reset_email,
-    start_cooldown,
+    # Aliased: utils.email_verifier exports a start_cooldown of its own
+    start_cooldown as start_reset_cooldown,
 )
 from utils.session import create_session, require_session
+from utils.email_verifier import (
+    CODE_EXPIRATION,
+    SEND_COOLDOWN,
+    cooldown_remaining,
+    create_code,
+    start_cooldown,
+    verify_code,
+)
 
 router = APIRouter()
+
+PASSWORD_MIN_LENGTH = 8
+
+
+def password_error(password: str) -> str | None:
+    """Return why the password is unacceptable, or None if it passes."""
+    if len(password) < PASSWORD_MIN_LENGTH:
+        return f"Password must be at least {PASSWORD_MIN_LENGTH} characters"
+    if not any(character.isupper() for character in password):
+        return "Password must include an uppercase letter"
+    if not any(character.islower() for character in password):
+        return "Password must include a lowercase letter"
+    if not any(character.isdigit() for character in password):
+        return "Password must include a digit"
+    return None
+
+
+@router.post("/send-code")
+@log_endpoint
+async def send_code(request: Request, background_tasks: BackgroundTasks):
+    request.payload = await request.json()
+    email = request.payload["email"].strip()
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT user_id
+                FROM users
+                WHERE email = %s
+                    AND deleted_at IS NULL;
+                """,
+                (email,),
+            )
+
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "sent": False,
+                        "field": "email",
+                        "message": "Email is already registered",
+                    },
+                )
+
+    if not start_cooldown(email):
+        retry_after = cooldown_remaining(email)
+        return JSONResponse(
+            status_code=429,
+            content={
+                "sent": False,
+                "retry_after": retry_after,
+                "message": f"Please wait {retry_after}s before requesting another code",
+            },
+        )
+
+    code = create_code(email)
+
+    background_tasks.add_task(
+        send_email,
+        email,
+        "Your OpenWorld verification code",
+        f"Your verification code is {code}. It expires in 5 minutes.",
+    )
+
+    return {
+        "sent": True,
+        "expires_in": CODE_EXPIRATION,
+        "cooldown": SEND_COOLDOWN,
+    }
 
 @router.get("/me")
 @log_endpoint
@@ -33,12 +114,30 @@ async def register(request: Request, background_tasks: BackgroundTasks):
     username = request.payload.get("username") or request.payload["email"]
     email = request.payload["email"]
     password = request.payload["password"]
-    phone = request.payload["phone"]
+    phone = request.payload.get("phone") or None
     first_name = request.payload.get("first_name")
     last_name = request.payload.get("last_name")
+    code = request.payload.get("code", "")
+
+    # Cheapest check first: no database round trip, and the code stays unused
+    invalid_password = password_error(password)
+    if invalid_password:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "registered": False,
+                "field": "password",
+                "message": invalid_password,
+            },
+        )
+
+    # Strength rules run on the plaintext; only the digest goes any further
+    password_hash = hash_password(password)
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
+
+            # Check if email is already registered
             cursor.execute(
                 """
                 SELECT user_id
@@ -59,6 +158,40 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                     },
                 )
 
+
+            # Check if username is already taken
+            cursor.execute(
+                """
+                SELECT user_id
+                FROM users
+                WHERE username = %s
+                    AND deleted_at IS NULL;
+                """,
+                (username,),
+            )
+
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "registered": False,
+                        "field": "username",
+                        "message": "Username is taken",
+                    },
+                )
+
+            # Checked last so a rejected registration does not burn the code
+            if not verify_code(email, code):
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "registered": False,
+                        "field": "code",
+                        "message": "Invalid or expired verification code",
+                    },
+                )
+
+            # Valid to register, insert new user into database
             cursor.execute(
                 """
                 INSERT INTO users (
@@ -75,7 +208,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                 (
                     username,
                     email,
-                    password,
+                    password_hash,
                     phone,
                     first_name,
                     last_name,
@@ -84,6 +217,14 @@ async def register(request: Request, background_tasks: BackgroundTasks):
             user = cursor.fetchone()
             conn.commit()
 
+    background_tasks.add_task(
+        send_email,
+        user["email"],
+        "Welcome to OpenWorld",
+        f"Hi {user['username']}, your OpenWorld account is ready.",
+    )
+
+    # Return to frontend
     return {
         "registered": True,
         "user": {
@@ -112,7 +253,7 @@ async def login(request: Request, background_tasks: BackgroundTasks):
                     AND is_active = TRUE
                     AND deleted_at IS NULL;
                 """,
-                (email, password),
+                (email, hash_password(password)),
             )
             user = cursor.fetchone()
 
@@ -192,7 +333,7 @@ async def forgot_password(request: Request, background_tasks: BackgroundTasks):
     if not user:
         return not_registered
 
-    if not start_cooldown(email):
+    if not start_reset_cooldown(email):
         return {
             "requested": True,
             "message": "A reset link was sent recently. Check your inbox, or try again in a minute.",
@@ -251,7 +392,7 @@ async def reset_password(request: Request):
                     AND deleted_at IS NULL
                 RETURNING user_id;
                 """,
-                (password, user_id),
+                (hash_password(password), user_id),
             )
             updated = cursor.fetchone()
             conn.commit()

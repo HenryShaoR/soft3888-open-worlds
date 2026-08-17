@@ -1,7 +1,27 @@
 import { useState, type SubmitEventHandler } from "react";
+import { useEffect } from "react";
 
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
+
+// password must be 8+ characters with an uppercase, a lowercase and a digit
+const PASSWORD_MIN_LENGTH = 8;
+
+function validatePassword(password: string): string {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  }
+  if (!/[A-Z]/.test(password)) {
+    return "Password must include an uppercase letter.";
+  }
+  if (!/[a-z]/.test(password)) {
+    return "Password must include a lowercase letter.";
+  }
+  if (!/[0-9]/.test(password)) {
+    return "Password must include a digit.";
+  }
+  return "";
+}
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
@@ -12,7 +32,78 @@ export default function RegisterPage() {
   const [lastName, setLastName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [usernameError, setUsernameError] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [codeNotice, setCodeNotice] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  // tick the resend cooldown down to zero
+  useEffect(() => {
+    if (cooldown <= 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const handleSendCode = async () => {
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail.includes("@")) {
+      setEmailError("Enter your email first.");
+      return;
+    }
+
+    setSendingCode(true);
+    setError("");
+    setEmailError("");
+    setCodeError("");
+    setCodeNotice("");
+
+    const API_URL = import.meta.env.VITE_API_URL;
+
+    try {
+      const response = await fetch(`${API_URL}/send-code`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        if (response.status === 409 && data.field === "email") {
+          setEmailError("This email is already registered");
+          return;
+        }
+
+        if (response.status === 429) {
+          setCooldown(data.retry_after || 60);
+          setCodeError(data.message || "Please wait before requesting another code.");
+          return;
+        }
+
+        setCodeError(data.message || "Could not send the code.");
+        return;
+      }
+
+      setCooldown(data.cooldown || 60);
+      setCodeNotice(`Code sent to ${trimmedEmail}. It expires in 5 minutes.`);
+    } catch (error) {
+      console.error("Send code request failed:", error);
+      setCodeError("Could not send the code.");
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
@@ -22,28 +113,52 @@ export default function RegisterPage() {
     const finalUsername = trimmedUsername || trimmedEmail;
 
     if (trimmedUsername && !usernamePattern.test(trimmedUsername)) {
-      setError("Username can only use letters, numbers, - and _.");
+      setUsernameError("Username can only use letters, numbers, - and _.");
+      setError("");
       setEmailError("");
       return;
     }
 
     if (!trimmedEmail.includes("@")) {
+      setUsernameError("");
       setError("");
       setEmailError("Email must contain @.");
       return;
     }
 
+    const passwordProblem = validatePassword(password);
+    if (passwordProblem) {
+      setUsernameError("");
+      setError("");
+      setEmailError("");
+      setPasswordError(passwordProblem);
+      return;
+    }
+
+    if (!code.trim()) {
+      setUsernameError("");
+      setError("");
+      setEmailError("");
+      setPasswordError("");
+      setCodeError("Enter the code we emailed you.");
+      return;
+    }
+
+    setUsernameError("");
     setError("");
     setEmailError("");
+    setPasswordError("");
+    setCodeError("");
 
     const API_URL = import.meta.env.VITE_API_URL;
     const payload = {
       username: finalUsername,
       email: trimmedEmail,
       password,
-      phone: phone.trim(),
+      phone: phone.trim() || null,
       first_name: firstName.trim() || null,
       last_name: lastName.trim() || null,
+      code: code.trim(),
     };
 
     try {
@@ -56,11 +171,34 @@ export default function RegisterPage() {
         body: JSON.stringify(payload),
       });
 
-      const data = await response.json();
+      const data = await response
+        .json()
+        .catch(() => ({ message: "Registration failed." }));
 
       if (!response.ok) {
         if (response.status === 409 && data.field === "email") {
           setEmailError("This email is already registered");
+          setUsernameError("");
+          setError("");
+          return;
+        }
+
+        if (response.status === 409 && data.field === "username") {
+          setUsernameError("Username is taken");
+          setEmailError("");
+          setError("");
+          return;
+        }
+
+        if (response.status === 400 && data.field === "password") {
+          setPasswordError(data.message || "Password does not meet the requirements.");
+          setError("");
+          return;
+        }
+
+        if (response.status === 400 && data.field === "code") {
+          setCodeError("This code is invalid or has expired.");
+          setCodeNotice("");
           setError("");
           return;
         }
@@ -77,7 +215,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#08090d] text-white">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#08090d] text-white">
       <div className="absolute inset-0">
         <div
           className="
@@ -126,7 +264,7 @@ export default function RegisterPage() {
         />
       </div>
 
-      <div className="relative z-10 flex min-h-screen items-center px-6 py-12 lg:px-16 xl:px-24">
+      <div className="relative z-10 flex min-h-screen items-start px-6 py-10 lg:items-center lg:px-16 lg:py-12 xl:px-24">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
           <div
             className="
@@ -224,11 +362,23 @@ export default function RegisterPage() {
                   <input
                     id="username"
                     value={username}
-                    onChange={(event) => setUsername(event.target.value)}
+                    onChange={(event) => {
+                      setUsername(event.target.value);
+                      setUsernameError("");
+                    }}
                     pattern="[A-Za-z0-9_-]+"
                     placeholder="optional"
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
+                    className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
+                      usernameError
+                        ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
+                        : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
+                    }`}
                   />
+                  {usernameError && (
+                    <p className="mt-2 text-sm text-red-100">
+                      {usernameError}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -270,9 +420,16 @@ export default function RegisterPage() {
                       autoComplete="new-password"
                       required
                       value={password}
-                      onChange={(event) => setPassword(event.target.value)}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                        setPasswordError("");
+                      }}
                       placeholder="Create a password"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 pr-16 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
+                      className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 pr-16 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
+                        passwordError
+                          ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
+                          : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
+                      }`}
                     />
                     <button
                       type="button"
@@ -282,6 +439,59 @@ export default function RegisterPage() {
                       {showPassword ? "Hide" : "Show"}
                     </button>
                   </div>
+                  {passwordError ? (
+                    <p className="mt-2 text-sm text-red-100">
+                      {passwordError}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-[#6f6d77]">
+                      At least 8 characters, with an uppercase, a lowercase and a digit.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+                    VERIFICATION CODE
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      maxLength={6}
+                      value={code}
+                      onChange={(event) => {
+                        setCode(event.target.value.replace(/\D/g, ""));
+                        setCodeError("");
+                      }}
+                      placeholder="6-digit code"
+                      className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 pr-32 text-base tracking-[0.3em] text-[#efedf3] outline-none transition placeholder:tracking-normal placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
+                        codeError
+                          ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
+                          : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSendCode}
+                      disabled={sendingCode || cooldown > 0}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf] disabled:cursor-not-allowed disabled:text-[#5c5a64] disabled:hover:text-[#5c5a64]"
+                    >
+                      {sendingCode ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Send code"}
+                    </button>
+                  </div>
+                  {codeError && (
+                    <p className="mt-2 text-sm text-red-100">
+                      {codeError}
+                    </p>
+                  )}
+                  {!codeError && codeNotice && (
+                    <p className="mt-2 text-sm text-[#96939f]">
+                      {codeNotice}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -292,10 +502,9 @@ export default function RegisterPage() {
                     id="phone"
                     type="tel"
                     autoComplete="tel"
-                    required
                     value={phone}
                     onChange={(event) => setPhone(event.target.value)}
-                    placeholder="+61 400 000 000"
+                    placeholder="optional"
                     className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
                   />
                 </div>

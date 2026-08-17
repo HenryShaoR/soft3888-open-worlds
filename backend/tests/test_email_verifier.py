@@ -1,0 +1,171 @@
+import os
+import sys
+import unittest
+
+
+TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+
+from util import real_module_with_fake_redis
+
+
+class EmailVerifierTest(unittest.TestCase):
+    """Exercises the real key/TTL logic against an in-memory Redis stand-in."""
+
+    def setUp(self):
+        self._ctx = real_module_with_fake_redis("utils.email_verifier")
+        self.verifier = self._ctx.__enter__()
+        self.redis = self.verifier.redis
+        self.addCleanup(self._ctx.__exit__, None, None, None)
+
+    def test_create_code_returns_six_digits(self):
+        code = self.verifier.create_code("alice@example.com")
+
+        self.assertEqual(len(code), self.verifier.CODE_LENGTH)
+        self.assertTrue(code.isdigit())
+
+    def test_create_code_stores_code_in_redis_with_expiry(self):
+        code = self.verifier.create_code("alice@example.com")
+        key = self.verifier._key("alice@example.com")
+
+        self.assertEqual(self.redis.get(key), code.encode("utf-8"))
+        self.assertEqual(self.redis.ttl(key), self.verifier.CODE_EXPIRATION)
+
+    def test_key_hashes_the_email_instead_of_storing_it(self):
+        email = "alice@example.com"
+        key = self.verifier._key(email)
+
+        self.assertTrue(key.startswith("verify:"))
+        self.assertNotIn(email, key)
+        self.assertEqual(len(key), len("verify:") + 64)
+
+    def test_key_is_case_and_whitespace_insensitive(self):
+        self.assertEqual(
+            self.verifier._key("  Alice@Example.COM "),
+            self.verifier._key("alice@example.com"),
+        )
+
+    def test_verify_code_accepts_the_stored_code(self):
+        code = self.verifier.create_code("alice@example.com")
+
+        self.assertTrue(self.verifier.verify_code("alice@example.com", code))
+
+    def test_verify_code_accepts_a_differently_cased_email(self):
+        code = self.verifier.create_code("alice@example.com")
+
+        self.assertTrue(self.verifier.verify_code("ALICE@example.com", code))
+
+    def test_verify_code_rejects_a_wrong_code(self):
+        code = self.verifier.create_code("alice@example.com")
+        wrong = "000000" if code != "000000" else "111111"
+
+        self.assertFalse(self.verifier.verify_code("alice@example.com", wrong))
+
+    def test_verify_code_rejects_when_no_code_was_issued(self):
+        self.assertFalse(self.verifier.verify_code("nobody@example.com", "123456"))
+
+    def test_code_is_single_use(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+
+        self.assertTrue(self.verifier.verify_code(email, code))
+        self.assertFalse(self.verifier.verify_code(email, code))
+        self.assertEqual(self.redis.ttl(self.verifier._key(email)), -2)
+
+    def test_code_expires_after_its_ttl(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+
+        self.redis.advance(self.verifier.CODE_EXPIRATION)
+
+        self.assertIsNone(self.redis.get(self.verifier._key(email)))
+        self.assertFalse(self.verifier.verify_code(email, code))
+
+    def test_code_survives_just_before_its_ttl(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+
+        self.redis.advance(self.verifier.CODE_EXPIRATION - 1)
+
+        self.assertTrue(self.verifier.verify_code(email, code))
+
+    def test_verify_code_locks_out_after_max_attempts(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+        wrong = "000000" if code != "000000" else "111111"
+
+        for _ in range(self.verifier.MAX_ATTEMPTS):
+            self.assertFalse(self.verifier.verify_code(email, wrong))
+
+        # The code is discarded once the attempt budget is spent, so even the
+        # correct value no longer works.
+        self.assertFalse(self.verifier.verify_code(email, code))
+        self.assertEqual(self.redis.ttl(self.verifier._key(email)), -2)
+
+    def test_creating_a_new_code_resets_the_attempt_counter(self):
+        email = "alice@example.com"
+        first = self.verifier.create_code(email)
+        wrong = "000000" if first != "000000" else "111111"
+
+        for _ in range(self.verifier.MAX_ATTEMPTS - 1):
+            self.verifier.verify_code(email, wrong)
+
+        second = self.verifier.create_code(email)
+        attempts_key = f"{self.verifier._key(email)}:attempts"
+        self.assertIsNone(self.redis.get(attempts_key))
+        self.assertTrue(self.verifier.verify_code(email, second))
+
+    def test_verify_code_tolerates_surrounding_whitespace(self):
+        email = "alice@example.com"
+        code = self.verifier.create_code(email)
+
+        self.assertTrue(self.verifier.verify_code(email, f"  {code} "))
+
+    def test_codes_are_scoped_per_email(self):
+        alice_code = self.verifier.create_code("alice@example.com")
+        self.verifier.create_code("bob@example.com")
+
+        self.assertFalse(self.verifier.verify_code("bob@example.com", alice_code))
+        self.assertTrue(self.verifier.verify_code("alice@example.com", alice_code))
+
+
+class CooldownTest(unittest.TestCase):
+    def setUp(self):
+        self._ctx = real_module_with_fake_redis("utils.email_verifier")
+        self.verifier = self._ctx.__enter__()
+        self.redis = self.verifier.redis
+        self.addCleanup(self._ctx.__exit__, None, None, None)
+
+    def test_first_request_starts_the_cooldown(self):
+        self.assertTrue(self.verifier.start_cooldown("alice@example.com"))
+        self.assertEqual(
+            self.verifier.cooldown_remaining("alice@example.com"),
+            self.verifier.SEND_COOLDOWN,
+        )
+
+    def test_second_request_is_blocked(self):
+        self.verifier.start_cooldown("alice@example.com")
+
+        self.assertFalse(self.verifier.start_cooldown("alice@example.com"))
+
+    def test_cooldown_lifts_once_it_expires(self):
+        email = "alice@example.com"
+        self.verifier.start_cooldown(email)
+
+        self.redis.advance(self.verifier.SEND_COOLDOWN)
+
+        self.assertEqual(self.verifier.cooldown_remaining(email), 0)
+        self.assertTrue(self.verifier.start_cooldown(email))
+
+    def test_cooldown_is_per_email(self):
+        self.verifier.start_cooldown("alice@example.com")
+
+        self.assertTrue(self.verifier.start_cooldown("bob@example.com"))
+
+    def test_cooldown_remaining_is_zero_when_never_started(self):
+        self.assertEqual(self.verifier.cooldown_remaining("nobody@example.com"), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,3 +1,4 @@
+import hashlib
 import importlib
 import json
 import os
@@ -94,7 +95,7 @@ class ForgotPasswordTest(unittest.IsolatedAsyncioTestCase):
         background_tasks = BackgroundTasks()
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
-            auth, "start_cooldown", return_value=cooldown_allows
+            auth, "start_reset_cooldown", return_value=cooldown_allows
         ), patch.object(
             auth, "create_reset_token", return_value="token-123"
         ) as create_token, patch.object(
@@ -231,7 +232,11 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 1)
         query, params = cursor.queries[0]
         self.assertIn("UPDATE users", query)
-        self.assertEqual(params, ("longenough1", 7))
+        # The reset stores the digest, matching what /login compares against
+        self.assertEqual(
+            params,
+            (hashlib.sha256(b"longenough1").hexdigest(), 7),
+        )
         self.assertEqual(connection.commit_count, 1)
 
     async def test_token_pointing_at_a_deleted_user_is_rejected(self):
