@@ -1,3 +1,4 @@
+import hashlib
 import importlib
 import os
 import sys
@@ -43,6 +44,147 @@ fake_database.get_db = lambda: None
 fake_database_package.database = fake_database
 
 
+# Pure function with no I/O, so the fake tree just re-exports the real behaviour.
+fake_utils_hashing = types.ModuleType("utils.hashing")
+fake_utils_hashing.hash_password = lambda password: hashlib.sha256(
+    str(password).encode("utf-8")
+).hexdigest()
+fake_utils.hashing = fake_utils_hashing
+
+
+# --- email verification fakes -------------------------------------------------
+
+
+class InMemoryRedis:
+    """Redis stand-in for the email-verifier tests.
+
+    ``FakeRedis`` above is a no-op stub; the verifier needs real get/set/expire
+    behaviour. Expiries are counters rather than wall-clock deadlines, so a test
+    can expire a key deterministically with ``advance`` instead of sleeping.
+    """
+
+    @classmethod
+    def from_url(cls, url: str) -> "InMemoryRedis":
+        return cls()
+
+    def __init__(self) -> None:
+        self.store: dict[str, bytes] = {}
+        self.expiries: dict[str, int] = {}
+
+    def _sweep(self) -> None:
+        for key, ttl in list(self.expiries.items()):
+            if ttl <= 0:
+                self.store.pop(key, None)
+                self.expiries.pop(key, None)
+
+    def advance(self, seconds: int) -> None:
+        """Pretend ``seconds`` have passed, expiring any key whose TTL runs out."""
+        for key in list(self.expiries):
+            self.expiries[key] -= seconds
+        self._sweep()
+
+    def set(
+        self,
+        key: str,
+        value: object,
+        ex: int | None = None,
+        nx: bool = False,
+    ) -> bool | None:
+        self._sweep()
+
+        if nx and key in self.store:
+            return None
+
+        self.store[key] = str(value).encode("utf-8")
+        if ex is not None:
+            self.expiries[key] = ex
+        else:
+            self.expiries.pop(key, None)
+
+        return True
+
+    def get(self, key: str) -> bytes | None:
+        self._sweep()
+        return self.store.get(key)
+
+    def delete(self, *keys: str) -> int:
+        self._sweep()
+        removed = 0
+        for key in keys:
+            if self.store.pop(key, None) is not None:
+                removed += 1
+            self.expiries.pop(key, None)
+        return removed
+
+    def incr(self, key: str) -> int:
+        self._sweep()
+        value = int(self.store.get(key, b"0")) + 1
+        self.store[key] = str(value).encode("utf-8")
+        return value
+
+    def expire(self, key: str, seconds: int) -> bool:
+        self._sweep()
+        if key not in self.store:
+            return False
+        self.expiries[key] = seconds
+        return True
+
+    def ttl(self, key: str) -> int:
+        self._sweep()
+        if key not in self.store:
+            return -2
+        return self.expiries.get(key, -1)
+
+    def pipeline(self) -> "InMemoryPipeline":
+        return InMemoryPipeline(self)
+
+
+class InMemoryPipeline:
+    """Records queued commands and applies them on ``execute``."""
+
+    def __init__(self, client: InMemoryRedis):
+        self.client = client
+        self.commands: list[tuple] = []
+
+    def __getattr__(self, name: str):
+        def queue(*args, **kwargs) -> "InMemoryPipeline":
+            self.commands.append((name, args, kwargs))
+            return self
+
+        return queue
+
+    def execute(self) -> list:
+        results = [
+            getattr(self.client, name)(*args, **kwargs)
+            for name, args, kwargs in self.commands
+        ]
+        self.commands.clear()
+        return results
+
+
+fake_database_redis = types.ModuleType("database.redis")
+fake_database_redis.redis = InMemoryRedis()
+fake_database_package.redis = fake_database_redis
+
+
+# Never reaches an SMTP server; auth tests patch ``auth.send_email`` to observe calls.
+fake_utils_email = types.ModuleType("utils.email")
+fake_utils_email.send_email = lambda *args, **kwargs: None
+fake_utils.email = fake_utils_email
+
+
+fake_utils_email_verifier = types.ModuleType("utils.email_verifier")
+fake_utils_email_verifier.CODE_EXPIRATION = 300
+fake_utils_email_verifier.SEND_COOLDOWN = 60
+fake_utils_email_verifier.CODE_LENGTH = 6
+fake_utils_email_verifier.MAX_ATTEMPTS = 5
+fake_utils_email_verifier.create_code = lambda email: "123456"
+fake_utils_email_verifier.verify_code = lambda email, code: True
+fake_utils_email_verifier.start_cooldown = lambda email: True
+fake_utils_email_verifier.cooldown_remaining = lambda email: 0
+fake_utils.email_verifier = fake_utils_email_verifier
+
+
 @contextmanager
 def auth_dependency_fakes() -> Iterator[None]:
     original_modules = {
@@ -51,8 +193,12 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils": sys.modules.get("utils"),
         "utils.logger": sys.modules.get("utils.logger"),
         "utils.session": sys.modules.get("utils.session"),
+        "utils.email": sys.modules.get("utils.email"),
+        "utils.hashing": sys.modules.get("utils.hashing"),
+        "utils.email_verifier": sys.modules.get("utils.email_verifier"),
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
+        "database.redis": sys.modules.get("database.redis"),
         "redis": sys.modules.get("redis"),
         "endpoint.auth": sys.modules.get("endpoint.auth"),
     }
@@ -62,8 +208,12 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils"] = fake_utils
     sys.modules["utils.logger"] = fake_utils_logger
     sys.modules["utils.session"] = fake_utils_session
+    sys.modules["utils.email"] = fake_utils_email
+    sys.modules["utils.hashing"] = fake_utils_hashing
+    sys.modules["utils.email_verifier"] = fake_utils_email_verifier
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
+    sys.modules["database.redis"] = fake_database_redis
     sys.modules["redis"] = fake_redis
     sys.modules.pop("endpoint.auth", None)
 
@@ -83,3 +233,54 @@ def import_real_logger():
     if sys.modules.get("utils") is fake_utils:
         sys.modules.pop("utils", None)
     return importlib.import_module("utils.logger")
+
+
+# --- email verification helpers -----------------------------------------------
+
+
+EMAIL_FAKE_MODULES = {
+    "utils": fake_utils,
+    "utils.email": fake_utils_email,
+    "utils.email_verifier": fake_utils_email_verifier,
+    "database": fake_database_package,
+    "database.redis": fake_database_redis,
+    "redis": fake_redis,
+}
+
+
+def import_real(module_name: str) -> types.ModuleType:
+    """Import the genuine module, dropping any fakes another test left behind."""
+    for name, fake in EMAIL_FAKE_MODULES.items():
+        if sys.modules.get(name) is fake:
+            sys.modules.pop(name, None)
+    return importlib.import_module(module_name)
+
+
+@contextmanager
+def real_module_with_fake_redis(module_name: str) -> Iterator[types.ModuleType]:
+    """Import a real ``utils`` module against :class:`InMemoryRedis`.
+
+    Used by the email-verifier tests, which exercise the genuine Redis key and
+    TTL logic without needing a Redis server.
+    """
+    tracked = ["database", "database.redis", "redis", "utils", module_name]
+    original_modules = {name: sys.modules.get(name) for name in tracked}
+
+    # A fake ``utils`` left behind by another test would shadow the real package.
+    if sys.modules.get("utils") is fake_utils:
+        sys.modules.pop("utils", None)
+
+    fake_database_redis.redis = InMemoryRedis()
+    sys.modules["database"] = fake_database_package
+    sys.modules["database.redis"] = fake_database_redis
+    sys.modules["redis"] = fake_redis
+    sys.modules.pop(module_name, None)
+
+    try:
+        yield importlib.import_module(module_name)
+    finally:
+        for name, module in original_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module

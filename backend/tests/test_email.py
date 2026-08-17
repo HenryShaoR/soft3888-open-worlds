@@ -1,0 +1,201 @@
+"""Tests for utils.email.
+
+Every test patches ``smtplib.SMTP``, so no socket is ever opened and no message
+can reach a real inbox.
+"""
+
+import os
+import sys
+import unittest
+from unittest.mock import MagicMock, patch
+
+
+TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+
+from util import import_real
+
+
+email_module = import_real("utils.email")
+GmailEmail = email_module.GmailEmail
+EmailConfigError = email_module.EmailConfigError
+
+
+FULL_ENV = {
+    "GMAIL_SMTP_HOST": "smtp.example.com",
+    "GMAIL_SMTP_PORT": "2525",
+    "GMAIL_USERNAME": "sender@example.com",
+    "GMAIL_APP_PASSWORD": "app-password",
+    "GMAIL_FROM_EMAIL": "OpenWorld <sender@example.com>",
+}
+
+MINIMAL_ENV = {
+    "GMAIL_USERNAME": "sender@example.com",
+    "GMAIL_APP_PASSWORD": "app-password",
+}
+
+
+def make_client() -> GmailEmail:
+    return GmailEmail(
+        smtp_host="smtp.example.com",
+        smtp_port=2525,
+        smtp_username="sender@example.com",
+        smtp_password="app-password",
+        from_email="OpenWorld <sender@example.com>",
+    )
+
+
+class GmailEmailFromEnvTest(unittest.TestCase):
+    def test_reads_every_value_from_the_environment(self):
+        with patch.dict(os.environ, FULL_ENV, clear=True):
+            client = GmailEmail.from_env()
+
+        self.assertEqual(client.smtp_host, "smtp.example.com")
+        self.assertEqual(client.smtp_port, 2525)
+        self.assertEqual(client.smtp_username, "sender@example.com")
+        self.assertEqual(client.smtp_password, "app-password")
+        self.assertEqual(client.from_email, "OpenWorld <sender@example.com>")
+
+    def test_falls_back_to_gmail_defaults(self):
+        with patch.dict(os.environ, MINIMAL_ENV, clear=True):
+            client = GmailEmail.from_env()
+
+        self.assertEqual(client.smtp_host, "smtp.gmail.com")
+        self.assertEqual(client.smtp_port, 587)
+        self.assertEqual(client.from_email, "sender@example.com")
+
+    def test_raises_when_username_is_missing(self):
+        env = {"GMAIL_APP_PASSWORD": "app-password"}
+
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(EmailConfigError) as ctx:
+                GmailEmail.from_env()
+
+        self.assertIn("GMAIL_USERNAME", str(ctx.exception))
+
+    def test_raises_when_password_is_missing(self):
+        env = {"GMAIL_USERNAME": "sender@example.com"}
+
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(EmailConfigError) as ctx:
+                GmailEmail.from_env()
+
+        self.assertIn("GMAIL_APP_PASSWORD", str(ctx.exception))
+
+    def test_raises_when_username_is_blank(self):
+        env = dict(MINIMAL_ENV, GMAIL_USERNAME="")
+
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaises(EmailConfigError):
+                GmailEmail.from_env()
+
+
+class BuildMessageTest(unittest.TestCase):
+    def test_sets_headers_and_plain_body(self):
+        message = make_client()._build_message(
+            "rider@example.com",
+            "Your code",
+            "Your verification code is 123456.",
+        )
+
+        self.assertEqual(message["From"], "OpenWorld <sender@example.com>")
+        self.assertEqual(message["To"], "rider@example.com")
+        self.assertEqual(message["Subject"], "Your code")
+        self.assertEqual(message.get_content_type(), "text/plain")
+        self.assertIn("123456", message.get_content())
+
+    def test_html_body_produces_a_multipart_alternative(self):
+        message = make_client()._build_message(
+            "rider@example.com",
+            "Your code",
+            "Your verification code is 123456.",
+            html_body="<p>Your verification code is <b>123456</b>.</p>",
+        )
+
+        self.assertEqual(message.get_content_type(), "multipart/alternative")
+
+        subtypes = [part.get_content_subtype() for part in message.iter_parts()]
+        self.assertEqual(subtypes, ["plain", "html"])
+
+        # The plain-text alternative is kept for clients that cannot render HTML.
+        plain, html = message.iter_parts()
+        self.assertIn("123456", plain.get_content())
+        self.assertIn("<b>123456</b>", html.get_content())
+
+
+class SendTest(unittest.TestCase):
+    def test_send_opens_starttls_session_and_delivers_once(self):
+        client = make_client()
+
+        with patch("smtplib.SMTP") as mock_smtp:
+            server = mock_smtp.return_value.__enter__.return_value
+            client.send("rider@example.com", "Your code", "123456")
+
+        mock_smtp.assert_called_once_with("smtp.example.com", 2525)
+        server.starttls.assert_called_once_with()
+        server.login.assert_called_once_with("sender@example.com", "app-password")
+        server.send_message.assert_called_once()
+
+        message = server.send_message.call_args.args[0]
+        self.assertEqual(message["To"], "rider@example.com")
+        self.assertEqual(message["Subject"], "Your code")
+
+    def test_send_logs_in_before_sending(self):
+        client = make_client()
+        calls: list[str] = []
+
+        with patch("smtplib.SMTP") as mock_smtp:
+            server = mock_smtp.return_value.__enter__.return_value
+            server.starttls.side_effect = lambda: calls.append("starttls")
+            server.login.side_effect = lambda *a: calls.append("login")
+            server.send_message.side_effect = lambda *a: calls.append("send")
+
+            client.send("rider@example.com", "Your code", "123456")
+
+        self.assertEqual(calls, ["starttls", "login", "send"])
+
+    def test_send_propagates_smtp_failures(self):
+        client = make_client()
+
+        with patch("smtplib.SMTP") as mock_smtp:
+            server = mock_smtp.return_value.__enter__.return_value
+            server.login.side_effect = RuntimeError("bad credentials")
+
+            with self.assertRaises(RuntimeError):
+                client.send("rider@example.com", "Your code", "123456")
+
+            server.send_message.assert_not_called()
+
+
+class SendEmailHelperTest(unittest.TestCase):
+    def test_builds_a_client_from_env_and_forwards_every_argument(self):
+        client = MagicMock()
+
+        with patch.object(GmailEmail, "from_env", return_value=client) as mock_from_env:
+            email_module.send_email(
+                "rider@example.com",
+                "Your code",
+                "123456",
+                html_body="<p>123456</p>",
+            )
+
+        mock_from_env.assert_called_once_with()
+        client.send.assert_called_once_with(
+            "rider@example.com",
+            "Your code",
+            "123456",
+            html_body="<p>123456</p>",
+        )
+
+    def test_helper_never_opens_a_connection_of_its_own(self):
+        with patch.dict(os.environ, FULL_ENV, clear=True), patch("smtplib.SMTP") as mock_smtp:
+            mock_smtp.return_value.__enter__.return_value = MagicMock()
+            email_module.send_email("rider@example.com", "Your code", "123456")
+
+        # One connection, to the configured host — never to smtp.gmail.com.
+        mock_smtp.assert_called_once_with("smtp.example.com", 2525)
+
+
+if __name__ == "__main__":
+    unittest.main()
