@@ -350,14 +350,15 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
     if not email or not code:
         return invalid_code
 
-    if len(password) < PASSWORD_MIN_LENGTH:
-        # Checked before the code so a weak password does not burn it
+    # Checked before the code so a weak password does not burn it
+    invalid_password = password_error(password)
+    if invalid_password:
         return JSONResponse(
             status_code=400,
             content={
                 "reset": False,
                 "field": "password",
-                "message": f"Password must be at least {PASSWORD_MIN_LENGTH} characters",
+                "message": invalid_password,
             },
         )
 

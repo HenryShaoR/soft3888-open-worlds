@@ -300,6 +300,30 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         result.verify_code.assert_not_called()
         self.assertEqual(result.cursor.queries, [])
 
+    async def test_reset_enforces_the_same_strength_rule_as_register(self):
+        """A long password is not enough: it needs upper, lower and a digit."""
+        cases = {
+            "alllowercase1": "Password must include an uppercase letter",
+            "ALLUPPERCASE1": "Password must include a lowercase letter",
+            "NoDigitsHere": "Password must include a digit",
+        }
+
+        for password, expected in cases.items():
+            with self.subTest(password=password):
+                result = await self._call(
+                    {
+                        "email": "alice@example.com",
+                        "code": "654321",
+                        "password": password,
+                    },
+                )
+
+                self.assertEqual(result.response.status_code, 400)
+                body = json.loads(result.response.body)
+                self.assertEqual(body["field"], "password")
+                self.assertEqual(body["message"], expected)
+                result.verify_code.assert_not_called()
+
     async def test_code_for_a_deleted_user_leaves_nothing_updated(self):
         result = await self._call(
             {

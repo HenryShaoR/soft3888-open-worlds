@@ -6,8 +6,11 @@ import AuthLayout, {
   authFieldErrorClassName,
   authLabelClassName,
 } from "../Components/AuthLayout";
-
-const MIN_PASSWORD_LENGTH = 8;
+import {
+  PASSWORD_HINT,
+  PASSWORD_MIN_LENGTH,
+  validatePassword,
+} from "../utils/password";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -16,6 +19,7 @@ export default function ForgotPasswordPage() {
   const [codeError, setCodeError] = useState("");
   const [codeNotice, setCodeNotice] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -106,22 +110,26 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
+    const passwordProblem = validatePassword(password);
+    if (passwordProblem) {
       setEmailError("");
       setCodeError("");
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      setError("");
+      setPasswordError(passwordProblem);
       return;
     }
 
     if (password !== confirmPassword) {
       setEmailError("");
       setCodeError("");
-      setError("The two passwords do not match.");
+      setError("");
+      setPasswordError("The two passwords do not match.");
       return;
     }
 
     setEmailError("");
     setCodeError("");
+    setPasswordError("");
     setError("");
     setPending(true);
 
@@ -143,6 +151,11 @@ export default function ForgotPasswordPage() {
         if (data.field === "code") {
           setCodeError(data.message || "This code is invalid or has expired.");
           setCodeNotice("");
+          return;
+        }
+
+        if (data.field === "password") {
+          setPasswordError(data.message || "Password does not meet the requirements.");
           return;
         }
 
@@ -224,14 +237,17 @@ export default function ForgotPasswordPage() {
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               required
-              minLength={MIN_PASSWORD_LENGTH}
+              minLength={PASSWORD_MIN_LENGTH}
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
+                setPasswordError("");
                 setError("");
               }}
               placeholder="Create a password"
-              className={`${authFieldClassName} pr-16`}
+              className={`${
+                passwordError ? authFieldErrorClassName : authFieldClassName
+              } pr-16`}
             />
 
             <button
@@ -242,6 +258,12 @@ export default function ForgotPasswordPage() {
               {showPassword ? "Hide" : "Show"}
             </button>
           </div>
+
+          {passwordError ? (
+            <p className="mt-2 text-sm text-red-100">{passwordError}</p>
+          ) : (
+            <p className="mt-2 text-sm text-[#6f6d77]">{PASSWORD_HINT}</p>
+          )}
         </div>
 
         <div>
@@ -257,6 +279,7 @@ export default function ForgotPasswordPage() {
             value={confirmPassword}
             onChange={(event) => {
               setConfirmPassword(event.target.value);
+              setPasswordError("");
               setError("");
             }}
             placeholder="Repeat your password"
