@@ -24,7 +24,6 @@ export default function RegisterPage() {
   const [passwordError, setPasswordError] = useState("");
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [codeNotice, setCodeNotice] = useState("");
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
@@ -50,7 +49,6 @@ export default function RegisterPage() {
     setError("");
     setEmailError("");
     setCodeError("");
-    setCodeNotice("");
 
     const API_URL = import.meta.env.VITE_API_URL;
 
@@ -83,7 +81,7 @@ export default function RegisterPage() {
       }
 
       setCooldown(data.cooldown || 60);
-      setCodeNotice(`Code sent to ${trimmedEmail}. It expires in 5 minutes.`);
+      showToast("Verification Code Sent", "success")
     } catch (error) {
       console.error("Send code request failed:", error);
       setCodeError("Could not send the code.");
@@ -185,7 +183,6 @@ export default function RegisterPage() {
 
         if (response.status === 400 && data.field === "code") {
           setCodeError("This code is invalid or has expired.");
-          setCodeNotice("");
           setError("");
           return;
         }
@@ -473,11 +470,6 @@ export default function RegisterPage() {
                   {codeError && (
                     <p className="mt-2 text-sm text-red-100">
                       {codeError}
-                    </p>
-                  )}
-                  {!codeError && codeNotice && (
-                    <p className="mt-2 text-sm text-[#96939f]">
-                      {codeNotice}
                     </p>
                   )}
                 </div>
