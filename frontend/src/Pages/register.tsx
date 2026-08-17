@@ -3,27 +3,10 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../context/ToastContext";
 
+import { PASSWORD_HINT, validatePassword } from "../utils/password";
+
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
-
-// password must be 8+ characters with an uppercase, a lowercase and a digit
-const PASSWORD_MIN_LENGTH = 8;
-
-function validatePassword(password: string): string {
-  if (password.length < PASSWORD_MIN_LENGTH) {
-    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
-  }
-  if (!/[A-Z]/.test(password)) {
-    return "Password must include an uppercase letter.";
-  }
-  if (!/[a-z]/.test(password)) {
-    return "Password must include a lowercase letter.";
-  }
-  if (!/[0-9]/.test(password)) {
-    return "Password must include a digit.";
-  }
-  return "";
-}
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -450,7 +433,7 @@ export default function RegisterPage() {
                     </p>
                   ) : (
                     <p className="mt-2 text-sm text-[#6f6d77]">
-                      At least 8 characters, with an uppercase, a lowercase and a digit.
+                      {PASSWORD_HINT}
                     </p>
                   )}
                 </div>

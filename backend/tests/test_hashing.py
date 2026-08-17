@@ -44,8 +44,8 @@ class HashPasswordTest(unittest.TestCase):
         )
 
 
-class HashPayloadPasswordsTest(unittest.TestCase):
-    """The api_logs payload must never carry a plaintext password."""
+class HashSensitiveFieldsTest(unittest.TestCase):
+    """The api_logs payload must never carry a credential in the clear."""
 
     def setUp(self):
         self.logger = import_real("utils.logger")
@@ -53,44 +53,69 @@ class HashPayloadPasswordsTest(unittest.TestCase):
     def test_hashes_the_password_field(self):
         payload = {"email": "alice@example.com", "password": "Secret123"}
 
-        hashed = self.logger.hash_payload_passwords(payload)
+        hashed = self.logger.hash_sensitive_fields(payload)
 
         self.assertEqual(hashed["password"], hash_password("Secret123"))
         self.assertNotIn("Secret123", str(hashed))
 
-    def test_leaves_other_fields_untouched(self):
+    def test_hashes_the_verification_code(self):
+        payload = {"email": "alice@example.com", "code": "123456"}
+
+        hashed = self.logger.hash_sensitive_fields(payload)
+
+        self.assertEqual(hashed["code"], hash_password("123456"))
+        self.assertNotIn("123456", str(hashed))
+
+    def test_hashes_a_reset_payload_end_to_end(self):
         payload = {
             "email": "alice@example.com",
+            "code": "654321",
             "password": "Secret123",
-            "code": "123456",
         }
 
-        hashed = self.logger.hash_payload_passwords(payload)
+        hashed = self.logger.hash_sensitive_fields(payload)
 
+        # Neither credential survives, but the address stays readable
+        self.assertNotIn("654321", str(hashed))
+        self.assertNotIn("Secret123", str(hashed))
         self.assertEqual(hashed["email"], "alice@example.com")
-        self.assertEqual(hashed["code"], "123456")
+
+    def test_leaves_non_credential_fields_untouched(self):
+        payload = {
+            "email": "alice@example.com",
+            "username": "alice",
+            "purpose": "reset",
+        }
+
+        hashed = self.logger.hash_sensitive_fields(payload)
+
+        self.assertEqual(hashed, payload)
 
     def test_does_not_mutate_the_original_payload(self):
-        payload = {"password": "Secret123"}
+        payload = {"password": "Secret123", "code": "123456"}
 
-        self.logger.hash_payload_passwords(payload)
+        self.logger.hash_sensitive_fields(payload)
 
         self.assertEqual(payload["password"], "Secret123")
+        self.assertEqual(payload["code"], "123456")
 
-    def test_passes_through_a_payload_without_a_password(self):
+    def test_passes_through_a_payload_without_credentials(self):
         payload = {"email": "alice@example.com"}
 
-        self.assertEqual(self.logger.hash_payload_passwords(payload), payload)
+        self.assertEqual(self.logger.hash_sensitive_fields(payload), payload)
 
     def test_passes_through_non_dict_payloads(self):
-        self.assertIsNone(self.logger.hash_payload_passwords(None))
-        self.assertEqual(self.logger.hash_payload_passwords([1, 2]), [1, 2])
-        self.assertEqual(self.logger.hash_payload_passwords("raw"), "raw")
+        self.assertIsNone(self.logger.hash_sensitive_fields(None))
+        self.assertEqual(self.logger.hash_sensitive_fields([1, 2]), [1, 2])
+        self.assertEqual(self.logger.hash_sensitive_fields("raw"), "raw")
 
-    def test_ignores_a_non_string_password(self):
-        payload = {"password": None}
+    def test_ignores_non_string_credentials(self):
+        payload = {"password": None, "code": 123456}
 
-        self.assertIsNone(self.logger.hash_payload_passwords(payload)["password"])
+        hashed = self.logger.hash_sensitive_fields(payload)
+
+        self.assertIsNone(hashed["password"])
+        self.assertEqual(hashed["code"], 123456)
 
 
 if __name__ == "__main__":

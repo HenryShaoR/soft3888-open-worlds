@@ -14,20 +14,23 @@ from utils.hashing import hash_password
 
 logger = logging.getLogger("api_logger")
 
-PASSWORD_FIELDS = ("password",)
+# Credentials that must never reach api_logs in the clear. A verification code
+# is short-lived, but while it is live it is enough to reset an account.
+SENSITIVE_FIELDS = ("password", "code")
 
 
-def hash_payload_passwords(payload: Any) -> Any:
-    """Replace any password field with its SHA-256 digest.
+def hash_sensitive_fields(payload: Any) -> Any:
+    """Replace every credential in the payload with its SHA-256 digest.
 
-    api_logs stores the raw request body, so without this the plaintext
-    password submitted to /register and /login would be persisted verbatim.
+    api_logs stores the raw request body, so without this the password and
+    verification code submitted to /register, /login and /reset-password would
+    be persisted verbatim.
     """
     if not isinstance(payload, dict):
         return payload
 
     hashed = dict(payload)
-    for field in PASSWORD_FIELDS:
+    for field in SENSITIVE_FIELDS:
         if isinstance(hashed.get(field), str):
             hashed[field] = hash_password(hashed[field])
     return hashed
@@ -132,7 +135,7 @@ def log_endpoint(func: Callable) -> Callable:
         background_tasks: BackgroundTasks | None = kwargs.get("background_tasks")
 
         created_at = datetime.now(timezone.utc)
-        payload = hash_payload_passwords(await _extract_request_payload(request))
+        payload = hash_sensitive_fields(await _extract_request_payload(request))
         url = f"{request.method}: {request.url}" if request is not None else "UNKNOWN"
         ip_address = request.client.host if (request is not None and request.client is not None) else None
 
