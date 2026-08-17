@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sys
@@ -19,6 +20,11 @@ from util import auth_dependency_fakes
 
 with auth_dependency_fakes():
     from endpoint import auth
+
+
+def sha256(value: str) -> str:
+    """What the endpoint should be storing instead of the plaintext."""
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 class FakeRequest:
@@ -118,7 +124,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connection.commit_count, 1)
         self.assertEqual(len(cursor.queries), 2)
         self.assertIn("FROM users", cursor.queries[0][0])
-        self.assertEqual(cursor.queries[0][1], ("alice@example.com", "Secret123"))
+        self.assertEqual(cursor.queries[0][1], ("alice@example.com", sha256("Secret123")))
         self.assertIn("UPDATE users", cursor.queries[1][0])
         self.assertEqual(cursor.queries[1][1], (1,))
         mock_create_session.assert_called_once_with(1)
@@ -150,7 +156,7 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connection.commit_count, 0)
         self.assertEqual(len(cursor.queries), 1)
         self.assertIn("FROM users", cursor.queries[0][0])
-        self.assertEqual(cursor.queries[0][1], ("missing@example.com", "wrong"))
+        self.assertEqual(cursor.queries[0][1], ("missing@example.com", sha256("wrong")))
         mock_create_session.assert_not_called()
 
 
@@ -203,7 +209,7 @@ class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
             (
                 "alice",
                 "alice@example.com",
-                "Secret123",
+                sha256("Secret123"),
                 "+61 400 000 000",
                 "Alice",
                 "Story",

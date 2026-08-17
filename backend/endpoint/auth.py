@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from database import database
 from utils.email import send_email
+from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
 from utils.session import create_session, require_session
@@ -122,6 +123,9 @@ async def register(request: Request, background_tasks: BackgroundTasks):
             },
         )
 
+    # Strength rules run on the plaintext; only the digest goes any further
+    password_hash = hash_password(password)
+
     with database.get_db() as conn:
         with conn.cursor() as cursor:
 
@@ -196,7 +200,7 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                 (
                     username,
                     email,
-                    password,
+                    password_hash,
                     phone,
                     first_name,
                     last_name,
@@ -241,7 +245,7 @@ async def login(request: Request, background_tasks: BackgroundTasks):
                     AND is_active = TRUE
                     AND deleted_at IS NULL;
                 """,
-                (email, password),
+                (email, hash_password(password)),
             )
             user = cursor.fetchone()
 

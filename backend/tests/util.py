@@ -1,3 +1,4 @@
+import hashlib
 import importlib
 import os
 import sys
@@ -41,6 +42,14 @@ fake_database_package = types.ModuleType("database")
 fake_database = types.ModuleType("database.database")
 fake_database.get_db = lambda: None
 fake_database_package.database = fake_database
+
+
+# Pure function with no I/O, so the fake tree just re-exports the real behaviour.
+fake_utils_hashing = types.ModuleType("utils.hashing")
+fake_utils_hashing.hash_password = lambda password: hashlib.sha256(
+    str(password).encode("utf-8")
+).hexdigest()
+fake_utils.hashing = fake_utils_hashing
 
 
 # --- email verification fakes -------------------------------------------------
@@ -185,6 +194,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils.logger": sys.modules.get("utils.logger"),
         "utils.session": sys.modules.get("utils.session"),
         "utils.email": sys.modules.get("utils.email"),
+        "utils.hashing": sys.modules.get("utils.hashing"),
         "utils.email_verifier": sys.modules.get("utils.email_verifier"),
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
@@ -199,6 +209,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils.logger"] = fake_utils_logger
     sys.modules["utils.session"] = fake_utils_session
     sys.modules["utils.email"] = fake_utils_email
+    sys.modules["utils.hashing"] = fake_utils_hashing
     sys.modules["utils.email_verifier"] = fake_utils_email_verifier
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
