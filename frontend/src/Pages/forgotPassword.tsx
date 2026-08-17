@@ -11,18 +11,22 @@ import {
   PASSWORD_MIN_LENGTH,
   validatePassword,
 } from "../utils/password";
+import {useToast} from "../context/ToastContext.tsx";
+import {useNavigate} from "react-router-dom";
 
 // Both steps live on /forgot-password; only this state decides what is shown.
 type Step = "identify" | "choose-password";
 
 export default function ForgotPasswordPage() {
+  const navigate = useNavigate();
+  const {showToast} = useToast();
+
   const [step, setStep] = useState<Step>("identify");
 
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
-  const [codeNotice, setCodeNotice] = useState("");
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -31,7 +35,6 @@ export default function ForgotPasswordPage() {
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [pending, setPending] = useState(false);
-  const [done, setDone] = useState(false);
 
   // tick the resend cooldown down to zero
   useEffect(() => {
@@ -45,7 +48,6 @@ export default function ForgotPasswordPage() {
 
   const backToIdentify = (message: string) => {
     setStep("identify");
-    setCodeNotice("");
     setCodeError(message);
   };
 
@@ -60,7 +62,6 @@ export default function ForgotPasswordPage() {
     setSendingCode(true);
     setEmailError("");
     setCodeError("");
-    setCodeNotice("");
     setError("");
 
     const API_URL = import.meta.env.VITE_API_URL;
@@ -89,11 +90,7 @@ export default function ForgotPasswordPage() {
       }
 
       setCooldown(data.cooldown || 60);
-      // Deliberately non-committal: the server will not say whether the
-      // address has an account, so neither can we.
-      setCodeNotice(
-        `If ${trimmedEmail} has an account, a code is on its way. It expires in 5 minutes.`,
-      );
+      showToast("Verification Code Sent", "success");
     } catch (error) {
       console.error("Send code request failed:", error);
       setError("Could not reach the server.");
@@ -145,7 +142,6 @@ export default function ForgotPasswordPage() {
 
       if (!response.ok) {
         setCodeError(data.message || "This code is invalid or has expired.");
-        setCodeNotice("");
         return;
       }
 
@@ -212,7 +208,8 @@ export default function ForgotPasswordPage() {
         return;
       }
 
-      setDone(true);
+      showToast("Your new password is saved", "success");
+      navigate("/login")
     } catch (error) {
       console.error("Reset password request failed:", error);
       setError("Could not reach the server.");
@@ -220,19 +217,6 @@ export default function ForgotPasswordPage() {
       setPending(false);
     }
   };
-
-  if (done) {
-    return (
-      <AuthLayout
-        title="Password updated"
-        subtitle="Your new password is saved. Sign in to get back to your worlds."
-      >
-        <a href="/login" className={`${authButtonClassName} block text-center`}>
-          Sign in
-        </a>
-      </AuthLayout>
-    );
-  }
 
   const generalError = error && (
     <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
@@ -244,7 +228,7 @@ export default function ForgotPasswordPage() {
     return (
       <AuthLayout
         title="Choose a new password"
-        subtitle={`Verified ${email.trim()}. Pick a password you have not used before.`}
+        subtitle="Pick a password you have not used before."
         footer={
           <>
             Wrong email?{" "}
@@ -334,7 +318,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="Forgot your password?"
-      subtitle="If your email has an account, we will send it a 6-digit code. Enter it to confirm it is you."
+      subtitle="We will send it a 6-digit code. Enter it to confirm it is you."
       footer={
         <>
           Remembered it?{" "}
@@ -406,9 +390,6 @@ export default function ForgotPasswordPage() {
           </div>
 
           {codeError && <p className="mt-2 text-sm text-red-100">{codeError}</p>}
-          {!codeError && codeNotice && (
-            <p className="mt-2 text-sm text-[#96939f]">{codeNotice}</p>
-          )}
         </div>
 
         {generalError}

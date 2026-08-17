@@ -1,6 +1,10 @@
 import { useState, type SubmitEventHandler } from "react";
+import { useNavigate } from "react-router-dom";
+import { useToast } from "../context/ToastContext";
 
 export default function LoginPage() {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,16 +33,17 @@ export default function LoginPage() {
       console.log(data);
 
       if (response.status === 401 || !data.authenticated) {
-        setError("Your email and password combination is incorrect");
+        showToast("Your email and password combination is incorrect", "error");
         return;
       }
 
       if (data.authenticated) {
-        window.location.href = "/";
+        showToast("Logged in successfully!", "success");
+        navigate("/");
       }
     } catch (error) {
       console.error("Login request failed:", error);
-      setError("Login request failed.");
+      showToast("Login request failed", "error");
     }
   };
 
@@ -140,318 +145,264 @@ export default function LoginPage() {
       {/* =========================================================
           Content
           ========================================================= */}
-    <div className="relative z-10 flex min-h-screen items-center px-6 py-12 lg:px-16 xl:px-24">
+      <div className="relative z-10 flex min-h-screen items-center px-6 py-12 lg:px-16 xl:px-24">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
-        {/* Glowing/blending layer behind card */}
-        <div
-        className="
+          {/* Glowing/blending layer behind card */}
+          <div
+            className="
             pointer-events-none absolute
             h-[580px] w-[580px]
             rounded-full
             bg-[#7d739a]/[0.065]
             blur-[90px]
-        "
-        />
-    {/* =========================================================
-    Left-side WorldForge introduction
-    ========================================================= */}
-    <div className="hidden w-full max-w-[680px] lg:block">
-
-    {/* Logo */}
-    <div className="mb-7 flex items-center gap-3">
-        {/* FIXME: Replace with actual OpenWorld logo */}
-        <img
-        src="/src/assets/react.svg"
-        alt="WorldForge logo"
-        className="h-10 w-10 object-contain"
-        />
-
-        <span className="text-[24px] font-semibold tracking-[-0.04em] text-[#edf0f7]">
-        OpenWorld
-        </span>
-    </div>
-
-    {/* Hero headline */}
-    <h1
-        className="
-        max-w-[650px]
-        text-[40px]
-        font-bold
-        leading-[1.04]
-        tracking-[-0.05em]
-        text-[#eef1f8]
-        xl:text-[48px]
-        "
-    >
-        Create worlds.{" "}
-        <span
-        className="
-            bg-gradient-to-r
-            from-[#9d78ff]
-            via-[#79a8f8]
-            to-[#51d6df]
-            bg-clip-text
-            text-transparent
-        "
-        >
-        Share ideas.
-        </span>
-
-        <br />
-
-        Remix everything.
-    </h1>
-
-    {/* Description */}
-    <p
-        className="
-        mt-4
-        max-w-[590px]
-        text-[15px]
-        leading-6
-        text-[#9299aa]
-        "
-    >
-        Build, share, and remix interactive fictional worlds with the
-        community — powered by version control, branching, and open
-        collaboration.
-    </p>
-
-    {/* Feature tags */}
-    <div className="mt-5 flex flex-wrap gap-2">
-        {[
-        ["◇", "World Creation"],
-        ["↳", "Fork & Remix"],
-        ["◆", "Version Control"],
-        ["○", "Community"],
-        ].map(([icon, label]) => (
-        <div
-            key={label}
-            className="
-            flex items-center gap-2
-            rounded-lg
-            border border-white/[0.09]
-            bg-[#131820]/90
-            px-3 py-2
-            font-mono
-            text-xs
-            text-[#8f97a5]
-            shadow-[inset_0_1px_0_rgba(255,255,255,0.025)]
-            "
-        >
-            <span className="text-[10px] text-[#707988]">{icon}</span>
-            {label}
-        </div>
-        ))}
-    </div>
-
-    {/* =========================================================
-        Knowledge Graph Placeholder
-        ========================================================= */}
-    <div
-        className="
-        relative
-        mt-5
-        flex
-        h-[220px]
-        items-center
-        justify-center
-        overflow-hidden
-        rounded-2xl
-        border border-white/[0.08]
-        bg-[#080d13]/90
-        shadow-[0_16px_50px_rgba(0,0,0,0.25)]
-        "
-    >
-        
-        {/* FIXME: Replace with actual knowledge graph? */}
-        <span>
-        [KNOWLEDGE GRAPH PLACEHOLDER]
-        </span>
-    </div>
-
-    {/* =========================================================
-        Stats
-        ========================================================= */}
-    <div
-        className="
-        mt-3
-        grid grid-cols-3
-        overflow-hidden
-        rounded-xl
-        border border-white/[0.08]
-        bg-[#0c1118]/90
-        "
-    >
-        <div className="px-5 py-3">
-        <p className="text-lg font-semibold text-[#edf1f7]">
-            14,200+
-        </p>
-
-        <p className="mt-0.5 font-mono text-[10px] text-[#545c69]">
-            Worlds Created
-        </p>
-        </div>
-
-        <div
-        className="
-            border-x border-white/[0.08]
-            px-5 py-3
-        "
-        >
-        <p className="text-lg font-semibold text-[#edf1f7]">
-            3,800+
-        </p>
-
-        <p className="mt-0.5 font-mono text-[10px] text-[#545c69]">
-            Contributors
-        </p>
-        </div>
-
-        <div className="px-5 py-3">
-        <p className="text-lg font-semibold text-[#edf1f7]">
-            52,000+
-        </p>
-
-        <p className="mt-0.5 font-mono text-[10px] text-[#545c69]">
-            Remixes
-        </p>
-        </div>
-    </div>
-    </div>
-        
-        
-
-        {/* Login card */}
-        <section
-          className="
-            relative w-full max-w-[430px]
-            overflow-hidden
-            rounded-[28px]
-            border border-white/[0.09]
-            bg-[#17171f]/75
-            px-7 py-8
-            shadow-[0_30px_100px_rgba(0,0,0,0.48)]
-            backdrop-blur-2xl
-            sm:px-10 sm:py-10
-          "
-        >
-          {/* Inner light helps card blend with background */}
-          <div
-            className="
-              pointer-events-none
-              absolute -left-20 -top-24
-              h-64 w-64
-              rounded-full
-              bg-[#9c8fbf]/[0.08]
-              blur-3xl
             "
           />
+          {/* =========================================================
+              Left-side WorldForge introduction
+              ========================================================= */}
+          <div className="hidden w-full max-w-[680px] lg:block">
 
-          <div
-            className="
-              pointer-events-none
-              absolute -bottom-28 -right-24
-              h-72 w-72
-              rounded-full
-              bg-[#4b7680]/[0.06]
-              blur-3xl
-            "
-          />
+            {/* Logo */}
+            <div className="mb-7 flex items-center gap-3">
+              {/* FIXME: Replace with actual OpenWorld logo */}
+              <img
+                src="/src/assets/react.svg"
+                alt="WorldForge logo"
+                className="h-10 w-10 object-contain"
+              />
 
-          <div className="relative">
-            {/* Brand */}
-            
-
-            {/* Heading */}
-            <div className="mb-8 text-center">
-              <h1 className="text-2xl font-medium tracking-[-0.02em] text-[#f1eff5]">
-                Return to your worlds
-              </h1>
-
-              <p className="mt-2 text-sm leading-6 text-[#96939f]">
-                Sign in and continue shaping your stories.
-              </p>
+              <span className="text-[24px] font-semibold tracking-[-0.04em] text-[#edf0f7]">
+                OpenWorld
+              </span>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Email */}
-              <div>
-                <label
-                  htmlFor="email"
-                  className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]"
-                >
-                  EMAIL
-                </label>
+            {/* Hero headline */}
+            <h1
+              className="
+                max-w-[650px]
+                text-[40px]
+                font-bold
+                leading-[1.04]
+                tracking-[-0.05em]
+                text-[#eef1f8]
+                xl:text-[48px]
+              "
+            >
+              Create worlds.{" "}
+              <span
+                className="
+                  bg-gradient-to-r
+                  from-[#9d78ff]
+                  via-[#79a8f8]
+                  to-[#51d6df]
+                  bg-clip-text
+                  text-transparent
+                "
+              >
+                Share ideas.
+              </span>
 
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value);
-                    setError("");
-                  }}
-                  placeholder="creator@example.com"
+              <br />
+
+              Remix everything.
+            </h1>
+
+            {/* Description */}
+            <p
+              className="
+                mt-4
+                max-w-[590px]
+                text-[15px]
+                leading-6
+                text-[#9299aa]
+              "
+            >
+              Build, share, and remix interactive fictional worlds with the
+              community — powered by version control, branching, and open
+              collaboration.
+            </p>
+
+            {/* Feature tags */}
+            <div className="mt-5 flex flex-wrap gap-2">
+              {[
+                ["◇", "World Creation"],
+                ["↳", "Fork & Remix"],
+                ["◆", "Version Control"],
+                ["○", "Community"],
+              ].map(([icon, label]) => (
+                <div
+                  key={label}
                   className="
-                    w-full rounded-xl
-                    border border-white/[0.08]
-                    bg-white/[0.065]
-                    px-4 py-3.5
-                    text-base text-[#efedf3]
-                    outline-none
-                    transition
-                    placeholder:text-[#6f6d77]
-                    hover:bg-white/[0.08]
-                    focus:border-[#afa2c9]/40
-                    focus:bg-white/[0.09]
-                    focus:ring-4
-                    focus:ring-[#9e91bd]/[0.07]
+                    flex items-center gap-2
+                    rounded-lg
+                    border border-white/[0.09]
+                    bg-[#131820]/90
+                    px-3 py-2
+                    font-mono
+                    text-xs
+                    text-[#8f97a5]
+                    shadow-[inset_0_1px_0_rgba(255,255,255,0.025)]
                   "
-                />
+                >
+                  <span className="text-[10px] text-[#707988]">{icon}</span>
+                  {label}
+                </div>
+              ))}
+            </div>
+
+            {/* =========================================================
+                Knowledge Graph Placeholder
+                ========================================================= */}
+            <div
+              className="
+                relative
+                mt-5
+                flex
+                h-[220px]
+                items-center
+                justify-center
+                overflow-hidden
+                rounded-2xl
+                border border-white/[0.08]
+                bg-[#080d13]/90
+                shadow-[0_16px_50px_rgba(0,0,0,0.25)]
+              "
+            >
+
+              {/* FIXME: Replace with actual knowledge graph? */}
+              <span>
+                [KNOWLEDGE GRAPH PLACEHOLDER]
+              </span>
+            </div>
+
+            {/* =========================================================
+                Stats
+                ========================================================= */}
+            <div
+              className="
+                mt-3
+                grid grid-cols-3
+                overflow-hidden
+                rounded-xl
+                border border-white/[0.08]
+                bg-[#0c1118]/90
+              "
+            >
+              <div className="px-5 py-3">
+                <p className="text-lg font-semibold text-[#edf1f7]">
+                  14,200+
+                </p>
+
+                <p className="mt-0.5 font-mono text-[10px] text-[#545c69]">
+                  Worlds Created
+                </p>
               </div>
 
-              {/* Password */}
-              <div>
-                <div className="mb-2 flex items-center justify-between">
+              <div
+                className="
+                  border-x border-white/[0.08]
+                  px-5 py-3
+                "
+              >
+                <p className="text-lg font-semibold text-[#edf1f7]">
+                  3,800+
+                </p>
+
+                <p className="mt-0.5 font-mono text-[10px] text-[#545c69]">
+                  Contributors
+                </p>
+              </div>
+
+              <div className="px-5 py-3">
+                <p className="text-lg font-semibold text-[#edf1f7]">
+                  52,000+
+                </p>
+
+                <p className="mt-0.5 font-mono text-[10px] text-[#545c69]">
+                  Remixes
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Login card */}
+          <section
+            className="
+              relative w-full max-w-[430px]
+              overflow-hidden
+              rounded-[28px]
+              border border-white/[0.09]
+              bg-[#17171f]/75
+              px-7 py-8
+              shadow-[0_30px_100px_rgba(0,0,0,0.48)]
+              backdrop-blur-2xl
+              sm:px-10 sm:py-10
+            "
+          >
+            {/* Inner light helps card blend with background */}
+            <div
+              className="
+                pointer-events-none
+                absolute -left-20 -top-24
+                h-64 w-64
+                rounded-full
+                bg-[#9c8fbf]/[0.08]
+                blur-3xl
+              "
+            />
+
+            <div
+              className="
+                pointer-events-none
+                absolute -bottom-28 -right-24
+                h-72 w-72
+                rounded-full
+                bg-[#4b7680]/[0.06]
+                blur-3xl
+              "
+            />
+
+            <div className="relative">
+              {/* Brand */}
+
+
+              {/* Heading */}
+              <div className="mb-8 text-center">
+                <h1 className="text-2xl font-medium tracking-[-0.02em] text-[#f1eff5]">
+                  Return to your worlds
+                </h1>
+
+                <p className="mt-2 text-sm leading-6 text-[#96939f]">
+                  Sign in and continue shaping your stories.
+                </p>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-5">
+                {/* Email */}
+                <div>
                   <label
-                    htmlFor="password"
-                    className="block text-xs font-medium tracking-wide text-[#aaa7b0]"
+                    htmlFor="email"
+                    className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]"
                   >
-                    PASSWORD
+                    EMAIL
                   </label>
 
-                  <a
-                    href="/forgot-password"
-                    className="
-                      text-xs text-[#918b9e]
-                      transition
-                      hover:text-[#c5bdd4]
-                    "
-                  >
-                    Forgot password?
-                  </a>
-                </div>
-
-                <div className="relative">
                   <input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                      required
-                      value={password}
-                      onChange={(event) => {
-                        setPassword(event.target.value);
-                        setError("");
-                      }}
-                    placeholder="Enter your password"
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(event) => {
+                      setEmail(event.target.value);
+                      setError("");
+                    }}
+                    placeholder="creator@example.com"
                     className="
                       w-full rounded-xl
                       border border-white/[0.08]
                       bg-white/[0.065]
-                      px-4 py-3.5 pr-16
+                      px-4 py-3.5
                       text-base text-[#efedf3]
                       outline-none
                       transition
@@ -463,111 +414,163 @@ export default function LoginPage() {
                       focus:ring-[#9e91bd]/[0.07]
                     "
                   />
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="
-                      absolute right-4 top-1/2
-                      -translate-y-1/2
-                      text-xs font-medium
-                      text-[#888591]
-                      transition
-                      hover:text-[#c6c1cf]
-                    "
-                  >
-                    {showPassword ? "Hide" : "Show"}
-                  </button>
                 </div>
+
+                {/* Password */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label
+                      htmlFor="password"
+                      className="block text-xs font-medium tracking-wide text-[#aaa7b0]"
+                    >
+                      PASSWORD
+                    </label>
+
+                    <a
+                      href="/forgot-password"
+                      className="
+                        text-xs text-[#918b9e]
+                        transition
+                        hover:text-[#c5bdd4]
+                      "
+                    >
+                      Forgot password?
+                    </a>
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      required
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                        setError("");
+                      }}
+                      placeholder="Enter your password"
+                      className="
+                        w-full rounded-xl
+                        border border-white/[0.08]
+                        bg-white/[0.065]
+                        px-4 py-3.5 pr-16
+                        text-base text-[#efedf3]
+                        outline-none
+                        transition
+                        placeholder:text-[#6f6d77]
+                        hover:bg-white/[0.08]
+                        focus:border-[#afa2c9]/40
+                        focus:bg-white/[0.09]
+                        focus:ring-4
+                        focus:ring-[#9e91bd]/[0.07]
+                      "
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((value) => !value)}
+                      className="
+                        absolute right-4 top-1/2
+                        -translate-y-1/2
+                        text-xs font-medium
+                        text-[#888591]
+                        transition
+                        hover:text-[#c6c1cf]
+                      "
+                    >
+                      {showPassword ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+                    {error}
+                  </p>
+                )}
+
+                {/* Sign in */}
+                <button
+                  type="submit"
+                  className="
+                    mt-2 w-full
+                    rounded-xl
+                    border border-white/[0.08]
+                    bg-[#d3ccdf]
+                    px-4 py-3.5
+                    text-sm font-semibold
+                    text-[#1c1921]
+                    shadow-[0_8px_30px_rgba(0,0,0,0.20)]
+                    transition
+                    hover:bg-[#e1dbe9]
+                    hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)]
+                    focus:outline-none
+                    focus:ring-4
+                    focus:ring-[#c7bddb]/20
+                    active:scale-[0.99]
+                  "
+                >
+                  Enter
+                </button>
+              </form>
+
+              {/* Divider */}
+              <div className="my-7 flex items-center gap-4">
+                <div className="h-px flex-1 bg-white/[0.07]" />
+
+                <span className="text-[11px] uppercase tracking-[0.16em] text-[#686671]">
+                  or
+                </span>
+
+                <div className="h-px flex-1 bg-white/[0.07]" />
               </div>
 
-              {error && (
-                <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
-                  {error}
-                </p>
-              )}
-
-              {/* Sign in */}
+              {/* Google */}
               <button
-                type="submit"
+                type="button"
                 className="
-                  mt-2 w-full
+                  flex w-full items-center justify-center gap-3
                   rounded-xl
                   border border-white/[0.08]
-                  bg-[#d3ccdf]
+                  bg-white/[0.035]
                   px-4 py-3.5
-                  text-sm font-semibold
-                  text-[#1c1921]
-                  shadow-[0_8px_30px_rgba(0,0,0,0.20)]
+                  text-sm font-medium text-[#c7c3cd]
                   transition
-                  hover:bg-[#e1dbe9]
-                  hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)]
-                  focus:outline-none
-                  focus:ring-4
-                  focus:ring-[#c7bddb]/20
-                  active:scale-[0.99]
+                  hover:bg-white/[0.07]
+                  hover:text-white
                 "
               >
-                Enter
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-[18px] w-[18px]"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1H12v2.98h5.38c-.23 1.5-1.72 4.4-5.38 4.4A6.48 6.48 0 0 1 12 5.52c2.08 0 3.47.89 4.27 1.65l2.91-2.8A10.6 10.6 0 0 0 12 1.58 10.42 10.42 0 1 0 12 22.42c6.01 0 10-4.23 10-10.18 0-.68-.08-1.2-.15-1.64Z"
+                  />
+                </svg>
+
+                Continue with Google
               </button>
-            </form>
 
-            {/* Divider */}
-            <div className="my-7 flex items-center gap-4">
-              <div className="h-px flex-1 bg-white/[0.07]" />
-
-              <span className="text-[11px] uppercase tracking-[0.16em] text-[#686671]">
-                or
-              </span>
-
-              <div className="h-px flex-1 bg-white/[0.07]" />
+              {/* Sign up */}
+              <p className="mt-7 text-center text-sm text-[#807d88]">
+                New to the archive?{" "}
+                <a
+                  href="/register"
+                  className="
+                    font-medium text-[#bbb3ca]
+                    transition hover:text-white
+                  "
+                >
+                  Create an account
+                </a>
+              </p>
             </div>
-
-            {/* Google */}
-            <button
-              type="button"
-              className="
-                flex w-full items-center justify-center gap-3
-                rounded-xl
-                border border-white/[0.08]
-                bg-white/[0.035]
-                px-4 py-3.5
-                text-sm font-medium text-[#c7c3cd]
-                transition
-                hover:bg-white/[0.07]
-                hover:text-white
-              "
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-[18px] w-[18px]"
-                aria-hidden="true"
-              >
-                <path
-                  fill="currentColor"
-                  d="M21.35 11.1H12v2.98h5.38c-.23 1.5-1.72 4.4-5.38 4.4A6.48 6.48 0 0 1 12 5.52c2.08 0 3.47.89 4.27 1.65l2.91-2.8A10.6 10.6 0 0 0 12 1.58 10.42 10.42 0 1 0 12 22.42c6.01 0 10-4.23 10-10.18 0-.68-.08-1.2-.15-1.64Z"
-                />
-              </svg>
-
-              Continue with Google
-            </button>
-
-            {/* Sign up */}
-            <p className="mt-7 text-center text-sm text-[#807d88]">
-              New to the archive?{" "}
-              <a
-                href="/register"
-                className="
-                  font-medium text-[#bbb3ca]
-                  transition hover:text-white
-                "
-              >
-                Create an account
-              </a>
-            </p>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
       </div>
     </main>
   );
