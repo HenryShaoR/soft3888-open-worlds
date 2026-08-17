@@ -1,5 +1,7 @@
 import { useState, type SubmitEventHandler } from "react";
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useToast } from "../context/ToastContext";
 
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
@@ -24,6 +26,8 @@ function validatePassword(password: string): string {
 }
 
 export default function RegisterPage() {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -207,7 +211,8 @@ export default function RegisterPage() {
         return;
       }
 
-      window.location.href = "/login";
+      showToast("Account successfully created!", "success");
+      navigate("/login");
     } catch (error) {
       console.error("Registration request failed:", error);
       setError("Registration request failed.");

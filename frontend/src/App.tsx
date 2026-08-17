@@ -3,14 +3,17 @@ import './index.css'
 import Homepage from './Pages/home';
 import LoginPage from './Pages/login';
 import RegisterPage from './Pages/register';
+import { ToastProvider } from './context/ToastContext';
 
 function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Homepage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-    </Routes>
+    <ToastProvider>
+      <Routes>
+        <Route path="/" element={<Homepage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+      </Routes>
+    </ToastProvider>
   )
 }
 
