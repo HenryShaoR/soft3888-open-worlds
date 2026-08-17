@@ -20,6 +20,13 @@ fake_utils_session = types.ModuleType("utils.session")
 fake_utils_session.create_session = lambda user_id: "fake-session-id"
 fake_utils_session.require_session = lambda func: func
 fake_utils.session = fake_utils_session
+fake_utils_password_reset = types.ModuleType("utils.password_reset")
+fake_utils_password_reset.MIN_PASSWORD_LENGTH = 8
+fake_utils_password_reset.create_reset_token = lambda user_id: "fake-reset-token"
+fake_utils_password_reset.consume_reset_token = lambda token: None
+fake_utils_password_reset.send_reset_email = lambda to_email, token: None
+fake_utils_password_reset.start_cooldown = lambda email: True
+fake_utils.password_reset = fake_utils_password_reset
 
 
 class FakeRedis:
@@ -51,6 +58,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils": sys.modules.get("utils"),
         "utils.logger": sys.modules.get("utils.logger"),
         "utils.session": sys.modules.get("utils.session"),
+        "utils.password_reset": sys.modules.get("utils.password_reset"),
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
         "redis": sys.modules.get("redis"),
@@ -62,6 +70,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils"] = fake_utils
     sys.modules["utils.logger"] = fake_utils_logger
     sys.modules["utils.session"] = fake_utils_session
+    sys.modules["utils.password_reset"] = fake_utils_password_reset
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
     sys.modules["redis"] = fake_redis
