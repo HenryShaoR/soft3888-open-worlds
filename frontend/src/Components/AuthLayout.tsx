@@ -1,7 +1,4 @@
 import type { ReactNode } from "react";
-
-// Shared Tailwind recipes so every auth page keeps the same look without copying
-// the class strings around.
 export const authFieldClassName =
   "w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]";
 

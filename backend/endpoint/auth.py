@@ -163,11 +163,6 @@ async def login(request: Request, background_tasks: BackgroundTasks):
 async def forgot_password(request: Request, background_tasks: BackgroundTasks):
     request.payload = await request.json()
     email = (request.payload.get("email") or "").strip()
-
-    # Team decision: tell the user outright when an address has no account, because
-    # a silent "maybe we sent it" is confusing during development and client demos.
-    # The trade-off is that this endpoint can be used to check whether a given email
-    # is registered. Revisit before the platform is public.
     not_registered = JSONResponse(
         status_code=404,
         content={
@@ -197,7 +192,6 @@ async def forgot_password(request: Request, background_tasks: BackgroundTasks):
     if not user:
         return not_registered
 
-    # One email per address per cooldown window, so we cannot be used to flood an inbox.
     if not start_cooldown(email):
         return {
             "requested": True,
@@ -215,9 +209,6 @@ async def forgot_password(request: Request, background_tasks: BackgroundTasks):
         "message": "A reset link is on its way.",
     }
 
-
-# Deliberately not decorated with @log_endpoint: that decorator copies the whole
-# request body into api_logs, and this body carries a plaintext password.
 @router.post("/reset-password")
 async def reset_password(request: Request):
     payload = await request.json()
@@ -245,15 +236,12 @@ async def reset_password(request: Request):
             },
         )
 
-    # Burn the token before touching the database so a replayed submit cannot reuse it.
     user_id = consume_reset_token(token)
     if user_id is None:
         return invalid_token
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            # Stored as plaintext to stay consistent with /login, which compares
-            # `password` directly. Hashing has to change both at once.
             cursor.execute(
                 """
                 UPDATE users

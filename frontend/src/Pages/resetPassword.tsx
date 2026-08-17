@@ -6,8 +6,6 @@ import AuthLayout, {
   authFieldClassName,
   authLabelClassName,
 } from "../Components/AuthLayout";
-
-// Keep in step with MIN_PASSWORD_LENGTH in backend/utils/password_reset.py
 const MIN_PASSWORD_LENGTH = 8;
 
 export default function ResetPasswordPage() {
