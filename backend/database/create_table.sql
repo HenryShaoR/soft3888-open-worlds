@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS worlds (
     tags            JSONB NOT NULL, -- JSON array of strings
     image_url       TEXT,
     is_private      BOOLEAN NOT NULL,
+    creator_id      BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
