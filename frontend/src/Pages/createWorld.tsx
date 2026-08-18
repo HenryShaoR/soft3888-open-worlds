@@ -14,7 +14,7 @@ import {
   Check,
 } from "lucide-react";
 
-import { useToast } from "../Context/useToast";
+import { useToast } from "../Context";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { FormField } from "../Components/Form/FormField";
@@ -328,7 +328,7 @@ export default function CreateWorldPage() {
 
       // Redirect after a brief moment
       setTimeout(() => {
-        navigate("/my-worlds");
+        navigate("/worlds/mine");
       }, 900);
     } catch (err) {
       console.error("Create world request failed:", err);

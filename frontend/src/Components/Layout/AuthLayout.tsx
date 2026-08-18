@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 export const authFieldClassName =
   "w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]";
 
@@ -11,7 +12,7 @@ export const authLabelClassName =
 export const authButtonClassName =
   "mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60";
 
-type AuthLayoutProps = {
+export type AuthLayoutProps = {
   title: string;
   subtitle: string;
   children: ReactNode;

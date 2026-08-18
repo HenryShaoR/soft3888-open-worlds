@@ -5,13 +5,13 @@ import AuthLayout, {
   authFieldClassName,
   authFieldErrorClassName,
   authLabelClassName,
-} from "../Components/AuthLayout";
+} from "../Components/Layout/AuthLayout";
 import {
   PASSWORD_HINT,
   PASSWORD_MIN_LENGTH,
   validatePassword,
 } from "../utils/password";
-import { useToast } from "../Context/useToast";
+import { useToast } from "../Context";
 import { useNavigate } from "react-router-dom";
 
 // Both steps live on /forgot-password; only this state decides what is shown.

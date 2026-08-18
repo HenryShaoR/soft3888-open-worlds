@@ -1,5 +1,5 @@
 import React, { Component } from "react";
-import type { ToastType } from "../../Context/ToastContext.tsx";
+import type { ToastType } from "../../Context/Toast";
 
 export interface ToastData {
   id: string;

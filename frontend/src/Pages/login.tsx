@@ -1,10 +1,11 @@
 import { useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
-import { useToast } from "../Context/useToast";
+import { useToast, useAuth } from "../Context";
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { setUserSession } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -30,14 +31,15 @@ export default function LoginPage() {
 
       const data = await response.json();
 
-      console.log(data);
-
       if (response.status === 401 || !data.authenticated) {
         showToast("Your email and password combination is incorrect", "error");
         return;
       }
 
       if (data.authenticated) {
+        if (data.user) {
+          setUserSession(data.user);
+        }
         showToast("Logged in successfully!", "success");
         navigate("/");
       }

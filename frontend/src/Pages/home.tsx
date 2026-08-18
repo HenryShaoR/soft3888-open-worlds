@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { WorldCard } from "../Components/World/WorldCard";
+import { useAuth } from "../Context";
 
 export interface WorldItem {
   id: string;
@@ -119,9 +120,7 @@ const FILTER_TAGS = [
 ];
 
 export default function HomePage() {
-  const [userId, setUserId] = useState<number | string | null>(null);
-  const [username, setUsername] = useState<string | null>(null);
-  const [profileError, setProfileError] = useState("");
+  const { user, isLoading } = useAuth();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const navigate = useNavigate();
 
@@ -131,41 +130,19 @@ export default function HomePage() {
   );
 
   useEffect(() => {
-    const fetchUser = async () => {
-      const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-
-      try {
-        const response = await fetch(`${API_URL}/users/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (response.status === 401) {
-          navigate("/login");
-          return;
-        }
-
-        if (!response.ok) {
-          setProfileError("Could not load your profile.");
-          return;
-        }
-
-        const data = await response.json();
-        setUserId(data.user.user_id);
-        setUsername(data.user.username);
-        setProfileError("");
-      } catch (error) {
-        console.error("Failed to fetch session user:", error);
-        setProfileError("Could not reach the backend.");
-      }
-    };
-
-    fetchUser();
-  }, [navigate]);
+    if (!isLoading && !user) {
+      navigate("/login");
+    }
+  }, [isLoading, user, navigate]);
 
   // Filtered worlds for Explore section
   const exploreWorlds = useMemo(() => {
-    if (selectedFilter === "All" || selectedFilter === "Trending" || selectedFilter === "Recently Updated" || selectedFilter === "Most Liked") {
+    if (
+      selectedFilter === "All" ||
+      selectedFilter === "Trending" ||
+      selectedFilter === "Recently Updated" ||
+      selectedFilter === "Most Liked"
+    ) {
       return PLACEHOLDER_WORLDS;
     }
     return PLACEHOLDER_WORLDS.filter(
@@ -182,7 +159,7 @@ export default function HomePage() {
         <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-3xl font-bold text-white md:text-4xl">
-              Good evening, {username ?? userId ?? "Creator"}!
+              Good evening, {user?.username ?? (user?.user_id ? `User #${user.user_id}` : "Creator")}!
             </h1>
             <p className="mt-4 text-base text-[#aaa9bb]">
               You have{" "}
@@ -195,11 +172,6 @@ export default function HomePage() {
               </span>{" "}
               since your last visit.
             </p>
-            {profileError && (
-              <p className="mt-3 text-sm font-medium text-[#ffb4b4]">
-                {profileError}
-              </p>
-            )}
           </div>
 
           <div className="grid grid-cols-3 gap-6 text-center sm:gap-10">
@@ -231,7 +203,7 @@ export default function HomePage() {
             </p>
           </div>
           <button
-            onClick={() => navigate("/my-worlds")}
+            onClick={() => navigate("/worlds/mine")}
             className="text-sm font-semibold text-[#9b67ff] hover:text-[#b996ff] transition-colors cursor-pointer"
           >
             View all my worlds
@@ -252,7 +224,7 @@ export default function HomePage() {
               views={world.views}
               version={world.version}
               imageUrl={world.imageUrl}
-              onClick={() => navigate("/create-world")}
+              onClick={() => navigate("/worlds/new")}
             />
           ))}
         </div>
@@ -268,7 +240,7 @@ export default function HomePage() {
             </p>
           </div>
           <button
-            onClick={() => navigate("/create-world")}
+            onClick={() => navigate("/worlds/new")}
             className="self-start sm:self-auto rounded-xl border border-[#8d74ff]/30 bg-[#8d74ff]/15 px-4 py-2 text-xs font-semibold text-[#c7abff] hover:bg-[#8d74ff]/25 hover:text-white transition-colors cursor-pointer"
           >
             + Forge New World
@@ -310,7 +282,7 @@ export default function HomePage() {
               views={world.views}
               version={world.version}
               imageUrl={world.imageUrl}
-              onClick={() => navigate("/create-world")}
+              onClick={() => navigate("/worlds/new")}
             />
           ))}
         </div>
