@@ -181,7 +181,7 @@ export default function MainLayout({
                       Dashboard
                     </Link>
                     <Link
-                      to="/my-worlds"
+                      to="/worlds/mine"
                       className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
                     >
                       My Worlds
