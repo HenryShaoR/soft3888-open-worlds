@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from "react";
-import { ToastItem } from "../components/Toast/ToastItem";
+import { ToastItem } from "../Components/Toast/ToastItem";
 
 export type ToastType = "success" | "error" | "info" | "warning";
 

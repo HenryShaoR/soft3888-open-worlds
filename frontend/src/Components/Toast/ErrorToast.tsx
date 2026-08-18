@@ -1,5 +1,5 @@
 import React from "react";
-import { BaseToastComponent } from "./BaseToastComponent";
+import { BaseToastComponent } from "./BaseToastComponent.tsx";
 
 export class ErrorToast extends BaseToastComponent {
   get typeStyles(): string {
