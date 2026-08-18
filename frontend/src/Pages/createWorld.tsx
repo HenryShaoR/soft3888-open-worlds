@@ -22,7 +22,7 @@ import { TagInput } from "../Components/Form/TagInput";
 import { ImagePicker } from "../Components/Form/ImagePicker";
 import { VisibilitySelector } from "../Components/Form/VisibilitySelector";
 import { RichMarkdownEditor } from "../Components/Markdown/RichMarkdownEditor";
-import { WorldPreviewCard } from "../Components/World/WorldPreviewCard";
+import { WorldCard } from "../Components/World/WorldCard.tsx";
 
 export interface PresetCover {
   id: string;
@@ -382,8 +382,7 @@ export default function CreateWorldPage() {
               Forge a New World
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#959aa9]">
-              Define your world’s lore, geography, cosmology, and rules. Build wiki pages,
-              track entity relationships, and invite collaborative remixing.
+              Define your world’s lore, geography, cosmology, and rules.
             </p>
           </div>
 
@@ -514,7 +513,7 @@ export default function CreateWorldPage() {
                   <FormField
                     id="imageUrl"
                     label="World Cover Image"
-                    description="Supports JPG, PNG, WEBP, GIF up to 10MB. Automatically compressed, sanitized, and formatted."
+                    description="Supports JPG, PNG, WEBP, GIF up to 10MB."
                   >
                     <ImagePicker
                       value={imageUrl}
@@ -632,10 +631,9 @@ export default function CreateWorldPage() {
                       <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
                       <span>Live Explore Preview</span>
                     </span>
-                    <span className="text-[11px] text-[#6d717f]">Updates in real-time</span>
                   </div>
 
-                  <WorldPreviewCard
+                  <WorldCard
                     name={name}
                     category={category}
                     tags={tags}
@@ -643,6 +641,8 @@ export default function CreateWorldPage() {
                     imageUrl={imageUrl}
                     isPrivate={isPrivate}
                     creatorName="You"
+                    version="Fresh"
+                    isLivePreview={true}
                   />
                 </div>
 

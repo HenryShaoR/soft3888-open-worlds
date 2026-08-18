@@ -197,9 +197,6 @@ export function ImagePicker({
                     Active Cover Image
                   </p>
                 )}
-                <p className="text-[10px] text-[#b6a0ff]">
-                  Ready to be compressed and attached to realm
-                </p>
               </div>
 
               <Button
