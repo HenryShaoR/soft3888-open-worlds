@@ -14,7 +14,7 @@ import {
   Check,
 } from "lucide-react";
 
-import { useToast } from "../Context";
+import { useToast, useAuth } from "../Context";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { FormField } from "../Components/Form/FormField";
@@ -116,6 +116,8 @@ const DRAFT_STORAGE_KEY = "openworld_create_world_draft";
 export default function CreateWorldPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const creatorUsername = user?.username ?? (user?.user_id ? `User #${user.user_id}` : "You");
 
   // Form State
   const [name, setName] = useState("");
@@ -640,7 +642,7 @@ export default function CreateWorldPage() {
                     description={description}
                     imageUrl={imageUrl}
                     isPrivate={isPrivate}
-                    creatorName="You"
+                    creatorName={creatorUsername}
                     version="Fresh"
                     isLivePreview={true}
                   />
