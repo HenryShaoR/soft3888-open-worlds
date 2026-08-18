@@ -18,6 +18,7 @@ from utils.session import (
     SESSION_EXPIRATION,
     create_session,
     extend_session,
+    get_session,
     get_user_id,
     invalidate_session,
     require_session,
@@ -116,6 +117,26 @@ class TestSessionHelpers(unittest.TestCase):
         # Retrieve user_id using the returned plain session_id
         retrieved_user_id = get_user_id(session_id)
         self.assertEqual(retrieved_user_id, 42)
+
+    def test_create_session_stores_username(self):
+        session_id = create_session(42, "alice")
+
+        session_data = get_session(session_id)
+
+        self.assertEqual(
+            session_data,
+            {
+                "user_id": 42,
+                "username": "alice",
+            },
+        )
+
+    def test_get_session_accepts_legacy_integer_session(self):
+        session_id = "legacy-session-id"
+        hashed_key = use_session_id(lambda key: key)(session_id)
+        self.fake_redis.set(hashed_key, 42)
+
+        self.assertEqual(get_session(session_id), {"user_id": 42})
 
     def test_get_user_id_nonexistent_session(self):
         self.assertIsNone(get_user_id("non-existent-session-id"))

@@ -8,7 +8,7 @@ from utils.email import send_email
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
-from utils.session import create_session, require_session
+from utils.session import create_session
 from utils.email_verifier import (
     CODE_EXPIRATION,
     PURPOSE_REGISTER,
@@ -36,6 +36,11 @@ CODE_EMAIL_COPY = {
         "Your password reset code is",
     ),
 }
+
+
+def https_enabled() -> bool:
+    value = os.getenv("HTTPS", os.getenv("HTTPS_CONNECTION", "false"))
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def password_error(password: str) -> str | None:
@@ -166,14 +171,6 @@ async def verify_code_only(request: Request, background_tasks: BackgroundTasks):
 
     return {"valid": True, "purpose": purpose}
 
-
-@router.get("/me")
-@log_endpoint
-@require_session
-async def get_me(request: Request):
-    return {
-        "user_id": request.state.user_id,
-    }
 
 @router.post("/register")
 @log_endpoint
@@ -365,7 +362,7 @@ async def login(request: Request, background_tasks: BackgroundTasks):
         key="access_token",
         value=session_id,
         httponly=True,
-        secure=bool(os.getenv("HTTPS")),
+        secure=https_enabled(),
         samesite="lax"
     )
 
