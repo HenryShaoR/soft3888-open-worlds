@@ -8,7 +8,7 @@ from utils.email import send_email
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
-from utils.session import create_session
+from utils.session import create_session, require_session, invalidate_session
 from utils.email_verifier import (
     CODE_EXPIRATION,
     PURPOSE_REGISTER,
@@ -363,7 +363,29 @@ async def login(request: Request, background_tasks: BackgroundTasks):
         value=session_id,
         httponly=True,
         secure=https_enabled(),
-        samesite="lax"
+        samesite="lax",
+        path="/"
+    )
+
+    return response
+
+
+@router.get("/logout")
+@log_endpoint
+async def login(request: Request, background_tasks: BackgroundTasks):
+    session_id = request.cookies.get("access_token")
+    if not session_id:
+        return JSONResponse(status_code=401,
+                            content={"message": "Not logged in"})
+
+    response = JSONResponse(status_code=200,
+                            content={"success": invalidate_session(session_id)})
+    response.delete_cookie(
+        key="access_token",
+        httponly=True,
+        secure=https_enabled(),
+        samesite="lax",
+        path="/"
     )
 
     return response
