@@ -37,6 +37,14 @@ CODE_EMAIL_COPY = {
     ),
 }
 
+PASSWORD_CHANGED_SUBJECT = "Your OpenWorld password was changed"
+PASSWORD_CHANGED_BODY = (
+    "Your OpenWorld password was just changed.\n\n"
+    "If this wasn't you, someone else may have access to your account. "
+    "Reset your password again straight away, and check your email account as well.\n\n"
+    "You can ignore this message if you made the change yourself."
+)
+
 
 def https_enabled() -> bool:
     value = os.getenv("HTTPS", os.getenv("HTTPS_CONNECTION", "false"))
@@ -86,7 +94,6 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
             )
             existing = cursor.fetchone()
 
-    # Signing up needs a free address, and has to say so when it is taken
     if purpose == PURPOSE_REGISTER and existing:
         return JSONResponse(
             status_code=409,
@@ -97,9 +104,6 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
             },
         )
 
-    # Started before the account lookup is acted on, so an unregistered address
-    # rate limits exactly like a registered one and cannot be told apart by
-    # hammering the endpoint.
     if not start_cooldown(email, purpose):
         retry_after = cooldown_remaining(email, purpose)
         return JSONResponse(
@@ -118,8 +122,6 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
         "cooldown": SEND_COOLDOWN,
     }
 
-    # Resetting a password must not reveal who holds an account: an address we
-    # do not know gets the same answer, and no email at all.
     if purpose == PURPOSE_RESET and not (existing and existing["is_active"]):
         return accepted
 
@@ -184,8 +186,6 @@ async def register(request: Request, background_tasks: BackgroundTasks):
     first_name = request.payload.get("first_name")
     last_name = request.payload.get("last_name")
     code = request.payload.get("code", "")
-
-    # Cheapest check first: no database round trip, and the code stays unused
     invalid_password = password_error(password)
     if invalid_password:
         return JSONResponse(
@@ -196,8 +196,6 @@ async def register(request: Request, background_tasks: BackgroundTasks):
                 "message": invalid_password,
             },
         )
-
-    # Strength rules run on the plaintext; only the digest goes any further
     password_hash = hash_password(password)
 
     with database.get_db() as conn:
@@ -410,8 +408,6 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
 
     if not email or not code:
         return invalid_code
-
-    # Checked before the code so a weak password does not burn it
     invalid_password = password_error(password)
     if invalid_password:
         return JSONResponse(
@@ -444,11 +440,16 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
             conn.commit()
 
     if not updated:
-        # Nothing changed, so the code is still good for another attempt
         return invalid_code
 
-    # The password really did change, so the code is spent
     consume_code(email, PURPOSE_RESET)
+
+    background_tasks.add_task(
+        send_email,
+        email,
+        PASSWORD_CHANGED_SUBJECT,
+        PASSWORD_CHANGED_BODY,
+    )
 
     return {
         "reset": True,

@@ -290,15 +290,18 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
     ):
         cursor = FakeCursor(rows)
         connection = FakeConnection(cursor)
+        background_tasks = BackgroundTasks()
 
         with patch.object(auth.database, "get_db", return_value=connection), patch.object(
             auth, "check_code", return_value=code_valid
         ) as check_code, patch.object(
             auth, "consume_code"
-        ) as consume_code:
+        ) as consume_code, patch.object(
+            auth, "send_email"
+        ) as send_email:
             response = await auth.reset_password(
                 request=FakeRequest(payload),
-                background_tasks=BackgroundTasks(),
+                background_tasks=background_tasks,
             )
 
         return SimpleNamespace(
@@ -307,6 +310,8 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
             connection=connection,
             check_code=check_code,
             consume_code=consume_code,
+            send_email=send_email,
+            tasks=background_tasks.tasks,
         )
 
     async def test_code_is_spent_only_after_the_password_really_changes(self):
@@ -321,6 +326,57 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result.response["reset"], True)
         result.consume_code.assert_called_once_with("alice@example.com", "reset")
+
+    async def test_successful_reset_queues_an_acknowledgement_email(self):
+        result = await self._call(
+            {
+                "email": "alice@example.com",
+                "code": "654321",
+                "password": "Secret123",
+            },
+            rows=[{"user_id": 7}],
+        )
+
+        self.assertEqual(result.response["reset"], True)
+        self.assertEqual(len(result.tasks), 1)
+
+        task = result.tasks[0]
+        self.assertIs(task.func, result.send_email)
+        self.assertEqual(task.args[0], "alice@example.com")
+        self.assertEqual(task.args[1], auth.PASSWORD_CHANGED_SUBJECT)
+        result.send_email.assert_not_called()
+
+    async def test_acknowledgement_email_carries_no_credentials(self):
+        result = await self._call(
+            {
+                "email": "alice@example.com",
+                "code": "654321",
+                "password": "Secret123",
+            },
+            rows=[{"user_id": 7}],
+        )
+
+        body = " ".join(str(arg) for arg in result.tasks[0].args)
+        self.assertNotIn("Secret123", body)
+        self.assertNotIn("654321", body)
+
+    async def test_no_acknowledgement_email_when_the_reset_fails(self):
+        cases = {
+            "wrong code": ({"code": "000000", "password": "Secret123"}, {"code_valid": False}),
+            "weak password": ({"code": "654321", "password": "short"}, {}),
+            "missing code": ({"password": "Secret123"}, {}),
+            "no row updated": ({"code": "654321", "password": "Secret123"}, {"rows": [None]}),
+        }
+
+        for name, (payload, kwargs) in cases.items():
+            with self.subTest(case=name):
+                result = await self._call(
+                    {"email": "alice@example.com", **payload}, **kwargs
+                )
+
+                self.assertEqual(result.response.status_code, 400)
+                self.assertEqual(result.tasks, [])
+                result.send_email.assert_not_called()
 
     async def test_code_survives_when_no_row_was_updated(self):
         result = await self._call(
