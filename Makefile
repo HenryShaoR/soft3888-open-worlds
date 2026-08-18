@@ -12,10 +12,10 @@ frontend: .npm-installed
 	touch $@
 
 backend: .backend-built
-	docker compose up backend
+	docker compose -f backend/docker-compose.yml up backend
 
-.backend-built: $(BACKEND_FILES) docker-compose.yml
-	docker compose up --build --force-recreate --always-recreate-deps -d backend
+.backend-built: $(BACKEND_FILES) backend/docker-compose.yml
+	docker compose -f backend/docker-compose.yml up --build --force-recreate --always-recreate-deps -d backend
 	touch $@
 
 test:
@@ -25,9 +25,6 @@ test:
 		python3 -m unittest discover -s backend/tests -p "test_*.py" -v; \
 	fi
 
-logs:
-	docker compose logs -f
-
 clean:
 	rm -f .npm-installed .backend-built
-	docker compose down --volumes --remove-orphans
+	docker compose -f backend/docker-compose.yml down --volumes --remove-orphans
