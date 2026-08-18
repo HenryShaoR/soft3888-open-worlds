@@ -1,20 +1,12 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { ToastItem } from "../Components/Toast/ToastItem";
+import {
+  ToastContext,
+  type Toast,
+  type ToastType,
+} from "./toastContextInstance";
 
-export type ToastType = "success" | "error" | "info" | "warning";
-
-export interface Toast {
-  id: string;
-  message: string;
-  type: ToastType;
-}
-
-interface ToastContextType {
-  showToast: (message: string, type?: ToastType, duration?: number) => void;
-  removeToast: (id: string) => void;
-}
-
-const ToastContext = createContext<ToastContextType | undefined>(undefined);
+export type { Toast, ToastType, ToastContextType } from "./toastContextInstance";
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -59,12 +51,4 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       </div>
     </ToastContext.Provider>
   );
-};
-
-export const useToast = (): ToastContextType => {
-  const context = useContext(ToastContext);
-  if (!context) {
-    throw new Error("useToast must be used within a ToastProvider");
-  }
-  return context;
 };

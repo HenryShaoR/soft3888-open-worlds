@@ -1,7 +1,7 @@
 import { useState, type SubmitEventHandler } from "react";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useToast } from "../Context/ToastContext";
+import { useToast } from "../Context/useToast";
 
 import { PASSWORD_HINT, validatePassword } from "../utils/password";
 
