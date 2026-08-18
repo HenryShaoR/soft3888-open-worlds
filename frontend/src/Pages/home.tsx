@@ -175,138 +175,99 @@ export default function HomePage() {
   }, [navigate]);
 
   return (
-    <main className="min-h-screen bg-[#090c12] text-[#ececf2]">
-      <header className="sticky top-0 z-20 border-b border-white/[0.07] bg-[#090c12]/88 backdrop-blur-xl">
-        <div className="mx-auto flex h-20 max-w-[1500px] items-center gap-6 px-6 lg:px-10">
-          <a href="/" className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#865dff] to-[#36bdd0] text-lg font-black">
-              O
-            </span>
-            <span className="text-xl font-bold text-[#f3f4f8]">OpenWorld</span>
-          </a>
-
-          <nav className="hidden items-center gap-1 text-sm font-semibold text-[#8e93a0] md:flex">
-            {["Explore", "My Worlds", "Liked", "Recent"].map((item) => (
-              <a
-                key={item}
-                href="/"
-                className={`rounded-lg px-4 py-2 transition hover:bg-white/[0.06] hover:text-white ${
-                  item === "Explore" ? "bg-white/[0.08] text-white" : ""
-                }`}
-              >
-                {item}
-              </a>
-            ))}
-          </nav>
-
-          <div className="ml-auto hidden w-full max-w-[520px] items-center rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3 text-sm text-[#727783] lg:flex">
-            Search worlds, themes and more...
+    <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10">
+      <section className="overflow-hidden rounded-[18px] border border-white/[0.08] bg-[linear-gradient(110deg,#21104a_0%,#15174d_48%,#092126_100%)] px-7 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.30)] md:px-10">
+        <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-white md:text-4xl">
+              Good evening, {username ?? userId ?? "..."}!
+            </h1>
+            <p className="mt-4 text-base text-[#aaa9bb]">
+              You have{" "}
+              <span className="font-semibold text-[#b59cff]">
+                {activeWorlds} worlds
+              </span>{" "}
+              active and{" "}
+              <span className="font-semibold text-[#54d8e4]">
+                5 new contributions
+              </span>{" "}
+              since your last visit.
+            </p>
+            {profileError && (
+              <p className="mt-3 text-sm font-medium text-[#ffb4b4]">
+                {profileError}
+              </p>
+            )}
           </div>
 
-          <button className="ml-auto rounded-xl bg-[#7d38e8] px-5 py-3 text-sm font-bold text-white shadow-[0_12px_35px_rgba(125,56,232,0.30)] transition hover:bg-[#8a4af0] lg:ml-0">
-            + Create World
-          </button>
-
-          <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#4e89ff]/50 bg-[#315fba] text-sm font-bold">
-            {userId ?? "..."}
+          <div className="grid grid-cols-3 gap-6 text-center sm:gap-10">
+            {[
+              ["124", "Wiki Pages"],
+              ["52", "Contributors"],
+              ["318", "Likes Earned"],
+            ].map(([value, label]) => (
+              <div key={label}>
+                <div className="text-3xl font-bold text-white">{value}</div>
+                <div className="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#777b89]">
+                  {label}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-      </header>
+      </section>
 
-      <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10">
-        <section className="overflow-hidden rounded-[18px] border border-white/[0.08] bg-[linear-gradient(110deg,#21104a_0%,#15174d_48%,#092126_100%)] px-7 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.30)] md:px-10">
-          <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-white md:text-4xl">
-                Good evening, {username ?? userId ?? "..."}!
-              </h1>
-              <p className="mt-4 text-base text-[#aaa9bb]">
-                You have{" "}
-                <span className="font-semibold text-[#b59cff]">
-                  {activeWorlds} worlds
-                </span>{" "}
-                active and{" "}
-                <span className="font-semibold text-[#54d8e4]">
-                  5 new contributions
-                </span>{" "}
-                since your last visit.
-              </p>
-              {profileError && (
-                <p className="mt-3 text-sm font-medium text-[#ffb4b4]">
-                  {profileError}
-                </p>
-              )}
-            </div>
+      <section className="mt-12">
+        <div className="mb-6 flex items-center justify-between gap-4">
+          <h2 className="text-2xl font-bold text-[#f2f2f6]">
+            Continue Building
+          </h2>
+          <button onClick={() => navigate("/my-worlds")} className="text-sm font-semibold text-[#9b67ff] hover:text-[#b996ff] cursor-pointer">
+            View all my worlds
+          </button>
+        </div>
 
-            <div className="grid grid-cols-3 gap-6 text-center sm:gap-10">
-              {[
-                ["124", "Wiki Pages"],
-                ["52", "Contributors"],
-                ["318", "Likes Earned"],
-              ].map(([value, label]) => (
-                <div key={label}>
-                  <div className="text-3xl font-bold text-white">{value}</div>
-                  <div className="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#777b89]">
-                    {label}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {worlds.slice(0, 3).map((world) => (
+            <WorldCard key={world.name} world={world} />
+          ))}
+        </div>
+      </section>
 
-        <section className="mt-12">
-          <div className="mb-6 flex items-center justify-between gap-4">
-            <h2 className="text-2xl font-bold text-[#f2f2f6]">
-              Continue Building
-            </h2>
-            <a href="/" className="text-sm font-semibold text-[#9b67ff] hover:text-[#b996ff]">
-              View all my worlds
-            </a>
-          </div>
+      <section className="mt-14">
+        <h2 className="text-2xl font-bold text-[#f2f2f6]">Explore Worlds</h2>
 
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {worlds.slice(0, 3).map((world) => (
-              <WorldCard key={world.name} world={world} />
-            ))}
-          </div>
-        </section>
+        <div className="mt-6 flex flex-wrap gap-2">
+          {[
+            "Trending",
+            "Recently Updated",
+            "Most Liked",
+            "Fantasy",
+            "Sci-Fi",
+            "Cyberpunk",
+            "Horror",
+            "Historical",
+            "Custom",
+          ].map((filter) => (
+            <button
+              key={filter}
+              className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                filter === "Trending"
+                  ? "border-[#8a52ff] bg-[#8a52ff]/14 text-[#b795ff]"
+                  : "border-white/[0.09] bg-transparent text-[#858a96] hover:border-white/[0.16] hover:text-white"
+              }`}
+            >
+              {filter}
+            </button>
+          ))}
+        </div>
 
-        <section className="mt-14">
-          <h2 className="text-2xl font-bold text-[#f2f2f6]">Explore Worlds</h2>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            {[
-              "Trending",
-              "Recently Updated",
-              "Most Liked",
-              "Fantasy",
-              "Sci-Fi",
-              "Cyberpunk",
-              "Horror",
-              "Historical",
-              "Custom",
-            ].map((filter) => (
-              <button
-                key={filter}
-                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                  filter === "Trending"
-                    ? "border-[#8a52ff] bg-[#8a52ff]/14 text-[#b795ff]"
-                    : "border-white/[0.09] bg-transparent text-[#858a96] hover:border-white/[0.16] hover:text-white"
-                }`}
-              >
-                {filter}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {worlds.slice(3).map((world) => (
-              <WorldCard key={world.name} world={world} />
-            ))}
-          </div>
-        </section>
-      </div>
-    </main>
+        <div className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {worlds.slice(3).map((world) => (
+            <WorldCard key={world.name} world={world} />
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }

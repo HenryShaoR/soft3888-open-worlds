@@ -1,6 +1,6 @@
 import { useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
-import { useToast } from "../context/ToastContext";
+import { useToast } from "../Context/useToast";
 
 export default function LoginPage() {
   const navigate = useNavigate();

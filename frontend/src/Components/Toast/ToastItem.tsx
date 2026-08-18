@@ -1,9 +1,9 @@
 import React from "react";
-import type { ToastProps } from "./BaseToastComponent";
-import { SuccessToast } from "./SuccessToast";
-import { ErrorToast } from "./ErrorToast";
-import { WarningToast } from "./WarningToast";
-import { InfoToast } from "./InfoToast";
+import type { ToastProps } from "./BaseToastComponent.tsx";
+import { SuccessToast } from "./SuccessToast.tsx";
+import { ErrorToast } from "./ErrorToast.tsx";
+import { WarningToast } from "./WarningToast.tsx";
+import { InfoToast } from "./InfoToast.tsx";
 
 export const ToastItem: React.FC<ToastProps> = (props) => {
   switch (props.toast.type) {

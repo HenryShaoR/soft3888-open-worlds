@@ -11,8 +11,8 @@ import {
   PASSWORD_MIN_LENGTH,
   validatePassword,
 } from "../utils/password";
-import {useToast} from "../context/ToastContext.tsx";
-import {useNavigate} from "react-router-dom";
+import { useToast } from "../Context/useToast";
+import { useNavigate } from "react-router-dom";
 
 // Both steps live on /forgot-password; only this state decides what is shown.
 type Step = "identify" | "choose-password";
