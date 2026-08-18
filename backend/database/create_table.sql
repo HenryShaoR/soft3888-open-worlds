@@ -101,3 +101,21 @@ CREATE TABLE IF NOT EXISTS entities_relations (
 
 CREATE INDEX IF NOT EXISTS relations_world_entities_version_idx
     ON entities_relations (world_id, entity_1, entity_2, version, relation_type DESC);
+
+CREATE TABLE IF NOT EXISTS worlds_likes (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id) ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    PRIMARY KEY (world_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS worlds_comments (
+    comment_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id) ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+
+    comment         TEXT NOT NULL,  -- Markdown
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
