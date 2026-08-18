@@ -20,7 +20,7 @@ async def create_world(request: Request):
         world_data = (
             payload["name"],
             payload["description"],
-            payload.get("genre") or payload.get("category") or "Custom",
+            payload["genre"],
             database.to_jsonb(payload["tags"]),
             payload["image_url"],
             payload["is_private"],
