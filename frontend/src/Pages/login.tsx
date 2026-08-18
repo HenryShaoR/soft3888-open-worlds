@@ -13,7 +13,7 @@ export default function LoginPage() {
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
 
-    const API_URL = import.meta.env.VITE_API_URL;
+    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
     try {
       const response = await fetch(`${API_URL}/login`, {

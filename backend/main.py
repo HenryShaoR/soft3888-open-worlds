@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis import Redis
 
 from endpoint.auth import router as auth_router
+from endpoint.users import router as users_router
 from database import database, redis
 from utils.logger import log_endpoint
 
@@ -22,6 +23,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(users_router)
 
 @app.get("/health")
 @log_endpoint

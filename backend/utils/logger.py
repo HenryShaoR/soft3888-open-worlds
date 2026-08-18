@@ -53,16 +53,16 @@ def insert_api_log(
             if isinstance(payload, Jsonb):
                 payload_jsonb = payload
             else:
-                payload_jsonb = Jsonb(payload)
+                payload_jsonb = database.to_jsonb(payload)
 
         response_jsonb = None
         if response is not None:
             if isinstance(response, Jsonb):
                 response_jsonb = response
             elif isinstance(response, (dict, list, int, float, bool, str)):
-                response_jsonb = Jsonb(response)
+                response_jsonb = database.to_jsonb(response)
             else:
-                response_jsonb = Jsonb({"_string_response": str(response)})
+                response_jsonb = database.to_jsonb(str(response))
 
         with database.get_db() as conn:
             with conn.cursor() as cursor:

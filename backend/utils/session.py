@@ -1,3 +1,4 @@
+import json
 import hashlib
 import inspect
 import uuid
@@ -21,10 +22,14 @@ def use_session_id(func: Callable) -> Callable:
     return wrapper
 
 
-def create_session(user_id: int) -> str:
+def create_session(user_id: int, username: str | None = None) -> str:
     session_id = str(uuid.uuid4())
     session_id_hash = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
-    redis.set(f"session:{session_id_hash}", user_id, ex=SESSION_EXPIRATION)
+    session_data = {
+        "user_id": user_id,
+        "username": username,
+    }
+    redis.set(f"session:{session_id_hash}", json.dumps(session_data), ex=SESSION_EXPIRATION)
     return session_id
 
 
@@ -39,12 +44,40 @@ def invalidate_session(key: str) -> bool:
 
 
 @use_session_id
-def get_user_id(key: str) -> int | None:
+def get_session(key: str) -> dict[str, Any] | None:
     val = redis.get(key)
     if val is None:
         return None
+
+    if isinstance(val, bytes):
+        val = val.decode("utf-8")
+
     try:
-        return int(val)
+        session_data = json.loads(val)
+    except (json.JSONDecodeError, TypeError):
+        try:
+            return {"user_id": int(val)}
+        except (ValueError, TypeError):
+            return None
+
+    if isinstance(session_data, int):
+        return {"user_id": session_data}
+
+    try:
+        return {
+            "user_id": int(session_data["user_id"]),
+            "username": session_data.get("username"),
+        }
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def get_user_id(session_id: str) -> int | None:
+    session_data = get_session(session_id)
+    if session_data is None:
+        return None
+    try:
+        return int(session_data["user_id"])
     except (ValueError, TypeError):
         return None
 
@@ -73,8 +106,8 @@ def require_session(func: Callable) -> Callable:
             return JSONResponse(status_code=401,
                                 content={"error": "Missing Access Token"})
 
-        user_id = get_user_id(session_id)
-        if user_id is None:
+        session_data = get_session(session_id)
+        if session_data is None:
             return JSONResponse(status_code=401,
                                 content={"error": "Invalid Access Token"})
 
@@ -83,7 +116,8 @@ def require_session(func: Callable) -> Callable:
         if not hasattr(request, "state"):
             request.state = type("State", (), {})()
 
-        request.state.user_id = user_id
+        request.state.user_id = session_data["user_id"]
+        request.state.username = session_data.get("username")
 
         func_kwargs = dict(kwargs)
         if not has_req and not has_var_kw:

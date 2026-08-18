@@ -27,6 +27,22 @@ def sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+class HttpsEnabledTest(unittest.TestCase):
+    def test_https_enabled_accepts_true_values(self):
+        for value in ("1", "true", "yes", "on"):
+            with self.subTest(value=value), patch.dict(os.environ, {"HTTPS": value}, clear=True):
+                self.assertTrue(auth.https_enabled())
+
+    def test_https_enabled_rejects_false_values(self):
+        for value in ("", "0", "false", "no", "off"):
+            with self.subTest(value=value), patch.dict(os.environ, {"HTTPS": value}, clear=True):
+                self.assertFalse(auth.https_enabled())
+
+    def test_https_enabled_falls_back_to_https_connection(self):
+        with patch.dict(os.environ, {"HTTPS_CONNECTION": "1"}, clear=True):
+            self.assertTrue(auth.https_enabled())
+
+
 class FakeRequest:
     def __init__(self, payload: dict[str, Any]):
         self._payload = payload

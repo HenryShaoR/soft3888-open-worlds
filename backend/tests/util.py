@@ -18,7 +18,7 @@ fake_utils_logger = types.ModuleType("utils.logger")
 fake_utils_logger.log_endpoint = fake_logger.log_endpoint
 fake_utils.logger = fake_utils_logger
 fake_utils_session = types.ModuleType("utils.session")
-fake_utils_session.create_session = lambda user_id: "fake-session-id"
+fake_utils_session.create_session = lambda user_id, username=None: "fake-session-id"
 fake_utils_session.require_session = lambda func: func
 fake_utils.session = fake_utils_session
 
@@ -205,6 +205,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "database.redis": sys.modules.get("database.redis"),
         "redis": sys.modules.get("redis"),
         "endpoint.auth": sys.modules.get("endpoint.auth"),
+        "endpoint.users": sys.modules.get("endpoint.users"),
     }
 
     sys.modules["db"] = fake_db
@@ -220,6 +221,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["database.redis"] = fake_database_redis
     sys.modules["redis"] = fake_redis
     sys.modules.pop("endpoint.auth", None)
+    sys.modules.pop("endpoint.users", None)
 
     try:
         yield
