@@ -20,6 +20,8 @@ fake_utils.logger = fake_utils_logger
 fake_utils_session = types.ModuleType("utils.session")
 fake_utils_session.create_session = lambda user_id, username=None: "fake-session-id"
 fake_utils_session.require_session = lambda func: func
+fake_utils_session.invalidate_session = lambda key: True
+fake_utils_session.extend_session = lambda key: True
 fake_utils.session = fake_utils_session
 
 
@@ -41,6 +43,7 @@ fake_db.get_db = lambda: None
 fake_database_package = types.ModuleType("database")
 fake_database = types.ModuleType("database.database")
 fake_database.get_db = lambda: None
+fake_database.to_jsonb = lambda val: val
 fake_database_package.database = fake_database
 
 

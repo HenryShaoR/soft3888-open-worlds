@@ -38,10 +38,13 @@ CREATE TABLE IF NOT EXISTS worlds (
 
     name            TEXT NOT NULL,
     description     TEXT NOT NULL,  -- Markdown
+    genre           TEXT NOT NULL,
     tags            JSONB NOT NULL, -- JSON array of strings
     image_url       TEXT,
     is_private      BOOLEAN NOT NULL,
     creator_id      BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+
+    views           BIGINT NOT NULL DEFAULT 0,
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP

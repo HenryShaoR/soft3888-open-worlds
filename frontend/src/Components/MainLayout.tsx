@@ -180,8 +180,8 @@ export default function MainLayout({
             {/* Create World Button */}
             <button
               type="button"
-              onClick={onCreateWorld}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98]"
+              onClick={onCreateWorld ?? (() => navigate("/worlds/new"))}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98] cursor-pointer"
             >
               <span>+</span>
               <span>Create World</span>
@@ -297,9 +297,13 @@ export default function MainLayout({
                 type="button"
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  if (onCreateWorld) onCreateWorld();
+                  if (onCreateWorld) {
+                    onCreateWorld();
+                  } else {
+                    navigate("/worlds/new");
+                  }
                 }}
-                className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md"
+                className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
               >
                 + Create World
               </button>

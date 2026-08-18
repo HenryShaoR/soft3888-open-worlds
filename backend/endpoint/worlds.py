@@ -20,6 +20,7 @@ async def create_world(request: Request):
         world_data = (
             payload["name"],
             payload["description"],
+            payload.get("genre") or payload.get("category") or "Custom",
             database.to_jsonb(payload["tags"]),
             payload["image_url"],
             payload["is_private"],
@@ -37,11 +38,12 @@ async def create_world(request: Request):
                 """
                 INSERT INTO worlds (name,
                                     description,
+                                    genre,
                                     tags,
                                     image_url,
                                     is_private,
                                     creator_id)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 RETURNING *;
                 """,
                 world_data,
