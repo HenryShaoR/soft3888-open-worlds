@@ -16,6 +16,7 @@ fake_logger.log_endpoint = lambda func: func
 fake_utils = types.ModuleType("utils")
 fake_utils_logger = types.ModuleType("utils.logger")
 fake_utils_logger.log_endpoint = fake_logger.log_endpoint
+fake_utils_logger.truncate_long_fields = lambda data, *args, **kwargs: data
 fake_utils.logger = fake_utils_logger
 fake_utils_session = types.ModuleType("utils.session")
 fake_utils_session.create_session = lambda user_id, username=None: "fake-session-id"
@@ -52,6 +53,10 @@ fake_utils_hashing = types.ModuleType("utils.hashing")
 fake_utils_hashing.hash_password = lambda password: hashlib.sha256(
     str(password).encode("utf-8")
 ).hexdigest()
+fake_utils_hashing.hash_long_string = lambda val, preview_length=100: (
+    f"_hash:{hashlib.sha256(str(val).encode('utf-8')).hexdigest()};"
+    f"{str(val)[:preview_length]}...{str(val)[-preview_length:]}"
+)
 fake_utils.hashing = fake_utils_hashing
 
 
