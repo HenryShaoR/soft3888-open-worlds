@@ -1,5 +1,7 @@
+import json
 import os
 from dotenv import load_dotenv
+from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
@@ -16,6 +18,9 @@ pool = ConnectionPool(
         "row_factory": dict_row,
     },
 )
+
+def to_jsonb(data: dict | list | str | int | float | bool) -> Jsonb:
+    return Jsonb(json.loads(json.dumps(data, default=str)))
 
 
 def get_db():
