@@ -370,7 +370,7 @@ async def login(request: Request, background_tasks: BackgroundTasks):
 
 @router.get("/logout")
 @log_endpoint
-async def login(request: Request, background_tasks: BackgroundTasks):
+async def logout(request: Request, background_tasks: BackgroundTasks):
     session_id = request.cookies.get("access_token")
     if not session_id:
         return JSONResponse(status_code=401,

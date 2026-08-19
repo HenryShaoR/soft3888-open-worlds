@@ -118,5 +118,29 @@ class HashSensitiveFieldsTest(unittest.TestCase):
         self.assertEqual(hashed["code"], 123456)
 
 
+class HashLongStringTest(unittest.TestCase):
+    def setUp(self):
+        self.hashing = import_real("utils.hashing")
+
+    def test_format_structure(self):
+        long_val = "A" * 150 + "B" * 150
+        formatted = self.hashing.hash_long_string(long_val, preview_length=100)
+
+        expected_hash = hashlib.sha256(long_val.encode("utf-8")).hexdigest()
+        self.assertTrue(formatted.startswith(f"_hash:{expected_hash};"))
+        self.assertEqual(formatted, f"_hash:{expected_hash};{'A' * 100}...{'B' * 100}")
+
+    def test_handles_base64_data_url(self):
+        data_url = "data:image/webp;base64," + "X" * 500
+        formatted = self.hashing.hash_long_string(data_url, preview_length=100)
+
+        expected_hash = hashlib.sha256(data_url.encode("utf-8")).hexdigest()
+        self.assertEqual(formatted[:71], f"_hash:{expected_hash};")
+        self.assertEqual(formatted[71:171], data_url[:100])
+        self.assertEqual(formatted[171:174], "...")
+        self.assertEqual(formatted[174:], data_url[-100:])
+
+
 if __name__ == "__main__":
     unittest.main()
+

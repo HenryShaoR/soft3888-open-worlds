@@ -1,5 +1,6 @@
-import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../../Context";
 
 export interface MainLayoutUser {
   userId: number | string | null;
@@ -13,8 +14,6 @@ export interface MainLayoutProps {
   onCreateWorld?: () => void;
 }
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-
 export default function MainLayout({
   children,
   user: initialUser,
@@ -22,45 +21,19 @@ export default function MainLayout({
   onCreateWorld,
 }: MainLayoutProps) {
   const [searchTerm, setSearchTerm] = useState("");
-  const [sessionUser, setSessionUser] = useState<MainLayoutUser | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user: authUser, logout } = useAuth();
   const navigate = useNavigate();
 
-  const user = initialUser !== undefined ? initialUser : sessionUser;
-
-  // If user prop is not provided, fetch the session user
-  useEffect(() => {
-    if (initialUser !== undefined) {
-      return;
-    }
-
-    let isMounted = true;
-    const fetchUser = async () => {
-      try {
-        const response = await fetch(`${API_URL}/users/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (!response.ok) return;
-
-        const data = await response.json();
-        if (isMounted && data?.user) {
-          setSessionUser({
-            userId: data.user.user_id,
-            username: data.user.username,
-          });
-        }
-      } catch (error) {
-        console.error("Failed to fetch session user:", error);
-      }
-    };
-
-    fetchUser();
-    return () => {
-      isMounted = false;
-    };
-  }, [initialUser]);
+  const user: MainLayoutUser | null =
+    initialUser !== undefined
+      ? initialUser
+      : authUser
+        ? {
+            userId: authUser.user_id,
+            username: authUser.username,
+          }
+        : null;
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -70,23 +43,15 @@ export default function MainLayout({
   };
 
   const handleLogout = async () => {
-    try {
-      await fetch(`${API_URL}/logout`, {
-        method: "GET",
-        credentials: "include",
-      });
-    } catch (err) {
-      console.error("Logout request failed:", err);
-    } finally {
-      navigate("/login");
-    }
+    await logout();
+    navigate("/login");
   };
 
   const navItems = [
     { label: "Explore", to: "/" },
-    { label: "My Worlds", to: "/my-worlds" },
-    { label: "Liked", to: "/liked" },
-    { label: "Recent", to: "/recent" },
+    { label: "My Worlds", to: "/worlds/mine" },
+    { label: "Liked", to: "/worlds/liked" },
+    { label: "Recent", to: "/worlds/recent" },
   ];
 
   const userInitial = user?.username
@@ -180,8 +145,8 @@ export default function MainLayout({
             {/* Create World Button */}
             <button
               type="button"
-              onClick={onCreateWorld}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98]"
+              onClick={onCreateWorld ?? (() => navigate("/worlds/new"))}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98] cursor-pointer"
             >
               <span>+</span>
               <span>Create World</span>
@@ -216,7 +181,7 @@ export default function MainLayout({
                       Dashboard
                     </Link>
                     <Link
-                      to="/my-worlds"
+                      to="/worlds/mine"
                       className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
                     >
                       My Worlds
@@ -297,9 +262,13 @@ export default function MainLayout({
                 type="button"
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  if (onCreateWorld) onCreateWorld();
+                  if (onCreateWorld) {
+                    onCreateWorld();
+                  } else {
+                    navigate("/worlds/new");
+                  }
                 }}
-                className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md"
+                className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
               >
                 + Create World
               </button>

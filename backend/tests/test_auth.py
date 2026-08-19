@@ -50,6 +50,7 @@ class FakeRequest:
         self.url = "http://testserver/login"
         self.client = SimpleNamespace(host="127.0.0.1")
         self.state = SimpleNamespace()
+        self.cookies: dict[str, str] = {}
 
     async def json(self) -> dict[str, Any]:
         return self._payload
