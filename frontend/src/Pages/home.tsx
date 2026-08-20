@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { WorldCard } from "../Components/World/WorldCard";
+import { Sparkles, Compass, Plus, RotateCcw } from "lucide-react";
+import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import { useAuth } from "../Context";
 
 export interface WorldItem {
@@ -18,6 +19,21 @@ export interface WorldItem {
   imageUrl?: string;
 }
 
+interface ApiWorldData {
+  world_id: string;
+  name: string;
+  creator_id: number;
+  username: string;
+  genre: string;
+  is_private?: boolean;
+  description: string;
+  tags?: string[];
+  likes?: number | string;
+  views?: number;
+  image_url?: string;
+  version_name?: string;
+}
+
 const FILTER_TAGS = [
   "All",
   "Trending",
@@ -31,44 +47,113 @@ const FILTER_TAGS = [
   "Cosmic",
 ];
 
+const formatViewCount = (views: number) => {
+  if (views >= 1_000_000) {
+    return `${(views / 1_000_000).toFixed(1)}m`;
+  }
+  if (views >= 1_000) {
+    return `${(views / 1_000).toFixed(1)}k`;
+  }
+  return `${views}`;
+};
+
+const formatWorld = (world: ApiWorldData): WorldItem => ({
+  id: world.world_id,
+  name: world.name,
+  creatorId: world.creator_id,
+  owner: world.username,
+  category: world.genre,
+  visibility: world.is_private ? "Private" : "Public",
+  description: world.description,
+  tags: world.tags || [],
+  likes: world.likes || 0,
+  views: formatViewCount(world.views || 0),
+  imageUrl: world.image_url,
+  version: world.version_name,
+});
+
+function EmptyMyWorldsPlaceholder({ onForge }: { onForge: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-12 text-center backdrop-blur-md transition-all">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8d74ff]/20 bg-[#8d74ff]/10 text-[#a78bfa] shadow-[0_0_24px_rgba(141,116,255,0.15)]">
+        <Sparkles className="h-7 w-7" />
+      </div>
+      <h3 className="text-lg font-bold text-white">No active realms yet</h3>
+      <p className="mt-1.5 max-w-md text-xs sm:text-sm text-[#8c909f] leading-relaxed">
+        You haven't forged any worlds yet. Bring your imagination to life by creating your first realm with lore, factions, and maps.
+      </p>
+      <button
+        onClick={onForge}
+        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-[0_8px_24px_rgba(125,56,232,0.35)] hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_30px_rgba(125,56,232,0.48)] transition-all cursor-pointer"
+      >
+        <Plus className="h-4 w-4" />
+        Forge Your First World
+      </button>
+    </div>
+  );
+}
+
+function EmptyExploreWorldsPlaceholder({
+  filter,
+  onResetFilter,
+  onForge,
+}: {
+  filter: string;
+  onResetFilter: () => void;
+  onForge: () => void;
+}) {
+  const isFiltered = filter !== "All";
+
+  return (
+    <div className="mt-7 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-12 text-center backdrop-blur-md transition-all">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-[#8c909f] shadow-inner">
+        <Compass className="h-7 w-7 text-[#9b67ff]" />
+      </div>
+      <h3 className="text-lg font-bold text-white">
+        {isFiltered ? `No worlds found for "${filter}"` : "No worlds discovered yet"}
+      </h3>
+      <p className="mt-1.5 max-w-md text-xs sm:text-sm text-[#8c909f] leading-relaxed">
+        {isFiltered
+          ? `We couldn't find any public realms matching the "${filter}" category. Try clearing the filter or forge the first one in this genre!`
+          : "There are no public realms crafted yet. Be the pioneer worldbuilder and forge the very first realm."}
+      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        {isFiltered && (
+          <button
+            onClick={onResetFilter}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs sm:text-sm font-semibold text-[#ded9ec] hover:bg-white/[0.1] hover:text-white transition-all cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Show All Worlds
+          </button>
+        )}
+        <button
+          onClick={onForge}
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-[0_8px_24px_rgba(125,56,232,0.35)] hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_30px_rgba(125,56,232,0.48)] transition-all cursor-pointer"
+        >
+          <Plus className="h-4 w-4" />
+          Forge New World
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const { user, isLoading } = useAuth();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [allWorlds, setAllWorlds] = useState<WorldItem[]>([]);
   const [myWorlds, setMyWorlds] = useState<WorldItem[]>([]);
+  const [isLoadingAllWorlds, setIsLoadingAllWorlds] = useState(true);
+  const [isLoadingMyWorlds, setIsLoadingMyWorlds] = useState(true);
   const navigate = useNavigate();
 
   // FIXME: use /users/{userId}/world-count
   const activeWorldsCount = useMemo(
-    () => myWorlds.filter((w: WorldItem) => w.creatorId === user!.user_id).length,
-    [myWorlds],
+    () => myWorlds.filter((w: WorldItem) => w.creatorId === user?.user_id).length,
+    [myWorlds, user?.user_id],
   );
-
-  const formatViewCount = (views: number) => {
-    if (views >= 1_000_000) {
-      return `${(views / 1_000_000).toFixed(1)}m`
-    }
-    if (views >= 1_000) {
-      return `${(views / 1_000).toFixed(1)}k`
-    }
-    return `${views}`
-  }
-
-  const formatWorld = (world: any): WorldItem => ({
-    id: world.world_id,
-    name: world.name,
-    creatorId: world.creator_id,
-    owner: world.username,
-    category: world.genre,
-    visibility: world.is_private ? "Private" : "Public",
-    description: world.description,
-    tags: world.tags,
-    likes: world.likes,
-    views: formatViewCount(world.views),
-    imageUrl: world.image_url,
-    version: world.version_name,
-  });
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -78,22 +163,41 @@ export default function HomePage() {
 
   useEffect(() => {
     fetch(`${API_URL}/worlds`, {
-      credentials: "include"
+      credentials: "include",
     })
-    .then(data => data.json())
-    .then(worlds => {
-      setAllWorlds(worlds["worlds"].map(formatWorld));
-    });
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        const worlds = (data["worlds"] as ApiWorldData[]) || [];
+        setAllWorlds(worlds.map(formatWorld));
+      })
+      .catch((err) => {
+        console.error("Failed to load explore worlds:", err);
+      })
+      .finally(() => {
+        setIsLoadingAllWorlds(false);
+      });
+  }, [API_URL]);
 
+  useEffect(() => {
+    if (!user?.user_id) return;
 
-    fetch(`${API_URL}/worlds?creator_id=${user!.user_id}&order_by=["created_at"]`, {
-      credentials: "include"
+    fetch(`${API_URL}/worlds?creator_id=${user.user_id}&order_by=["created_at"]`, {
+      credentials: "include",
     })
-    .then(data => data.json())
-    .then(worlds => {
-      setMyWorlds(worlds["worlds"].map(formatWorld));
-    });
-  }, []);
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        const worlds = (data["worlds"] as ApiWorldData[]) || [];
+        setMyWorlds(worlds.map(formatWorld));
+      })
+      .catch((err) => {
+        console.error("Failed to load my worlds:", err);
+      })
+      .finally(() => {
+        setIsLoadingMyWorlds(false);
+      });
+  }, [API_URL, user?.user_id]);
+
+  const isMyWorldsLoading = isLoading || (!!user?.user_id && isLoadingMyWorlds);
 
   // Filtered worlds for Explore section
   const exploreWorlds = useMemo(() => {
@@ -107,10 +211,10 @@ export default function HomePage() {
     }
     return allWorlds.filter(
       (w) =>
-        w.category.toLowerCase() === selectedFilter.toLowerCase() ||
-        w.tags.some((t) => t.toLowerCase() === selectedFilter.toLowerCase()),
+        w.category?.toLowerCase() === selectedFilter.toLowerCase() ||
+        w.tags?.some((t) => t.toLowerCase() === selectedFilter.toLowerCase()),
     );
-  }, [selectedFilter]);
+  }, [allWorlds, selectedFilter]);
 
   return (
     <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10">
@@ -170,24 +274,34 @@ export default function HomePage() {
           </button>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {allWorlds.slice(0, 3).map((world) => (
-            <WorldCard
-              key={world.id}
-              name={world.name}
-              creatorName={world.owner}
-              category={world.category}
-              visibility={world.visibility}
-              description={world.description}
-              tags={world.tags}
-              likes={world.likes}
-              views={world.views}
-              version={world.version}
-              imageUrl={world.imageUrl}
-              onClick={() => navigate("/worlds/new")}
-            />
-          ))}
-        </div>
+        {isMyWorldsLoading ? (
+          <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <WorldCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : myWorlds.length === 0 ? (
+          <EmptyMyWorldsPlaceholder onForge={() => navigate("/worlds/new")} />
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {myWorlds.slice(0, 3).map((world) => (
+              <WorldCard
+                key={world.id}
+                name={world.name}
+                creatorName={world.owner}
+                category={world.category}
+                visibility={world.visibility}
+                description={world.description}
+                tags={world.tags}
+                likes={world.likes}
+                views={world.views}
+                version={world.version}
+                imageUrl={world.imageUrl}
+                onClick={() => navigate("/worlds/new")}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Explore Worlds Section */}
@@ -228,25 +342,40 @@ export default function HomePage() {
         </div>
 
         {/* World Grid */}
-        <div className="mt-7 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {exploreWorlds.map((world) => (
-            <WorldCard
-              key={world.id}
-              name={world.name}
-              creatorName={world.owner}
-              category={world.category}
-              visibility={world.visibility}
-              description={world.description}
-              tags={world.tags}
-              likes={world.likes}
-              views={world.views}
-              version={world.version}
-              imageUrl={world.imageUrl}
-              onClick={() => navigate("/worlds/new")}
-            />
-          ))}
-        </div>
+        {isLoadingAllWorlds ? (
+          <div className="mt-7 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <WorldCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : exploreWorlds.length === 0 ? (
+          <EmptyExploreWorldsPlaceholder
+            filter={selectedFilter}
+            onResetFilter={() => setSelectedFilter("All")}
+            onForge={() => navigate("/worlds/new")}
+          />
+        ) : (
+          <div className="mt-7 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {exploreWorlds.map((world) => (
+              <WorldCard
+                key={world.id}
+                name={world.name}
+                creatorName={world.owner}
+                category={world.category}
+                visibility={world.visibility}
+                description={world.description}
+                tags={world.tags}
+                likes={world.likes}
+                views={world.views}
+                version={world.version}
+                imageUrl={world.imageUrl}
+                onClick={() => navigate("/worlds/new")}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );
 }
+

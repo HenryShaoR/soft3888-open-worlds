@@ -219,3 +219,41 @@ export function WorldCard({
     </article>
   );
 }
+
+export function WorldCardSkeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] ${className}`}
+    >
+      {/* Background Pulse / Shimmer */}
+      <div className="absolute inset-0 bg-gradient-to-b from-white/[0.03] via-transparent to-white/[0.01] animate-pulse" />
+
+      {/* Top Badges Skeleton */}
+      <div className="absolute left-3.5 top-3.5 z-10">
+        <div className="h-6 w-20 rounded-full bg-white/[0.07] animate-pulse border border-white/5 backdrop-blur-md" />
+      </div>
+      <div className="absolute right-3.5 top-3.5 z-10">
+        <div className="h-6 w-16 rounded-full bg-white/[0.07] animate-pulse border border-white/5 backdrop-blur-md" />
+      </div>
+
+      {/* Center Icon Decoration Placeholder */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <div className="h-10 w-10 rounded-full bg-white/[0.03] animate-pulse" />
+      </div>
+
+      {/* Bottom Content Skeleton */}
+      <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4">
+        <div className="flex items-end justify-between gap-3">
+          <div className="w-2/3 space-y-2">
+            <div className="h-5 w-4/5 rounded-md bg-white/[0.09] animate-pulse" />
+            <div className="h-3.5 w-1/2 rounded-md bg-white/[0.05] animate-pulse" />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="h-5 w-12 rounded-full bg-white/[0.06] animate-pulse" />
+            <div className="h-5 w-12 rounded-full bg-white/[0.06] animate-pulse" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
