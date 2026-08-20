@@ -117,6 +117,7 @@ async def get_worlds(request: Request):
         "created_at": sql.SQL("w.created_at"),
         "updated_at": sql.SQL("w.updated_at"),
         "name": sql.SQL("w.name"),
+        "relevance": sql.SQL("relevance"),
     }
 
     creator_id = request.query_params.get("creator_id") or "-1"
@@ -150,8 +151,8 @@ async def get_worlds(request: Request):
 
         if not order_by:
             order_by = [
+                sql.SQL("relevance"),
                 sql.SQL("likes"),
-                sql.SQL("w.created_at"),
             ]
 
         if order not in ("asc", "desc"):
@@ -179,7 +180,25 @@ async def get_worlds(request: Request):
                w.updated_at,
                w.views,
                COUNT(wl.user_id) AS likes,
-               v.version_name
+               v.version_name,
+
+               CASE
+                   WHEN %s = '' THEN 0
+                   ELSE GREATEST(
+                       similarity(w.name, %s),
+                       similarity(
+                           COALESCE(
+                               (
+                                   SELECT string_agg(tag, ' ')
+                                   FROM jsonb_array_elements_text(w.tags) AS t(tag)
+                               ),
+                               ''
+                           ),
+                           %s
+                       )
+                   )
+               END AS relevance
+
         FROM worlds w
 
                  INNER JOIN users u
@@ -205,7 +224,13 @@ async def get_worlds(request: Request):
                              AND wc.user_id = %s)
             )
           AND (%s = -1 OR w.creator_id = %s)
-          AND (%s = '' OR w.name ILIKE '%%' || %s || '%%')
+          AND (
+            %s = ''
+                OR w.name ILIKE '%%' || %s || '%%'
+                OR EXISTS (SELECT 1
+                           FROM jsonb_array_elements_text(w.tags) tag
+                           WHERE tag ILIKE '%%' || %s || '%%')
+            )
           AND (%s = '' OR w.genre = %s)
           AND (
             %s::jsonb = '[]'::jsonb
@@ -227,10 +252,14 @@ async def get_worlds(request: Request):
     )
 
     params = (
+        keyword,
+        keyword,
+        keyword,
         user_id,
         user_id,
         creator_id,
         creator_id,
+        keyword,
         keyword,
         keyword,
         genre,

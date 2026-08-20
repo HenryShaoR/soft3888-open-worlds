@@ -521,7 +521,7 @@ Creates a new world entity owned by the authenticated creator.
 
 ### `GET /worlds/`
 
-Searches, filters, sorts, and paginates worlds. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Aggregates like counts and retrieves the latest version label.
+Searches, filters, sorts, and paginates worlds. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Calculates trigram keyword relevance across world names and tags, aggregates like counts, and retrieves the latest version label.
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
@@ -531,16 +531,18 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
 | Parameter | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `creator_id` | `number` | No | `-1` | Filter worlds by creator user ID (`-1` matches all creators). |
-| `name` | `string` | No | `""` | Case-insensitive keyword search on world name. |
+| `name` | `string` | No | `""` | Case-insensitive keyword search matching world name or tags. |
 | `genre` | `string` | No | `""` | Filter by exact genre name. |
 | `tags` | `string` (JSON array) | No | `"[]"` | JSON array of tags (e.g. `["Fantasy", "Sci-Fi"]`). Matches worlds containing any of the specified tags. |
-| `order_by` | `string` (JSON array) | No | `["likes", "w.created_at"]` | JSON array of field names to sort by. Allowed values: `"likes"`, `"views"`, `"created_at"`, `"updated_at"`, `"name"`. |
+| `order_by` | `string` (JSON array) | No | `["relevance", "likes"]` | JSON array of field names to sort by. Allowed values: `"relevance"`, `"likes"`, `"views"`, `"created_at"`, `"updated_at"`, `"name"`. |
 | `order` | `"asc" \| "desc"` | No | `"desc"` | Sort direction. |
 | `offset` | `number` | No | `0` | Number of initial results to skip for pagination. |
 | `max_results` | `number` | No | `10` | Maximum number of results to return. |
 
 #### Example Requests
 
+- **Search by keyword & sort by relevance**:
+  `GET /worlds/?name=mystic&order_by=["relevance"]&order=desc`
 - **Search by keyword & genre**:
   `GET /worlds/?name=mystic&genre=Fantasy`
 - **Filter by tags & sort by most liked**:
@@ -568,11 +570,13 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
         updated_at: "2026-08-21T01:05:00.000000Z",
         views: 128,
         likes: 15,
-        version_name: "v1.0"
+        version_name: "v1.0",
+        relevance: 0.85
       }
     ]
   }
   ```
+
 
 - **`400 Bad Request`**: Malformed JSON in query parameters (e.g. invalid `tags` or `order_by` format) or invalid `order` value.
   ```typescript
