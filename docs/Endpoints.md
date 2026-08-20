@@ -25,6 +25,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /users/me`](#get-usersme)
 - [Worlds](#worlds)
   - [`POST /worlds/new`](#post-worldsnew)
+  - [`GET /worlds/`](#get-worlds)
   - [`GET /worlds/{world_id}`](#get-worldsworld_id)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
@@ -77,7 +78,7 @@ interface User {
   updated_at: string;
 }
 
-// World Object
+// World Object (Single Entity)
 interface World {
   world_id: number;
   name: string;
@@ -90,6 +91,24 @@ interface World {
   views: number;
   created_at: string;
   updated_at: string;
+}
+
+// World Summary Object (Search / List Result with Aggregates)
+interface WorldSummary {
+  world_id: number;
+  creator_id: number;
+  username: string;            // Creator's username
+  name: string;
+  description: string;         // Markdown formatted text
+  tags: string[];              // List of tag strings
+  genre: string;
+  image_url: string | null;    // Base64 WebP Data URL or image link
+  is_private: boolean;
+  created_at: string;
+  updated_at: string;
+  views: number;
+  likes: number;               // Total like count
+  version_name: string | null; // Latest version label (e.g. "v1.0")
 }
 
 // Verification Code Purpose
@@ -111,6 +130,7 @@ type CodePurpose = "register" | "reset";
 | **Auth** | `POST` | [`/reset-password`](#post-reset-password) | No | Reset password using email verification code |
 | **Users** | `GET` | [`/users/me`](#get-usersme) | **Yes** | Fetch profile of the logged-in user |
 | **Worlds** | `POST` | [`/worlds/new`](#post-worldsnew) | **Yes** | Create a new world |
+| **Worlds** | `GET` | [`/worlds/`](#get-worlds) | **Yes** | Query and filter worlds (keyword, tags, genre, sort, pagination) |
 | **Worlds** | `GET` | [`/worlds/{world_id}`](#get-worldsworld_id) | **Yes** | Get world details by ID |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
@@ -494,6 +514,137 @@ Creates a new world entity owned by the authenticated creator.
   ```typescript
   {
     error: "Unable to create the world"
+  }
+  ```
+
+---
+
+### `GET /worlds/`
+
+Searches, filters, sorts, and paginates worlds. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Aggregates like counts and retrieves the latest version label.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+
+#### Query Parameters
+
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `creator_id` | `number` | No | `-1` | Filter worlds by creator user ID (`-1` matches all creators). |
+| `name` | `string` | No | `""` | Case-insensitive keyword search on world name. |
+| `genre` | `string` | No | `""` | Filter by exact genre name. |
+| `tags` | `string` (JSON array) | No | `"[]"` | JSON array of tags (e.g. `["Fantasy", "Sci-Fi"]`). Matches worlds containing any of the specified tags. |
+| `order_by` | `string` (JSON array) | No | `["likes", "w.created_at"]` | JSON array of field names to sort by. Allowed values: `"likes"`, `"views"`, `"created_at"`, `"updated_at"`, `"name"`. |
+| `order` | `"asc" \| "desc"` | No | `"desc"` | Sort direction. |
+| `offset` | `number` | No | `0` | Number of initial results to skip for pagination. |
+| `max_results` | `number` | No | `10` | Maximum number of results to return. |
+
+#### Example Requests
+
+- **Search by keyword & genre**:
+  `GET /worlds/?name=mystic&genre=Fantasy`
+- **Filter by tags & sort by most liked**:
+  `GET /worlds/?tags=["Magic","Adventure"]&order_by=["likes"]&order=desc`
+- **Fetch creator's own worlds with pagination**:
+  `GET /worlds/?creator_id=1&offset=0&max_results=20`
+
+#### Responses
+
+- **`200 OK`**: List of matching worlds.
+  ```typescript
+  {
+    worlds: [
+      {
+        world_id: 42,
+        creator_id: 1,
+        username: "john_doe",
+        name: "Aethelgard",
+        description: "# Lore\nWelcome to the realm...",
+        genre: "Fantasy",
+        tags: ["Fantasy", "Magic"],
+        image_url: "data:image/webp;base64,...",
+        is_private: false,
+        created_at: "2026-08-21T01:05:00.000000Z",
+        updated_at: "2026-08-21T01:05:00.000000Z",
+        views: 128,
+        likes: 15,
+        version_name: "v1.0"
+      }
+    ]
+  }
+  ```
+
+- **`400 Bad Request`**: Malformed JSON in query parameters (e.g. invalid `tags` or `order_by` format) or invalid `order` value.
+  ```typescript
+  {
+    error: "Invalid order_by field: invalid_column" // or "Invalid tags format", "Invalid order value"
+  }
+  ```
+
+- **`401 Unauthorized`**: Authentication missing or session expired.
+  ```typescript
+  {
+    error: "Missing Access Token"
+  }
+  ```
+
+---
+
+### `GET /worlds/{world_id}`
+
+Fetches details for a specific world by its numeric ID. Verifies creator authorization for access.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+- **Path Parameters**:
+  - `world_id` (`number`, required): Numeric identifier of the world.
+
+#### Responses
+
+- **`200 OK`**: World details returned.
+  ```typescript
+  {
+    world: {
+      world_id: 42,
+      name: "Aethelgard",
+      description: "# Lore\nWelcome to the realm...",
+      genre: "Fantasy",
+      tags: ["Fantasy", "Magic"],
+      image_url: "data:image/webp;base64,...",
+      is_private: false,
+      creator_id: 1,
+      views: 0,
+      created_at: "2026-08-21T01:05:00.000000Z",
+      updated_at: "2026-08-21T01:05:00.000000Z"
+    }
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid or missing `world_id` parameter.
+  ```typescript
+  {
+    error: "Missing/invalid world ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: Missing or invalid session cookie.
+  ```typescript
+  {
+    error: "Missing Access Token"
+  }
+  ```
+
+- **`403 Forbidden`**: User is not authorized to access this world.
+  ```typescript
+  {
+    error: "You are not authorized to access this world"
+  }
+  ```
+
+- **`404 Not Found`**: World with specified ID does not exist.
+  ```typescript
+  {
+    error: "Unable to find the world"
   }
   ```
 
