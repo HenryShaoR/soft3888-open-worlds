@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useRef, useCallback, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, Compass, Plus, RotateCcw } from "lucide-react";
+import { Sparkles, Compass, Plus, RotateCcw, ChevronDown, Check, Tag } from "lucide-react";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import { useAuth } from "../Context";
 
@@ -17,6 +17,9 @@ export interface WorldItem {
   views: string | number;
   version?: string;
   imageUrl?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  relevance?: number;
 }
 
 interface ApiWorldData {
@@ -32,19 +35,29 @@ interface ApiWorldData {
   views?: number;
   image_url?: string;
   version_name?: string;
+  created_at?: string;
+  updated_at?: string;
+  relevance?: number;
 }
 
-const FILTER_TAGS = [
+const SORT_PRESETS = [
   "All",
   "Trending",
   "Recently Updated",
   "Most Liked",
+];
+
+const PREDEFINED_TAGS = [
   "Fantasy",
   "Sci-Fi",
   "Cyberpunk",
   "High Magic",
   "Post-Apocalyptic",
   "Cosmic",
+  "Steampunk",
+  "Space Opera",
+  "Horror",
+  "Dystopian",
 ];
 
 const formatViewCount = (views: number) => {
@@ -70,6 +83,9 @@ const formatWorld = (world: ApiWorldData): WorldItem => ({
   views: formatViewCount(world.views || 0),
   imageUrl: world.image_url,
   version: world.version_name,
+  createdAt: world.created_at,
+  updatedAt: world.updated_at,
+  relevance: world.relevance,
 });
 
 function HorizontalScrollContainer({
@@ -116,8 +132,9 @@ function HorizontalScrollContainer({
     <div className="relative overflow-hidden rounded-2xl">
       {/* Left transparent gradient transition */}
       <div
-        className={`pointer-events-none absolute left-0 top-0 bottom-4 z-20 w-16 sm:w-24 bg-gradient-to-r from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${canScrollLeft ? "opacity-100" : "opacity-0"
-          }`}
+        className={`pointer-events-none absolute left-0 top-0 bottom-4 z-20 w-16 sm:w-24 bg-gradient-to-r from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${
+          canScrollLeft ? "opacity-100" : "opacity-0"
+        }`}
       />
 
       {/* Scrollable content container */}
@@ -130,8 +147,9 @@ function HorizontalScrollContainer({
 
       {/* Right transparent gradient transition */}
       <div
-        className={`pointer-events-none absolute right-0 top-0 bottom-4 z-20 w-16 sm:w-28 bg-gradient-to-l from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${canScrollRight ? "opacity-100" : "opacity-0"
-          }`}
+        className={`pointer-events-none absolute right-0 top-0 bottom-4 z-20 w-16 sm:w-28 bg-gradient-to-l from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${
+          canScrollRight ? "opacity-100" : "opacity-0"
+        }`}
       />
     </div>
   );
@@ -160,14 +178,15 @@ function EmptyMyWorldsPlaceholder({ onForge }: { onForge: () => void }) {
 
 function EmptyExploreWorldsPlaceholder({
   filter,
+  tag,
   onResetFilter,
-  onForge,
 }: {
   filter: string;
+  tag: string;
   onResetFilter: () => void;
-  onForge: () => void;
 }) {
-  const isFiltered = filter !== "All";
+  const isFiltered = filter !== "All" || tag !== "All";
+  const filterLabel = tag !== "All" ? `tag "${tag}"` : `category "${filter}"`;
 
   return (
     <div className="mt-7 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-12 text-center backdrop-blur-md transition-all">
@@ -175,15 +194,15 @@ function EmptyExploreWorldsPlaceholder({
         <Compass className="h-7 w-7 text-[#9b67ff]" />
       </div>
       <h3 className="text-lg font-bold text-white">
-        {isFiltered ? `No worlds found for "${filter}"` : "No worlds discovered yet"}
+        {isFiltered ? `No worlds found for ${filterLabel}` : "No worlds discovered yet"}
       </h3>
       <p className="mt-1.5 max-w-md text-xs sm:text-sm text-[#8c909f] leading-relaxed">
         {isFiltered
-          ? `We couldn't find any public realms matching the "${filter}" category. Try clearing the filter or forge the first one in this genre!`
-          : "There are no public realms crafted yet. Be the pioneer worldbuilder and forge the very first realm."}
+          ? `We couldn't find any public realms matching the ${filterLabel}. Try clearing the filter to explore all available worlds!`
+          : "There are no public realms crafted yet. Check back soon or create your own realm from the menu."}
       </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        {isFiltered && (
+      {isFiltered && (
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
             onClick={onResetFilter}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs sm:text-sm font-semibold text-[#ded9ec] hover:bg-white/[0.1] hover:text-white transition-all cursor-pointer"
@@ -191,15 +210,8 @@ function EmptyExploreWorldsPlaceholder({
             <RotateCcw className="h-3.5 w-3.5" />
             Show All Worlds
           </button>
-        )}
-        <button
-          onClick={onForge}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-[0_8px_24px_rgba(125,56,232,0.35)] hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_30px_rgba(125,56,232,0.48)] transition-all cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          Forge New World
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -208,10 +220,13 @@ export default function HomePage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const { user, isLoading } = useAuth();
   const [selectedFilter, setSelectedFilter] = useState("All");
+  const [selectedTag, setSelectedTag] = useState("All");
+  const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
   const [allWorlds, setAllWorlds] = useState<WorldItem[]>([]);
   const [myWorlds, setMyWorlds] = useState<WorldItem[]>([]);
   const [isLoadingAllWorlds, setIsLoadingAllWorlds] = useState(true);
   const [isLoadingMyWorlds, setIsLoadingMyWorlds] = useState(true);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   // FIXME: use /users/{userId}/world-count
@@ -219,6 +234,17 @@ export default function HomePage() {
     () => myWorlds.filter((w: WorldItem) => w.creatorId === user?.user_id).length,
     [myWorlds, user?.user_id],
   );
+
+  // Close tag dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsTagDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -264,22 +290,54 @@ export default function HomePage() {
 
   const isMyWorldsLoading = isLoading || (!!user?.user_id && isLoadingMyWorlds);
 
-  // Filtered worlds for Explore section
+  // Dynamic available tags extracted from all worlds plus predefined list
+  const availableTags = useMemo(() => {
+    const tagSet = new Set<string>(PREDEFINED_TAGS);
+    allWorlds.forEach((w) => {
+      if (w.category) tagSet.add(w.category);
+      if (Array.isArray(w.tags)) {
+        w.tags.forEach((t) => {
+          if (t && t.trim()) tagSet.add(t.trim());
+        });
+      }
+    });
+    return Array.from(tagSet);
+  }, [allWorlds]);
+
+  // Filtered and sorted worlds for Explore section
   const exploreWorlds = useMemo(() => {
-    if (
-      selectedFilter === "All" ||
-      selectedFilter === "Trending" ||
-      selectedFilter === "Recently Updated" ||
-      selectedFilter === "Most Liked"
-    ) {
-      return allWorlds;
+    let list = [...allWorlds];
+
+    // 1. Tag / Genre filter from dropdown
+    if (selectedTag !== "All") {
+      list = list.filter(
+        (w) =>
+          w.category?.toLowerCase() === selectedTag.toLowerCase() ||
+          w.tags?.some((t) => t.toLowerCase() === selectedTag.toLowerCase()),
+      );
     }
-    return allWorlds.filter(
-      (w) =>
-        w.category?.toLowerCase() === selectedFilter.toLowerCase() ||
-        w.tags?.some((t) => t.toLowerCase() === selectedFilter.toLowerCase()),
-    );
-  }, [allWorlds, selectedFilter]);
+
+    // 2. Preset sort ordering
+    if (selectedFilter === "Recently Updated") {
+      list.sort((a, b) => {
+        const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+        const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+        return timeB - timeA; // newest to oldest
+      });
+    } else if (selectedFilter === "Most Liked") {
+      list.sort((a, b) => Number(b.likes || 0) - Number(a.likes || 0));
+    } else if (selectedFilter === "Trending") {
+      list.sort((a, b) => {
+        const viewsA = typeof a.views === "number" ? a.views : parseFloat(String(a.views)) || 0;
+        const viewsB = typeof b.views === "number" ? b.views : parseFloat(String(b.views)) || 0;
+        const likesA = Number(a.likes || 0);
+        const likesB = Number(b.likes || 0);
+        return (likesB * 2 + viewsB) - (likesA * 2 + viewsA);
+      });
+    }
+
+    return list;
+  }, [allWorlds, selectedTag, selectedFilter]);
 
   return (
     <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10">
@@ -371,38 +429,100 @@ export default function HomePage() {
 
       {/* Explore Worlds Section */}
       <section className="mt-14">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-bold text-[#f2f2f6]">Explore Worlds</h2>
-            <p className="text-xs text-[#8c909f] mt-0.5">
-              Discover multiverse realms crafted by other worldbuilders.
-            </p>
-          </div>
-          <button
-            onClick={() => navigate("/worlds/new")}
-            className="self-start sm:self-auto rounded-xl border border-[#8d74ff]/30 bg-[#8d74ff]/15 px-4 py-2 text-xs font-semibold text-[#c7abff] hover:bg-[#8d74ff]/25 hover:text-white transition-colors cursor-pointer"
-          >
-            + Forge New World
-          </button>
+        <div>
+          <h2 className="text-2xl font-bold text-[#f2f2f6]">Explore Worlds</h2>
+          <p className="text-xs text-[#8c909f] mt-0.5">
+            Discover multiverse realms crafted by the community.
+          </p>
         </div>
 
-        {/* Filter Badges */}
-        <div className="mt-6 flex flex-wrap gap-2">
-          {FILTER_TAGS.map((filter) => {
-            const isActive = selectedFilter === filter;
-            return (
-              <button
-                key={filter}
-                onClick={() => setSelectedFilter(filter)}
-                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${isActive
-                    ? "border-[#8a52ff] bg-[#8a52ff]/20 text-[#c7abff] shadow-[0_2px_12px_rgba(138,82,255,0.2)]"
-                    : "border-white/[0.09] bg-white/[0.02] text-[#858a96] hover:border-white/[0.18] hover:text-white"
+        {/* Filter and Tag Dropdown Controls */}
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {/* Sort Presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            {SORT_PRESETS.map((filter) => {
+              const isActive = selectedFilter === filter;
+              return (
+                <button
+                  key={filter}
+                  onClick={() => setSelectedFilter(filter)}
+                  className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    isActive
+                      ? "border-[#8a52ff] bg-[#8a52ff]/20 text-[#c7abff] shadow-[0_2px_12px_rgba(138,82,255,0.2)]"
+                      : "border-white/[0.09] bg-white/[0.02] text-[#858a96] hover:border-white/[0.18] hover:text-white"
                   }`}
-              >
-                {filter}
-              </button>
-            );
-          })}
+                >
+                  {filter}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Divider */}
+          <div className="hidden sm:block h-5 w-[1px] bg-white/10" />
+
+          {/* Tag Dropdown List */}
+          <div ref={dropdownRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsTagDropdownOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                selectedTag !== "All"
+                  ? "border-[#8a52ff] bg-[#8a52ff]/20 text-[#c7abff] shadow-[0_2px_12px_rgba(138,82,255,0.2)]"
+                  : "border-white/[0.09] bg-white/[0.02] text-[#858a96] hover:border-white/[0.18] hover:text-white"
+              }`}
+            >
+              <Tag className="h-3.5 w-3.5" />
+              <span>{selectedTag === "All" ? "Filter by Tag / Genre" : `Tag: ${selectedTag}`}</span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${isTagDropdownOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {isTagDropdownOpen && (
+              <div className="absolute left-0 mt-2 z-30 w-56 rounded-2xl border border-white/[0.1] bg-[#12151f]/95 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+                <div className="max-h-60 overflow-y-auto custom-scrollbar p-1 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTag("All");
+                      setIsTagDropdownOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                      selectedTag === "All"
+                        ? "bg-[#8a52ff]/20 text-[#c7abff]"
+                        : "text-[#a6a9b6] hover:bg-white/[0.06] hover:text-white"
+                    }`}
+                  >
+                    <span>All Tags & Genres</span>
+                    {selectedTag === "All" && <Check className="h-3.5 w-3.5 text-[#8a52ff]" />}
+                  </button>
+
+                  <div className="my-1 border-t border-white/[0.06]" />
+
+                  {availableTags.map((tag) => {
+                    const isSelected = selectedTag === tag;
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTag(tag);
+                          setIsTagDropdownOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                          isSelected
+                            ? "bg-[#8a52ff]/20 text-[#c7abff]"
+                            : "text-[#a6a9b6] hover:bg-white/[0.06] hover:text-white"
+                        }`}
+                      >
+                        <span>{tag}</span>
+                        {isSelected && <Check className="h-3.5 w-3.5 text-[#8a52ff]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* World Grid - 2 rows, horizontally scrollable */}
@@ -415,8 +535,11 @@ export default function HomePage() {
         ) : exploreWorlds.length === 0 ? (
           <EmptyExploreWorldsPlaceholder
             filter={selectedFilter}
-            onResetFilter={() => setSelectedFilter("All")}
-            onForge={() => navigate("/worlds/new")}
+            tag={selectedTag}
+            onResetFilter={() => {
+              setSelectedFilter("All");
+              setSelectedTag("All");
+            }}
           />
         ) : (
           <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
@@ -442,6 +565,7 @@ export default function HomePage() {
     </div>
   );
 }
+
 
 
 
