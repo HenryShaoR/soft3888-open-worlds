@@ -644,7 +644,6 @@ export default function CreateWorldPage() {
                     isPrivate={isPrivate}
                     creatorName={creatorUsername}
                     version="Fresh"
-                    isLivePreview={true}
                   />
                 </div>
 

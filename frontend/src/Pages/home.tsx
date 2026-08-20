@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Sparkles, Compass, Plus, RotateCcw } from "lucide-react";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
@@ -71,6 +71,71 @@ const formatWorld = (world: ApiWorldData): WorldItem => ({
   imageUrl: world.image_url,
   version: world.version_name,
 });
+
+function HorizontalScrollContainer({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollState = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setCanScrollLeft(scrollLeft > 4);
+    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    updateScrollState();
+
+    el.addEventListener("scroll", updateScrollState, { passive: true });
+    window.addEventListener("resize", updateScrollState);
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateScrollState();
+    });
+    resizeObserver.observe(el);
+
+    return () => {
+      el.removeEventListener("scroll", updateScrollState);
+      window.removeEventListener("resize", updateScrollState);
+      resizeObserver.disconnect();
+    };
+  }, [updateScrollState]);
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl">
+      {/* Left transparent gradient transition */}
+      <div
+        className={`pointer-events-none absolute left-0 top-0 bottom-4 z-20 w-16 sm:w-24 bg-gradient-to-r from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${canScrollLeft ? "opacity-100" : "opacity-0"
+          }`}
+      />
+
+      {/* Scrollable content container */}
+      <div
+        ref={containerRef}
+        className={`overflow-x-auto pb-4 pt-1 px-1 custom-scrollbar ${className}`}
+      >
+        {children}
+      </div>
+
+      {/* Right transparent gradient transition */}
+      <div
+        className={`pointer-events-none absolute right-0 top-0 bottom-4 z-20 w-16 sm:w-28 bg-gradient-to-l from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${canScrollRight ? "opacity-100" : "opacity-0"
+          }`}
+      />
+    </div>
+  );
+}
 
 function EmptyMyWorldsPlaceholder({ onForge }: { onForge: () => void }) {
   return (
@@ -275,16 +340,16 @@ export default function HomePage() {
         </div>
 
         {isMyWorldsLoading ? (
-          <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
             {[1, 2, 3].map((i) => (
               <WorldCardSkeleton key={i} />
             ))}
-          </div>
+          </HorizontalScrollContainer>
         ) : myWorlds.length === 0 ? (
           <EmptyMyWorldsPlaceholder onForge={() => navigate("/worlds/new")} />
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-            {myWorlds.slice(0, 3).map((world) => (
+          <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
+            {myWorlds.map((world) => (
               <WorldCard
                 key={world.id}
                 name={world.name}
@@ -300,7 +365,7 @@ export default function HomePage() {
                 onClick={() => navigate("/worlds/new")}
               />
             ))}
-          </div>
+          </HorizontalScrollContainer>
         )}
       </section>
 
@@ -329,11 +394,10 @@ export default function HomePage() {
               <button
                 key={filter}
                 onClick={() => setSelectedFilter(filter)}
-                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                  isActive
+                className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${isActive
                     ? "border-[#8a52ff] bg-[#8a52ff]/20 text-[#c7abff] shadow-[0_2px_12px_rgba(138,82,255,0.2)]"
                     : "border-white/[0.09] bg-white/[0.02] text-[#858a96] hover:border-white/[0.18] hover:text-white"
-                }`}
+                  }`}
               >
                 {filter}
               </button>
@@ -341,13 +405,13 @@ export default function HomePage() {
           })}
         </div>
 
-        {/* World Grid */}
+        {/* World Grid - 2 rows, horizontally scrollable */}
         {isLoadingAllWorlds ? (
-          <div className="mt-7 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <WorldCardSkeleton key={i} />
             ))}
-          </div>
+          </HorizontalScrollContainer>
         ) : exploreWorlds.length === 0 ? (
           <EmptyExploreWorldsPlaceholder
             filter={selectedFilter}
@@ -355,7 +419,7 @@ export default function HomePage() {
             onForge={() => navigate("/worlds/new")}
           />
         ) : (
-          <div className="mt-7 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
             {exploreWorlds.map((world) => (
               <WorldCard
                 key={world.id}
@@ -372,10 +436,12 @@ export default function HomePage() {
                 onClick={() => navigate("/worlds/new")}
               />
             ))}
-          </div>
+          </HorizontalScrollContainer>
         )}
       </section>
     </div>
   );
 }
+
+
 
