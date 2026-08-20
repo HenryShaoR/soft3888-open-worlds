@@ -1,0 +1,586 @@
+# OpenWorld API Documentation
+
+Comprehensive API reference and integration guide for the OpenWorld backend service.
+
+---
+
+## Table of Contents
+
+- [Overview & Architecture](#overview--architecture)
+  - [Base URLs](#base-urls)
+  - [Authentication & Sessions](#authentication--sessions)
+  - [Global Conventions](#global-conventions)
+  - [Common Data Models](#common-data-models)
+- [Quick Reference](#quick-reference)
+- [System & Health](#system--health)
+  - [`GET /health`](#get-health)
+- [Authentication](#authentication)
+  - [`POST /send-code`](#post-send-code)
+  - [`POST /verify-code`](#post-verify-code)
+  - [`POST /register`](#post-register)
+  - [`POST /login`](#post-login)
+  - [`GET /logout`](#get-logout)
+  - [`POST /reset-password`](#post-reset-password)
+- [Users](#users)
+  - [`GET /users/me`](#get-usersme)
+- [Worlds](#worlds)
+  - [`POST /worlds/new`](#post-worldsnew)
+  - [`GET /worlds/{world_id}`](#get-worldsworld_id)
+- [Images & Media](#images--media)
+  - [`POST /images/upload`](#post-imagesupload)
+- [Middleware & Decorators](#middleware--decorators)
+  - [`require_session`](#require_session)
+  - [`log_endpoint`](#log_endpoint)
+
+---
+
+## Overview & Architecture
+
+### Base URLs
+
+| Environment | Base URL |
+| :--- | :--- |
+| **Local Development** | `http://localhost:8000` or `http://127.0.0.1:8000` |
+| **Frontend Dev Server** | `http://localhost:5173` |
+
+### Authentication & Sessions
+
+- **Mechanism**: Cookie-based session authentication backed by Redis.
+- **Session Cookie**:
+  - Name: `access_token`
+  - Attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` (when HTTPS enabled).
+  - Lifetime: **3600 seconds (1 hour)** with sliding expiration (extended on each authenticated request).
+- **CORS Requirements**: Cross-origin API calls from the frontend must set `credentials: "include"` (Fetch API) or `withCredentials: true` (Axios) so the session cookie is transmitted.
+
+### Global Conventions
+
+- **Request Body**: JSON (`Content-Type: application/json`) unless specified otherwise (e.g. `multipart/form-data` for image uploads).
+- **Date & Time**: Formatted as ISO 8601 strings (`YYYY-MM-DDTHH:MM:SS.mmmmmmZ`) in UTC.
+- **Error Responses**: Return standardized JSON objects with appropriate HTTP status codes (4xx/5xx).
+
+---
+
+## Common Data Models
+
+```typescript
+// User Profile Object
+interface User {
+  user_id: number;
+  username: string;
+  email: string;
+  phone: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// World Object
+interface World {
+  world_id: number;
+  name: string;
+  description: string;       // Markdown formatted text
+  genre: string;
+  tags: string[];            // List of tag strings
+  image_url: string | null;  // Base64 WebP Data URL or image link
+  is_private: boolean;
+  creator_id: number;
+  views: number;
+  created_at: string;
+  updated_at: string;
+}
+
+// Verification Code Purpose
+type CodePurpose = "register" | "reset";
+```
+
+---
+
+## Quick Reference
+
+| Category | Method | Endpoint | Auth Required | Description |
+| :--- | :--- | :--- | :---: | :--- |
+| **System** | `GET` | [`/health`](#get-health) | No | Check API, Redis, and Database health status |
+| **Auth** | `POST` | [`/send-code`](#post-send-code) | No | Send 6-digit email verification code |
+| **Auth** | `POST` | [`/verify-code`](#post-verify-code) | No | Validate verification code without consuming it |
+| **Auth** | `POST` | [`/register`](#post-register) | No | Register a new user account |
+| **Auth** | `POST` | [`/login`](#post-login) | No | Log in and obtain session cookie |
+| **Auth** | `GET` | [`/logout`](#get-logout) | Cookie | Invalidate session and clear cookie |
+| **Auth** | `POST` | [`/reset-password`](#post-reset-password) | No | Reset password using email verification code |
+| **Users** | `GET` | [`/users/me`](#get-usersme) | **Yes** | Fetch profile of the logged-in user |
+| **Worlds** | `POST` | [`/worlds/new`](#post-worldsnew) | **Yes** | Create a new world |
+| **Worlds** | `GET` | [`/worlds/{world_id}`](#get-worldsworld_id) | **Yes** | Get world details by ID |
+| **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
+
+---
+
+## System & Health
+
+### `GET /health`
+
+Checks the connectivity of all core backend dependencies (PostgreSQL database & Redis server).
+
+- **Authentication**: None
+- **Request Parameters**: None
+
+#### Responses
+
+- **`200 OK`**: Service is running and dependencies are reachable.
+  ```typescript
+  {
+    status: "OK",
+    redis: true,
+    database: true
+  }
+  ```
+
+---
+
+## Authentication
+
+### `POST /send-code`
+
+Generates and sends a 6-digit OTP verification code to the specified email address. Implements a 60-second cooldown per email and purpose. Codes expire in 5 minutes (300s).
+
+- **Authentication**: None
+- **Rate Limit / Cooldown**: 60 seconds per email & purpose.
+
+#### Request Body
+
+```typescript
+{
+  email: string;
+  purpose?: "register" | "reset"; // Default: "register"
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Verification code was created and queued for delivery via email.
+  ```typescript
+  {
+    sent: true,
+    purpose: "register", // or "reset"
+    expires_in: 300,
+    cooldown: 60
+  }
+  ```
+
+- **`400 Bad Request`**: Unknown verification purpose.
+  ```typescript
+  {
+    sent: false,
+    field: "purpose",
+    message: "Unknown code purpose"
+  }
+  ```
+
+- **`409 Conflict`**: Email already registered (when `purpose` is `"register"`).
+  ```typescript
+  {
+    sent: false,
+    field: "email",
+    message: "Email is already registered"
+  }
+  ```
+
+- **`429 Too Many Requests`**: Cooldown is still active for this email.
+  ```typescript
+  {
+    sent: false,
+    retry_after: 45, // Seconds remaining before another code can be requested
+    message: "Please wait 45s before requesting another code"
+  }
+  ```
+
+---
+
+### `POST /verify-code`
+
+Verifies that a code is valid for the given email and purpose without consuming it. Used for preliminary client-side step verification.
+
+- **Authentication**: None
+
+#### Request Body
+
+```typescript
+{
+  email: string;
+  code: string;
+  purpose?: "register" | "reset"; // Default: "register"
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Code is valid.
+  ```typescript
+  {
+    valid: true,
+    purpose: "register" // or "reset"
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid / expired verification code or unknown purpose.
+  ```typescript
+  {
+    valid: false,
+    field: "code" | "purpose",
+    message: "Invalid or expired verification code"
+  }
+  ```
+
+---
+
+### `POST /register`
+
+Registers a new user account. Validates and consumes the registration verification code, checks for email and username uniqueness, hashes the password with SHA-256, and creates the account.
+
+- **Authentication**: None
+- **Password Policy**:
+  - Minimum 8 characters
+  - At least 1 uppercase letter (`A-Z`)
+  - At least 1 lowercase letter (`a-z`)
+  - At least 1 numeric digit (`0-9`)
+
+#### Request Body
+
+```typescript
+{
+  email: string;
+  password: string;
+  code: string;               // 6-digit OTP code
+  username?: string;          // Defaults to email if omitted
+  phone?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Account successfully created.
+  ```typescript
+  {
+    registered: true,
+    user: {
+      user_id: 1,
+      username: "john_doe",
+      email: "john@example.com"
+    }
+  }
+  ```
+
+- **`400 Bad Request`**: Password failed validation policy or OTP is invalid.
+  ```typescript
+  {
+    registered: false,
+    field: "password" | "code",
+    message: "Password must be at least 8 characters" // or specific policy violation
+  }
+  ```
+
+- **`409 Conflict`**: Email or username is already taken.
+  ```typescript
+  {
+    registered: false,
+    field: "email" | "username",
+    message: "Email is already registered" // or "Username is taken"
+  }
+  ```
+
+---
+
+### `POST /login`
+
+Authenticates existing user credentials. On success, updates `last_login_at`, creates a session in Redis, and sets the `access_token` HTTP-only session cookie.
+
+- **Authentication**: None
+
+#### Request Body
+
+```typescript
+{
+  email: string;
+  password: string;
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Login successful. `Set-Cookie` header is returned with the session token.
+  ```typescript
+  {
+    authenticated: true,
+    user: {
+      user_id: 1,
+      username: "john_doe",
+      email: "john@example.com"
+    }
+  }
+  ```
+  *Cookie Header*: `Set-Cookie: access_token=<uuid>; Path=/; HttpOnly; SameSite=Lax`
+
+- **`401 Unauthorized`**: Invalid email or password.
+  ```typescript
+  {
+    authenticated: false,
+    message: "Invalid email or password"
+  }
+  ```
+
+---
+
+### `GET /logout`
+
+Invalidates the active session in Redis and clears the client's `access_token` session cookie.
+
+- **Authentication**: Session Cookie (`access_token`)
+
+#### Responses
+
+- **`200 OK`**: Logout successful and cookie cleared (`Max-Age=0`).
+  ```typescript
+  {
+    success: true
+  }
+  ```
+
+- **`401 Unauthorized`**: No active session found.
+  ```typescript
+  {
+    message: "Not logged in"
+  }
+  ```
+
+---
+
+### `POST /reset-password`
+
+Resets the password for an active account using a valid password-reset OTP. Consumes the verification code and sends a security notification email.
+
+- **Authentication**: None
+- **Password Policy**: Same requirements as registration (8+ chars, uppercase, lowercase, digit).
+
+#### Request Body
+
+```typescript
+{
+  email: string;
+  code: string;
+  password: string;
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Password successfully reset.
+  ```typescript
+  {
+    reset: true,
+    message: "Your password has been reset. You can sign in now."
+  }
+  ```
+
+- **`400 Bad Request`**: Verification code is invalid/expired or password violates policy.
+  ```typescript
+  {
+    reset: false,
+    field: "code" | "password",
+    message: "Invalid or expired verification code"
+  }
+  ```
+
+---
+
+## Users
+
+### `GET /users/me`
+
+Retrieves the full profile metadata of the currently authenticated user.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+
+#### Responses
+
+- **`200 OK`**: User profile retrieved successfully.
+  ```typescript
+  {
+    user: {
+      user_id: 1,
+      username: "john_doe",
+      email: "john@example.com",
+      phone: "+61400000000",
+      first_name: "John",
+      last_name: "Doe",
+      is_active: true,
+      last_login_at: "2026-08-21T01:00:00.000000Z",
+      created_at: "2026-08-01T12:00:00.000000Z",
+      updated_at: "2026-08-21T01:00:00.000000Z"
+    }
+  }
+  ```
+
+- **`401 Unauthorized`**: Missing session cookie, expired session, or user does not exist.
+  ```typescript
+  {
+    error: "Missing Access Token" // or "Invalid Access Token" or "Invalid session user"
+  }
+  ```
+
+---
+
+## Worlds
+
+### `POST /worlds/new`
+
+Creates a new world entity owned by the authenticated creator.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+
+#### Request Body
+
+```typescript
+{
+  name: string;
+  description: string;       // Markdown formatted text
+  genre: string;
+  tags: string[];            // List of tag strings, e.g. ["Fantasy", "Magic"]
+  image_url: string | null;  // Base64 WebP Data URL or image link
+  is_private: boolean;
+}
+```
+
+#### Responses
+
+- **`200 OK`**: World created successfully.
+  ```typescript
+  {
+    world: {
+      world_id: 42,
+      name: "Aethelgard",
+      description: "# Lore\nWelcome to the realm...",
+      genre: "Fantasy",
+      tags: ["Fantasy", "Magic"],
+      image_url: "data:image/webp;base64,...",
+      is_private: false,
+      creator_id: 1,
+      views: 0,
+      created_at: "2026-08-21T01:05:00.000000Z",
+      updated_at: "2026-08-21T01:05:00.000000Z"
+    }
+  }
+  ```
+
+- **`400 Bad Request`**: Missing required field in JSON payload.
+  ```typescript
+  {
+    error: "Missing required field"
+  }
+  ```
+
+- **`401 Unauthorized`**: Authentication missing or session expired.
+  ```typescript
+  {
+    error: "Missing Access Token"
+  }
+  ```
+
+- **`500 Internal Server Error`**: Database failed to persist record.
+  ```typescript
+  {
+    error: "Unable to create the world"
+  }
+  ```
+
+---
+
+## Images & Media
+
+### `POST /images/upload`
+
+Uploads an image file, strips all EXIF and non-image metadata for security, applies auto-rotation from EXIF orientation, automatically scales dimensions down to a maximum of 1600px (preserving aspect ratio), compresses to WebP format (`quality=82`), and returns a base64 data URL.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Content-Type**: `multipart/form-data`
+- **File Limits**:
+  - Max Size: **10 MB**
+  - Allowed Formats: **JPG, PNG, WEBP, GIF**
+- **Form Data**:
+  - `file`: Binary image file (`File` / `Blob`)
+
+#### Responses
+
+- **`200 OK`**: Image processed, sanitized, and compressed.
+  ```typescript
+  {
+    image_url: "data:image/webp;base64,UklGRm...",
+    url: "data:image/webp;base64,UklGRm...",
+    format: "webp",
+    width: 1200,
+    height: 800,
+    size_bytes: 84320,
+    original_name: "cover_art.png"
+  }
+  ```
+
+- **`400 Bad Request`**: No file provided, empty file, or corrupted format.
+  ```typescript
+  {
+    error: "Invalid or corrupted image format. Allowed: JPG, PNG, WEBP, GIF."
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "Missing Access Token"
+  }
+  ```
+
+- **`413 Payload Too Large`**: File exceeds the 10 MB maximum allowed limit.
+  ```typescript
+  {
+    error: "File exceeds maximum allowed size (10MB)"
+  }
+  ```
+
+- **`500 Internal Server Error`**: Image compression or processing failed.
+  ```typescript
+  {
+    error: "Failed to process and compress image: <details>"
+  }
+  ```
+
+---
+
+## Middleware & Decorators
+
+### `require_session`
+
+FastAPI endpoint decorator enforcing session authentication.
+
+- **Location**: `backend/utils/session.py`
+- **Mechanism**:
+  1. Inspects the incoming request cookies for `access_token`.
+  2. Queries Redis for key `session:<sha256(access_token)>`.
+  3. Resets session TTL to **3600 seconds** upon successful match (sliding session).
+  4. Populates `request.state.user_id` and `request.state.username`.
+- **Status Errors**:
+  - `400 Bad Request`: Request object unavailable.
+  - `401 Unauthorized`: Cookie missing or session expired/invalid.
+
+### `log_endpoint`
+
+FastAPI endpoint decorator providing asynchronous API auditing and logging.
+
+- **Location**: `backend/utils/logger.py`
+- **Mechanism**:
+  1. Captures request path, client IP, payload, response code, and response payload.
+  2. Protects sensitive parameters (`password`, `code`) by hashing values with SHA-256 before persistence.
+  3. Truncates long string values (>200 chars) with SHA-256 fingerprints to prevent database bloat while maintaining auditability.
+  4. Queues non-blocking insert into the PostgreSQL `api_logs` table via `BackgroundTasks`.
