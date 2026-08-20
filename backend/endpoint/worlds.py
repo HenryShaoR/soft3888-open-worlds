@@ -1,3 +1,5 @@
+import json
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -58,3 +60,190 @@ async def create_world(request: Request):
         )
 
     return {"world": world}
+
+
+@router.get("/worlds/{world_id}")
+@log_endpoint
+@require_session
+async def get_world(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT *
+                FROM worlds
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
+            world = cursor.fetchone()
+            conn.commit()
+
+    if not world:
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Unable to find the world"},
+        )
+
+    if world["creator_id"] != user_id:
+        return JSONResponse(
+            status_code=403,
+            content={"error": "You are not authorized to access this world"},
+        )
+
+    return {"world": world}
+
+
+@router.get("/worlds/")
+@log_endpoint
+@require_session
+async def get_worlds(request: Request):
+    user_id = request.state.user_id
+
+    from psycopg import sql
+    allowed_order_by = {
+        "likes": sql.SQL("likes"),
+        "views": sql.SQL("w.views"),
+        "created_at": sql.SQL("w.created_at"),
+        "updated_at": sql.SQL("w.updated_at"),
+        "name": sql.SQL("w.name"),
+    }
+
+    creator_id = request.query_params.get("creator_id") or "-1"
+
+    keyword = request.query_params.get("name") or ""
+    genre = request.query_params.get("genre") or ""
+    tags = request.query_params.get("tags") or "[]"
+
+    order_by_raw = request.query_params.get("order_by") or "[]"
+    order = request.query_params.get("order") or "desc"
+
+    offset = request.query_params.get("offset") or "0"
+    max_results = request.query_params.get("max_results") or "10"
+
+    try:
+        creator_id = int(creator_id)
+
+        tags = json.loads(tags)
+        if not isinstance(tags, list):
+            raise ValueError("Invalid tags format")
+
+        order_by_raw = json.loads(order_by_raw)
+        if not isinstance(order_by_raw, list):
+            raise ValueError("Invalid order_by format")
+
+        order_by = []
+        for field in order_by_raw:
+            if field not in allowed_order_by:
+                raise ValueError(f"Invalid order_by field: {field}")
+            order_by.append(allowed_order_by[field])
+
+        if not order_by:
+            order_by = [
+                sql.SQL("likes"),
+                sql.SQL("w.created_at"),
+            ]
+
+        if order not in ("asc", "desc"):
+            raise ValueError("Invalid order value")
+
+        offset = int(offset)
+        max_results = int(max_results)
+    except (json.JSONDecodeError, ValueError, TypeError) as e:
+        return JSONResponse(
+            status_code=400,
+            content={"error": str(e)},
+        )
+
+    query = sql.SQL("""
+        SELECT w.creator_id,
+               u.username,
+               w.world_id,
+               w.name,
+               w.description,
+               w.tags,
+               w.genre,
+               w.image_url,
+               w.is_private,
+               w.created_at,
+               w.updated_at,
+               w.views,
+               COUNT(wl.user_id) AS likes,
+               v.version_name
+        FROM worlds w
+
+                 INNER JOIN users u
+                            ON u.user_id = w.creator_id
+
+                 LEFT JOIN worlds_likes wl
+                           ON wl.world_id = w.world_id
+
+                 LEFT JOIN LATERAL (
+            SELECT version_name
+            FROM versions
+            WHERE versions.world_id = w.world_id
+            ORDER BY version DESC
+            LIMIT 1
+            ) v ON TRUE
+
+        WHERE (
+            NOT w.is_private
+                OR w.creator_id = %s
+                OR EXISTS (SELECT 1
+                           FROM worlds_collaborators wc
+                           WHERE wc.world_id = w.world_id
+                             AND wc.user_id = %s)
+            )
+          AND (%s = -1 OR w.creator_id = %s)
+          AND (%s = '' OR w.name ILIKE '%%' || %s || '%%')
+          AND (%s = '' OR w.genre = %s)
+          AND (
+            %s::jsonb = '[]'::jsonb
+                OR w.tags ?| ARRAY(
+                    SELECT jsonb_array_elements_text(%s::jsonb)
+                             )
+            )
+
+        GROUP BY w.world_id,
+                 u.username,
+                 v.version_name
+
+        ORDER BY {} {}
+
+        LIMIT %s OFFSET %s
+    """).format(
+        sql.SQL(", ").join(order_by),
+        sql.SQL("ASC" if order == "asc" else "DESC"),
+    )
+
+    params = (
+        user_id,
+        user_id,
+        creator_id,
+        creator_id,
+        keyword,
+        keyword,
+        genre,
+        genre,
+        json.dumps(tags),
+        json.dumps(tags),
+        max_results,
+        offset,
+    )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(query, params)
+            worlds = cursor.fetchall()
+
+    return {"worlds": worlds}

@@ -112,6 +112,12 @@ CREATE TABLE IF NOT EXISTS worlds_likes (
     PRIMARY KEY (world_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS worlds_collaborators (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id) ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    PRIMARY KEY (world_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS worlds_comments (
     comment_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 

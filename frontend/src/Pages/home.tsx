@@ -6,6 +6,7 @@ import { useAuth } from "../Context";
 export interface WorldItem {
   id: string;
   name: string;
+  creatorId: number;
   owner: string;
   category: string;
   visibility: "Public" | "Private";
@@ -16,95 +17,6 @@ export interface WorldItem {
   version?: string;
   imageUrl?: string;
 }
-
-const PLACEHOLDER_WORLDS: WorldItem[] = [
-  {
-    id: "world-1",
-    name: "Aethelgard: The Shattered Realm",
-    owner: "Person 1",
-    category: "Fantasy",
-    visibility: "Public",
-    description:
-      "A high-magic world of floating celestial archipelagos bound by ancient gravity runes, where aether-skiffs navigate elemental tempest rifts.",
-    tags: ["Fantasy", "High Magic", "Airships", "Runic"],
-    likes: "342",
-    views: "1.4k",
-    version: "v1.2",
-    imageUrl:
-      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "world-2",
-    name: "Neo-Babylon Orbital Arcology",
-    owner: "Person 2",
-    category: "Cyberpunk",
-    visibility: "Public",
-    description:
-      "Drenched in holographic rain and corporate intrigue, Neo-Babylon towers fifty kilometers above Earth's poisoned atmosphere.",
-    tags: ["Cyberpunk", "Dystopian", "Megacity", "Synth"],
-    likes: "289",
-    views: "2.1k",
-    version: "v2.0",
-    imageUrl:
-      "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "world-3",
-    name: "Whispering Sylva",
-    owner: "Person 1",
-    category: "High Magic",
-    visibility: "Private",
-    description:
-      "An endless primeval forest interconnected by sentient fungal networks, bioluminescent spirits, and forbidden druidic enclaves.",
-    tags: ["High Magic", "Nature", "Bioluminescent", "Druids"],
-    likes: "95",
-    views: "430",
-    imageUrl:
-      "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "world-4",
-    name: "Aetheric Nebula & Sector 404",
-    owner: "Person 4",
-    category: "Sci-Fi",
-    visibility: "Public",
-    description:
-      "Deep space research stations orbiting an unstable dying star that pulses with temporal radiation, warping time for those within its gravity well.",
-    tags: ["Sci-Fi", "Space Opera", "Cosmic", "Time Travel"],
-    likes: "512",
-    views: "3.8k",
-    imageUrl:
-      "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "world-5",
-    name: "Sunken Monolith of Valthera",
-    owner: "Person 5",
-    category: "Post-Apocalyptic",
-    visibility: "Public",
-    description:
-      "Centuries after the Great Deluge, scavengers and rival factions dive deep into the drowned ruins of a forgotten hyper-advanced civilization.",
-    tags: ["Post-Apocalyptic", "Ruins", "Underwater", "Exploration"],
-    likes: "174",
-    views: "980",
-    imageUrl:
-      "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "world-6",
-    name: "Abyssal Horizon: Dark Void",
-    owner: "Person 6",
-    category: "Cosmic",
-    visibility: "Public",
-    description:
-      "The uncharted perimeter beyond known warp gates, where eldritch leviathans drift silently across derelict star dreadnoughts.",
-    tags: ["Cosmic", "Mystery", "Void", "Horror"],
-    likes: "420",
-    views: "2.6k",
-    imageUrl:
-      "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80",
-  },
-];
 
 const FILTER_TAGS = [
   "All",
@@ -120,20 +32,68 @@ const FILTER_TAGS = [
 ];
 
 export default function HomePage() {
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const { user, isLoading } = useAuth();
   const [selectedFilter, setSelectedFilter] = useState("All");
+  const [allWorlds, setAllWorlds] = useState<WorldItem[]>([]);
+  const [myWorlds, setMyWorlds] = useState<WorldItem[]>([]);
   const navigate = useNavigate();
 
+  // FIXME: use /users/{userId}/world-count
   const activeWorldsCount = useMemo(
-    () => PLACEHOLDER_WORLDS.filter((w) => w.owner === "Person 1").length,
-    [],
+    () => myWorlds.filter((w: WorldItem) => w.creatorId === user!.user_id).length,
+    [myWorlds],
   );
+
+  const formatViewCount = (views: number) => {
+    if (views >= 1_000_000) {
+      return `${(views / 1_000_000).toFixed(1)}m`
+    }
+    if (views >= 1_000) {
+      return `${(views / 1_000).toFixed(1)}k`
+    }
+    return `${views}`
+  }
+
+  const formatWorld = (world: any): WorldItem => ({
+    id: world.world_id,
+    name: world.name,
+    creatorId: world.creator_id,
+    owner: world.username,
+    category: world.genre,
+    visibility: world.is_private ? "Private" : "Public",
+    description: world.description,
+    tags: world.tags,
+    likes: world.likes,
+    views: formatViewCount(world.views),
+    imageUrl: world.image_url,
+    version: world.version_name,
+  });
 
   useEffect(() => {
     if (!isLoading && !user) {
       navigate("/login");
     }
   }, [isLoading, user, navigate]);
+
+  useEffect(() => {
+    fetch(`${API_URL}/worlds`, {
+      credentials: "include"
+    })
+    .then(data => data.json())
+    .then(worlds => {
+      setAllWorlds(worlds["worlds"].map(formatWorld));
+    });
+
+
+    fetch(`${API_URL}/worlds?creator_id=${user!.user_id}&order_by=["created_at"]`, {
+      credentials: "include"
+    })
+    .then(data => data.json())
+    .then(worlds => {
+      setMyWorlds(worlds["worlds"].map(formatWorld));
+    });
+  }, []);
 
   // Filtered worlds for Explore section
   const exploreWorlds = useMemo(() => {
@@ -143,9 +103,9 @@ export default function HomePage() {
       selectedFilter === "Recently Updated" ||
       selectedFilter === "Most Liked"
     ) {
-      return PLACEHOLDER_WORLDS;
+      return allWorlds;
     }
-    return PLACEHOLDER_WORLDS.filter(
+    return allWorlds.filter(
       (w) =>
         w.category.toLowerCase() === selectedFilter.toLowerCase() ||
         w.tags.some((t) => t.toLowerCase() === selectedFilter.toLowerCase()),
@@ -211,7 +171,7 @@ export default function HomePage() {
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-          {PLACEHOLDER_WORLDS.slice(0, 3).map((world) => (
+          {allWorlds.slice(0, 3).map((world) => (
             <WorldCard
               key={world.id}
               name={world.name}
