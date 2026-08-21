@@ -25,20 +25,22 @@
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
-| **7** | **What’s Next** |  |  |  |  |
-| **…** | …..   |  |  |  |  |
+| **1** | What has been completed?  | Low-Fidelity prototypes | NA | Chengye Lis | NA |
+| **2** | What has been completed?  | prototypes for the login and the home page | NA | Yuchen Liu and Henry Shao | NA |
+| **3** | What has been completed?  | search keywords in tags, support order by relevance
+ | NA | Henry Shao | NA |
+| **4** | What is in progress?  | Landing page | NA | Yuchen Liu | NA |
+| **5** | What is in progress?  | Email UI update | NA | Fudong Chen | NA |
+| **6** | What needs improvement?  | Number of world cards displayed per row | NA | NA | NA |
+| **7** | Reminders  |  |  |  |  |
+| **8** | What needs to be completed before the next meeting? | World creation page | NA | NA | NA |
+| **9** | What needs to be completed before the next meeting? | Profile page | NA | NA | NA |
 
 ## In-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** 21/08/2026
+**Time:** 14/08/2026
 
 **Venue:** Merewether Building
 
@@ -49,34 +51,21 @@
 **Apologies:** None
 
 ### Main Discussions
-A early version of demo has been presented to the cilent and got the feedbacks on the UI layouts. Cleared the requirements from the client of the landing page and 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+During tutorial, We discussed each member's individual abilities, assigned XP-role to each person, uploaded Deed-Pool and group contract, and shared the idea for project proposal.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- Group proposal should follow the provided template and use Latex for the final submission to ensure a clear and professional presentation.
+- Requests for new functionality should be created as GitHub Issues, and developers should take responsibility for implementing them by assigning or managing the relevant issues. 
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- For last week, the project preference was discussed.
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+- The whole team will contribute to the project proposal
+- Ruiheng Shao, Yuchen Liu, and Fudong Chen will contribute to the login and the home page.
 
 ## Out-Tutorial Meeting
 
@@ -86,7 +75,7 @@ A early version of demo has been presented to the cilent and got the feedbacks o
 
 **Venue:** https://uni-sydney.zoom.us/j/89291560057
 
-**Meeting Minute Taker:** Yuchen Liu
+**Meeting Minute Taker:** Xieyu Huang
 
 **Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xieyu Huang.
 
@@ -108,9 +97,7 @@ A early version of demo has been presented to the cilent and got the feedbacks o
 
 ### What Happened
 
-- From last week, Chengye Li developed a high-fidelity prototype of the login page and home page
-- From last week, Yuchen Liu developed the login page and its revelant backend connection, as well as docker composition
-- From last week, Ruiheng Shao and Fudong Chen established schema and implement the database
+- For last week, the project preference was discussed.
 
 
 ### What’s Next
@@ -125,45 +112,47 @@ A early version of demo has been presented to the cilent and got the feedbacks o
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 18 August 2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Xieyu Huang
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xiang Li, Xieyu Huang.
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** NA
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+- Login page and home page presentation to the client
+- Client feedback on the UI layout
+- Preferred number of world cards displayed per row
+- Knowledge graph structure and database storage
+- Minimum core deliverables of the project
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- Display four world cards per row
+- Use nodes to represent world entities
+- Use edges to represent relationships between entities
+- Store both nodes and edges in the database
+- Confirm wiki-style entity pages, search functionality, and AI-assisted content generation as the minimum core deliverables
+- Continue development based on the confirmed requirements and client feedback
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- From last week, Chengye Li developed a high-fidelity prototype of the login page and home page
+- From last week, Yuchen Liu developed the login page and its revelant backend connection, as well as docker composition
+- From last week, Ruiheng Shao and Fudong Chen established schema and implement the database
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+The whole team is responsible for completing the slices for presentation before next tutorial.
+Yuchen Liu is responsible for completing the landing page before the next iteration.
+Fudong Chen is responsible for completing the email UI update before the next iteration.
+The whole team is responsible for completing the world creation page before the next iteration.
+The whole team is responsible for completing the profile page before the next iteration.
+The whole team is responsible for improving the number and layout of world cards displayed per row before the next iteration.
 
 # Individual Progress Report
 
@@ -223,10 +212,16 @@ A early version of demo has been presented to the cilent and got the feedbacks o
 
 ## Xieyu Huang (540313453)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Complete the initial sections of the project proposal, including the introduction, objectives, project scope， team roles and responsibilities, the project milestones, and development timeline
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+- Drafted the project introduction
+- Drafted the project objectives
+- Defined the project scope and out-of-scope items
+- Drafted part of the project milestones and timeline
+
+**Blockers to Progress/Issues** NA
 
 
