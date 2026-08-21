@@ -203,12 +203,21 @@ The whole team is responsible for improving the number and layout of world cards
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Contribute to the Project Scope & Proposal Report, especially the Expected Outcomes and Risk Assessment sections.
+- Review the client's feedback and ensure that the project scope and deliverables match the confirmed core requirements.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
 
+- Attended the client meeting and reviewed the feedback on the user interface, knowledge graph, and minimum core deliverables.
+- Contributed to drafting and reviewing Section 5, including the project deliverables and implications.
+- Completed a draft of Section 6, including the main project risks and mitigation strategies.
+- Reviewed the proposal and identified inconsistencies in the project scope, resources, roles, and schedule.
+
+**Blockers to Progress/Issues**
+
+- No major blockers. Some details still require team confirmation, including the exact AI functions, the minimum Git-inspired version-control features, and the final deployment and resource plan.
 
 ## Xieyu Huang (540313453)
 
