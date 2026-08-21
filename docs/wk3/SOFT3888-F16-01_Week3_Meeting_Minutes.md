@@ -12,18 +12,16 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 |  |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 |  |
-| **3**  | Fudong Chen | 540237920 | fche0907 |  |
-| **4**  | Chengye Li | 540016705 | chli0861 |  |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
-| **6**  | Xiang Li | 530216124 | xili7505 |  |
-| **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Manager |
+| **2**  | Yuchen Liu | 540671263 | yliu0603 | Doomsayer |
+| **3**  | Fudong Chen | 540237920 | fche0907 | Tracker |
+| **4**  | Chengye Li | 540016705 | chli0861 | Developer, Manager |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Developer, Manager |
+| **6**  | Xiang Li | 530216124 | xili7505 | Developer, Manager |
+| **7**  | Xieyu Huang | 540313453 | xhua0036 | Developer, Manager |
 | **~~8~~** | — | — | — | — |
 
-Everyone automatically gets the roles of developer and tester
-
-**Submission Date:** DD/MM/2026
+**Submission Date:** 21/08/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
@@ -40,18 +38,18 @@ Everyone automatically gets the roles of developer and tester
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 21/08/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** Merewether Building
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Chengye Li
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** None
 
 ### Main Discussions
-
+A early version of demo has been presented to the cilent and got the feedbacks on the UI layouts. Cleared the requirements from the client of the landing page and 
 *\[What we have discussed during the meeting with client, an example could be found as follows.\]*
 
 * Winnie Bear presented …  
