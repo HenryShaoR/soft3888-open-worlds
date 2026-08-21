@@ -13,7 +13,6 @@ export interface WorldCardProps {
   likes?: number | string;
   views?: number | string;
   version?: string;
-  isLivePreview?: boolean;
   onClick?: () => void;
   className?: string;
 }
@@ -30,7 +29,6 @@ export function WorldCard({
   likes = 0,
   views = 0,
   version = "v1.0",
-  isLivePreview = false,
   onClick,
   className = "",
 }: WorldCardProps) {
@@ -58,7 +56,7 @@ export function WorldCard({
           onClick();
         }
       }}
-      className={`group relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl border border-white/[0.1] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-[#8d74ff]/40 hover:shadow-[0_20px_50px_rgba(141,116,255,0.18)] focus-visible:-translate-y-1 focus-visible:border-[#8d74ff] focus-visible:ring-2 focus-visible:ring-[#8d74ff]/30 outline-none ${
+      className={`group relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.1] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-[#8d74ff]/40 hover:shadow-[0_20px_50px_rgba(141,116,255,0.18)] focus-visible:-translate-y-1 focus-visible:border-[#8d74ff] focus-visible:ring-2 focus-visible:ring-[#8d74ff]/30 outline-none ${
         onClick ? "cursor-pointer" : ""
       } ${className}`}
     >
@@ -67,11 +65,11 @@ export function WorldCard({
         <img
           src={imageUrl}
           alt={name || "World cover"}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+          className="absolute inset-0 h-full w-full rounded-2xl object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           loading="lazy"
         />
       ) : (
-        <div className="absolute inset-0 flex h-full w-full items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#2a174f] via-[#121524] to-[#0a0d14]">
+        <div className="absolute inset-0 flex h-full w-full rounded-2xl items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#2a174f] via-[#121524] to-[#0a0d14]">
           <div className="flex flex-col items-center gap-2 text-center text-[#7d8294] p-4">
             <Sparkles className="h-8 w-8 text-[#8d74ff]/40" />
             <span className="text-xs font-medium">Cover Art Preview</span>
@@ -113,10 +111,10 @@ export function WorldCard({
       </div>
 
       {/* Bottom Floating Information Overlay */}
-      <div className="absolute inset-x-0 bottom-0 z-20 overflow-hidden">
+      <div className="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-b-2xl">
         {/* Layer 1 (Default State): Feathered background gradient + feathered blur edge at the top */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent backdrop-blur-[6px]"
+          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-black/85 via-black/45 to-transparent backdrop-blur-[6px]"
           style={{
             maskImage: "linear-gradient(to top, black 50%, transparent 100%)",
             WebkitMaskImage: "linear-gradient(to top, black 50%, transparent 100%)",
@@ -125,7 +123,7 @@ export function WorldCard({
 
         {/* Layer 2 (Hover State): Smooth transparency transition from transparent to darker background */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#06080e]/98 via-[#06080e]/92 to-[#06080e]/75 backdrop-blur-md opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-[#06080e]/98 via-[#06080e]/92 to-[#06080e]/75 backdrop-blur-md opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
           style={{
             maskImage: "linear-gradient(to top, black 75%, transparent 100%)",
             WebkitMaskImage: "linear-gradient(to top, black 75%, transparent 100%)",
@@ -199,18 +197,6 @@ export function WorldCard({
                 <p className="text-xs leading-relaxed text-[#c3c0ca] line-clamp-2">
                   {cleanSummary}
                 </p>
-
-                {/* Optional Live Preview indicator if active */}
-                {isLivePreview && (
-                  <div className="flex items-center justify-between border-t border-white/[0.08] pt-2 text-[10px] font-bold uppercase tracking-wider text-[#b6a0ff]">
-                    <span className="flex items-center gap-1">
-                      <Sparkles className="h-3 w-3" /> Live Preview
-                    </span>
-                    <span className="text-[#7d8293] lowercase font-normal">
-                      updates in real-time
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
           </div>
@@ -219,3 +205,42 @@ export function WorldCard({
     </article>
   );
 }
+
+export function WorldCardSkeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.08] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] ${className}`}
+    >
+      {/* Background Pulse / Shimmer */}
+      <div className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/[0.03] via-transparent to-white/[0.01] animate-pulse" />
+
+      {/* Top Badges Skeleton */}
+      <div className="absolute left-3.5 top-3.5 z-10">
+        <div className="h-6 w-20 rounded-full bg-white/[0.07] animate-pulse border border-white/5 backdrop-blur-md" />
+      </div>
+      <div className="absolute right-3.5 top-3.5 z-10">
+        <div className="h-6 w-16 rounded-full bg-white/[0.07] animate-pulse border border-white/5 backdrop-blur-md" />
+      </div>
+
+      {/* Center Icon Decoration Placeholder */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <div className="h-10 w-10 rounded-full bg-white/[0.03] animate-pulse" />
+      </div>
+
+      {/* Bottom Content Skeleton */}
+      <div className="absolute inset-x-0 bottom-0 z-20 rounded-b-2xl bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4">
+        <div className="flex items-end justify-between gap-3">
+          <div className="w-2/3 space-y-2">
+            <div className="h-5 w-4/5 rounded-md bg-white/[0.09] animate-pulse" />
+            <div className="h-3.5 w-1/2 rounded-md bg-white/[0.05] animate-pulse" />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="h-5 w-12 rounded-full bg-white/[0.06] animate-pulse" />
+            <div className="h-5 w-12 rounded-full bg-white/[0.06] animate-pulse" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
