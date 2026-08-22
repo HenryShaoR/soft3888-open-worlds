@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { useAuth } from "../../Context";
+import { useAuth, useToast } from "../../Context";
 
 export interface MainLayoutUser {
   userId: number | string | null;
@@ -23,6 +23,7 @@ export default function MainLayout({
   const [searchTerm, setSearchTerm] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user: authUser, logout } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const user: MainLayoutUser | null =
@@ -45,6 +46,22 @@ export default function MainLayout({
   const handleLogout = async () => {
     await logout();
     navigate("/login");
+  };
+
+  const handleCreateWorld = () => {
+    if (!user?.userId) {
+      showToast("You are not logged in", "warning", 6000, {
+        label: "Login",
+        onClick: () => navigate("/login"),
+      });
+      return;
+    }
+
+    if (onCreateWorld) {
+      onCreateWorld();
+    } else {
+      navigate("/worlds/new");
+    }
   };
 
   const navItems = [
@@ -145,7 +162,7 @@ export default function MainLayout({
             {/* Create World Button */}
             <button
               type="button"
-              onClick={onCreateWorld ?? (() => navigate("/worlds/new"))}
+              onClick={handleCreateWorld}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98] cursor-pointer"
             >
               <span>+</span>
@@ -262,11 +279,7 @@ export default function MainLayout({
                 type="button"
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  if (onCreateWorld) {
-                    onCreateWorld();
-                  } else {
-                    navigate("/worlds/new");
-                  }
+                  handleCreateWorld();
                 }}
                 className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
               >

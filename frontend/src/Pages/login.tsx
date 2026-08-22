@@ -11,6 +11,18 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
 
+  const handleContinueAsGuest = () => {
+    setUserSession({
+      user_id: "",
+      username: "Guest",
+      email: "guest@openworld.com",
+      is_active: true,
+    });
+    
+    showToast("Continuing as guest", "success");
+    navigate("/home");
+  };
+
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
 
@@ -555,6 +567,40 @@ export default function LoginPage() {
                 </svg>
 
                 Continue with Google
+              </button>
+
+              {/* Guest */}
+              <button
+                type="button"
+                onClick={handleContinueAsGuest}
+                className="
+                  mt-3 flex w-full items-center justify-center gap-3
+                  rounded-xl
+                  border border-white/[0.08]
+                  bg-white/[0.035]
+                  px-4 py-3.5
+                  text-sm font-medium text-[#c7c3cd]
+                  transition
+                  hover:bg-white/[0.07]
+                  hover:text-white
+                "
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-[18px] w-[18px] shrink-0"
+                  aria-hidden="true"
+                  fill="none"
+                >
+                  <path
+                    d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                  />
+                </svg>
+
+                Continue as Guest
               </button>
 
               {/* Sign up */}
