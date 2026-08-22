@@ -48,7 +48,7 @@ export default function MainLayout({
   };
 
   const navItems = [
-    { label: "Explore", to: "/" },
+    { label: "Explore", to: "/home" },
     { label: "My Worlds", to: "/worlds/mine" },
     { label: "Liked", to: "/worlds/liked" },
     { label: "Recent", to: "/worlds/recent" },
@@ -67,7 +67,7 @@ export default function MainLayout({
         <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-4 px-6 lg:px-10">
           {/* Logo & Navigation */}
           <div className="flex items-center gap-8">
-            <Link to="/" className="flex items-center gap-3 transition hover:opacity-90">
+            <Link to="/home" className="flex items-center gap-3 transition hover:opacity-90">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#865dff] to-[#36bdd0] text-lg font-black text-white shadow-[0_4px_16px_rgba(134,93,255,0.35)]">
                 O
               </span>
@@ -82,7 +82,7 @@ export default function MainLayout({
                 <NavLink
                   key={item.label}
                   to={item.to}
-                  end={item.to === "/"}
+                  end={item.to === "/home"}
                   className={({ isActive }) =>
                     `rounded-lg px-4 py-2 transition duration-150 ${
                       isActive
@@ -175,7 +175,7 @@ export default function MainLayout({
 
                   <div className="py-1">
                     <Link
-                      to="/"
+                      to="/home"
                       className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
                     >
                       Dashboard
@@ -241,7 +241,7 @@ export default function MainLayout({
                 <NavLink
                   key={item.label}
                   to={item.to}
-                  end={item.to === "/"}
+                  end={item.to === "/home"}
                   onClick={() => setIsMobileMenuOpen(false)}
                   className={({ isActive }) =>
                     `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${

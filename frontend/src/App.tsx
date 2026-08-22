@@ -15,8 +15,8 @@ function App() {
     <AuthProvider>
       <ToastProvider>
         <Routes>
+          <Route path="/" element={<LandingPage />} />
           <Route element={<MainLayout />}>
-            <Route path="/" element={<LandingPage />} />
             <Route path="/home" element={<Homepage />} />
             <Route path="/worlds/new" element={<CreateWorldPage />} />
           </Route>
