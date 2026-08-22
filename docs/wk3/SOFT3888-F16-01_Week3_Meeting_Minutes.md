@@ -170,11 +170,22 @@ The whole team is responsible for improving the number and layout of world cards
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+1. Project Prototype, including login page, home page, register page
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+1. Completed the project prototype, login page, home page are all developed, with login page connected to backend.
+2. Complete Feasibility Analysis
+3. Significant rewrite on all sections initial proposal
+4. Transfer document to LaTeX
+5. Complete Acknowledgement of AI
+
+
+**Blockers to Progress/Issues** 
+
+NA
 
 
 ## Fudong Chen (540237920)
