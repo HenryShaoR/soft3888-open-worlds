@@ -12,35 +12,34 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Manager |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 | Doomsayer |
-| **3**  | Fudong Chen | 540237920 | fche0907 | Tracker |
-| **4**  | Chengye Li | 540016705 | chli0861 | Developer, Manager |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Developer, Manager |
-| **6**  | Xiang Li | 530216124 | xili7505 | Developer, Manager |
-| **7**  | Xieyu Huang | 540313453 | xhua0036 | Developer, Manager |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Manager, Developer, Tester |
+| **2**  | Yuchen Liu | 540671263 | yliu0603 | Doomsayer, Developer, Tester |
+| **3**  | Fudong Chen | 540237920 | fche0907 | Tracker, Developer, Tester |
+| **4**  | Chengye Li | 540016705 | chli0861 | Developer, Tester |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Client Liaison, Developer, Tester |
+| **6**  | Xiang Li | 530216124 | xili7505 | Developer, Tester |
+| **7**  | Xieyu Huang | 540313453 | xhua0036 | Developer, Tester |
 | **~~8~~** | — | — | — | — |
 
 **Submission Date:** 21/08/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  | Low-Fidelity prototypes | NA | Chengye Lis | NA |
-| **2** | What has been completed?  | prototypes for the login and the home page | NA | Yuchen Liu and Henry Shao | NA |
-| **3** | What has been completed?  | search keywords in tags, support order by relevance
- | NA | Henry Shao | NA |
-| **4** | What is in progress?  | Landing page | NA | Yuchen Liu | NA |
-| **5** | What is in progress?  | Email UI update | NA | Fudong Chen | NA |
-| **6** | What needs improvement?  | Number of world cards displayed per row | NA | NA | NA |
-| **7** | Reminders  |  |  |  |  |
-| **8** | What needs to be completed before the next meeting? | World creation page | NA | NA | NA |
-| **9** | What needs to be completed before the next meeting? | Profile page | NA | NA | NA |
+| **1** | What has been completed?  | Low-Fidelity prototypes | Use Figma to generate a prototype of UI style and design | Chengye Li | Figma generated code cannot be completed used in the product |
+| **2** | What has been completed?  | prototypes for the login and the home page | Implement frontend using React | Yuchen Liu and Henry Shao | NA |
+| **2** | What has been completed?  | Feature: send email | Using Gmail account, conenct to the stmp service in our code base | Yuchen Liu,  Henry Shao, Fudong Chen | We need to use personal account and there is rate limit for that |
+| **3** | What has been completed?  | Database transformation | Transfer database form localhost to supabase | Henry Shao | Couldn't connect to the database using direct connection string  |
+| **4** | What is in progress?  | Email UI update | Write a formal and friendly message for user who use our system | Fudong Chen | NA |
+| **5** | What needs improvement?  | Number of world cards displayed per row | world displayed for each row should be adjusted to four | NA | NA |
+| **6** | Reminders  | supabase transfermation | everyone needs to switch to supabase in their code base | Everyone | NA |
+| **7** | What needs to be completed before the next meeting? | World creation page | Show the world creation page and its functionality to client | Henry Shao, Yuchen Liu | NA |
+| **8** | What needs to be completed before the next meeting? | Profile page | NA | Henry Shao | NA |
 
 ## In-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** 14/08/2026
+**Time:** 21/08/2026
 
 **Venue:** Merewether Building
 
@@ -61,11 +60,14 @@ During tutorial, We discussed each member's individual abilities, assigned XP-ro
 ### What Happened
 
 - For last week, the project preference was discussed.
+- Assign the github issue for gruop memeber
+- Review the project proposal
 
 ### What’s Next
 
 - The whole team will contribute to the project proposal
 - Ruiheng Shao, Yuchen Liu, and Fudong Chen will contribute to the login and the home page.
+- Everyone should proofread the proposal and proposed any change in Teams
 
 ## Out-Tutorial Meeting
 
@@ -98,6 +100,7 @@ During tutorial, We discussed each member's individual abilities, assigned XP-ro
 ### What Happened
 
 - For last week, the project preference was discussed.
+- Divide the work for presentation and slides
 
 
 ### What’s Next
@@ -106,7 +109,7 @@ During tutorial, We discussed each member's individual abilities, assigned XP-ro
 - Fudong Chen will complete the register page
 - Ruiheng Shao will help the development team to get familiarise with the development framework, including Docker, Regis, React and Typescript
 - Yuchen Liu will complete the send email functionality
-
+- Each gruop memeber should claim one part to present and finish the slides.
 
 ## Client Meeting
 
