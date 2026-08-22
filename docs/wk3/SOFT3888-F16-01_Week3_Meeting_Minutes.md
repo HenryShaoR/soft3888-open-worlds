@@ -161,11 +161,34 @@ The whole team is responsible for improving the number and layout of world cards
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+
+- Implement database schema for users to support user register and login.
+- Implement world creation page.
+- Implement logout functionality.
 
 **Progress Made** *\[What progress was made? Are the goals satisfied?\]*
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+- Defined schema for users and worlds to support authentication and world storage and search ups.
+- Created world creation page to collect attributes and image of a new world.
+    - Implemented image upload functionality to upload world image (and entity images in later iterations).
+    - Designed hardcoded templates for world description.
+- Created database in Supabase.
+- Created endpoint documentation for all current endpoints to define the inputs and outputs/errors.
+- Designed world cards and used it in the home page.
+- Replaced home page worlds placeholder with actual worlds from the database.
+- Updated home page UI to display more world cards and simplified world tag filtering UI.
+- Desigend MainLayout to avoid repeatedly including the header bar in every pages. 
+- Implemented AuthContext to centralise authentication management across pages.
+- Implemented logout functionality.
+- Wrote deployment section.
+- Rewrote objectives to be SMART without using tables.
+- Rewrite/rephrase on all sections initial proposal.
+- Transfer document to LaTeX.
+
+**Blockers to Progress/Issues** 
+
+Unable to connect to Supabase using the provided direct connection string. Resolved by using the transaction pooler connection string instead.
 
 
 ## Yuchen Liu (540761263)
