@@ -213,12 +213,19 @@ NA
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** *  
+- Implement sending email moudules that can be used in Register and Forget password functionality.
+- Hash the password
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** *  
+- Add one textbox to frontend for user to entering verification code.
+- Write code to put the verification code and user credentail to Redis, supporting automatic deletion in 5 minutes
+- Redesign the forget password functionality to reuse my send email moudules
+- Hash the password using sha256 before storing into the db
+- change the api_log decorator to make sure all the password is store after hashing in system log
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues** *  
+- When coding the Redis moudules for verification code usage, I need to offer two different mode, one for consuming the code and other for just simply check if the code is correct. These two stregty will corresponding to different scenario when using the code
 
 ## Chengye Li (540016705)
 
