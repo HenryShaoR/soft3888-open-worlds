@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom'
 import './index.css'
 import { MainLayout } from './Components/Layout';
 import Homepage from './Pages/home';
+import LandingPage from './Pages/landing';
 import LoginPage from './Pages/login';
 import RegisterPage from './Pages/register';
 import { AuthProvider, ToastProvider } from './Context';
@@ -14,8 +15,9 @@ function App() {
     <AuthProvider>
       <ToastProvider>
         <Routes>
+          <Route path="/" element={<LandingPage />} />
           <Route element={<MainLayout />}>
-            <Route path="/" element={<Homepage />} />
+            <Route path="/home" element={<Homepage />} />
             <Route path="/worlds/new" element={<CreateWorldPage />} />
           </Route>
           <Route path="/login" element={<LoginPage />} />
@@ -28,4 +30,3 @@ function App() {
 }
 
 export default App
-
