@@ -41,7 +41,7 @@ export default function LoginPage() {
           setUserSession(data.user);
         }
         showToast("Logged in successfully!", "success");
-        navigate("/");
+        navigate("/home");
       }
     } catch (error) {
       console.error("Login request failed:", error);
