@@ -1,16 +1,24 @@
 import { useEffect, useRef } from 'react';
-import { Routes, Route, useNavigate } from 'react-router-dom'
-import './index.css'
+import { Routes, Route, useNavigate } from 'react-router-dom';
+import { AuthProvider, ToastProvider, useAuth, useToast } from './Context';
+import './index.css';
 import { MainLayout } from './Components/Layout';
 import Homepage from './Pages/home';
 import LandingPage from './Pages/landing';
 import LoginPage from './Pages/login';
 import RegisterPage from './Pages/register';
-import { AuthProvider, ToastProvider, useAuth, useToast } from './Context';
 import ForgotPasswordPage from './Pages/forgotPassword';
 import CreateWorldPage from './Pages/createWorld';
+import ProfilePage from './Pages/profile';
+import ViewWorldPage from './Pages/viewWorld';
 
-function RequireLogIn({ children }: { children: React.ReactNode }) {
+function RequireLogIn({
+  children,
+  message = "Log in to create a new world.",
+}: {
+  children: React.ReactNode;
+  message?: string;
+}) {
   const { user, isLoading } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -24,9 +32,9 @@ function RequireLogIn({ children }: { children: React.ReactNode }) {
     }
 
     hasRedirected.current = true;
-    showToast("Log in to create a new world.", "warning");
+    showToast(message, "warning");
     navigate("/home", { replace: true });
-  }, [navigate, shouldRedirect, showToast]);
+  }, [message, navigate, shouldRedirect, showToast]);
 
   if (isLoading || shouldRedirect) {
     return null;
@@ -34,7 +42,6 @@ function RequireLogIn({ children }: { children: React.ReactNode }) {
 
   return children;
 }
-import ViewWorldPage from './Pages/viewWorld';
 
 function App() {
   return (
@@ -47,6 +54,7 @@ function App() {
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
+            <Route path="/profile" element={<RequireLogIn message="Log in to view your profile."><ProfilePage /></RequireLogIn>}/>
           </Route>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

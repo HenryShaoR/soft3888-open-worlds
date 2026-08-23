@@ -23,6 +23,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`POST /reset-password`](#post-reset-password)
 - [Users](#users)
   - [`GET /users/me`](#get-usersme)
+  - [`PATCH /users/me`](#patch-usersme)
 - [Worlds](#worlds)
   - [`POST /worlds/new`](#post-worldsnew)
   - [`GET /worlds/`](#get-worlds)
@@ -73,6 +74,7 @@ interface User {
   username: string;
   email: string;
   phone: string | null;
+  dob: string | null;           // YYYY-MM-DD
   first_name: string | null;
   last_name: string | null;
   is_active: boolean;
@@ -136,6 +138,7 @@ type CodePurpose = "register" | "reset";
 | **Auth** | `GET` | [`/logout`](#get-logout) | Cookie | Invalidate session and clear cookie |
 | **Auth** | `POST` | [`/reset-password`](#post-reset-password) | No | Reset password using email verification code |
 | **Users** | `GET` | [`/users/me`](#get-usersme) | **Yes** | Fetch profile of the logged-in user |
+| **Users** | `PATCH` | [`/users/me`](#patch-usersme) | **Yes** | Update the logged-in user's editable profile fields |
 | **Worlds** | `POST` | [`/worlds/new`](#post-worldsnew) | **Yes** | Create a new world |
 | **Worlds** | `GET` | [`/worlds/`](#get-worlds) | **Yes** | Query and filter worlds (keyword, tags, genre, sort, pagination) |
 | **Worlds** | `GET` | [`/worlds/{world_id}`](#get-worldsworld_id) | **Yes** | Get world details by ID |
@@ -444,6 +447,7 @@ Retrieves the full profile metadata of the currently authenticated user.
       username: "john_doe",
       email: "john@example.com",
       phone: "+61400000000",
+      dob: "1999-05-04",
       first_name: "John",
       last_name: "Doe",
       is_active: true,
@@ -458,6 +462,79 @@ Retrieves the full profile metadata of the currently authenticated user.
   ```typescript
   {
     error: "Missing Access Token" // or "Invalid Access Token" or "Invalid session user"
+  }
+  ```
+
+---
+
+### `PATCH /users/me`
+
+Updates the editable fields on the authenticated user's own profile.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+
+#### Request Body
+
+Every field is optional; only the keys present in the body are written. Passing
+`null` or a blank string on an optional field clears the column.
+
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `username` | `string` | Letters, numbers, `-` and `_` only; 1-32 characters; must be unique |
+| `phone` | `string \| null` | Up to 20 characters; must be unique |
+| `dob` | `string \| null` | `YYYY-MM-DD`; cannot be in the future or before 1900 |
+| `first_name` | `string \| null` | Up to 64 characters |
+| `last_name` | `string \| null` | Up to 64 characters |
+
+`email` is **not** editable: it identifies the account and receives every
+verification code. Sending it is rejected rather than silently ignored.
+
+```typescript
+{
+  username: "john_doe",
+  phone: "+61400000000",
+  dob: "1999-05-04",
+  first_name: "John",
+  last_name: "Doe"
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Profile updated. Returns the full refreshed user object.
+  ```typescript
+  {
+    updated: true,
+    user: { /* same shape as GET /users/me */ }
+  }
+  ```
+
+- **`400 Bad Request`**: Validation failure, an attempt to change `email`, or no editable field supplied.
+  ```typescript
+  {
+    updated: false,
+    field: "username" | "phone" | "dob" | "first_name" | "last_name" | "email",
+    message: "Username cannot be empty"
+  }
+  ```
+
+- **`401 Unauthorized`**: Missing/expired session, or the session user no longer exists.
+
+- **`403 Forbidden`**: Guest sessions have no profile to edit.
+  ```typescript
+  {
+    updated: false,
+    message: "Guests have no profile to edit"
+  }
+  ```
+
+- **`409 Conflict`**: The username or phone number already belongs to another account.
+  ```typescript
+  {
+    updated: false,
+    field: "username" | "phone",
+    message: "Username is taken"
   }
   ```
 
