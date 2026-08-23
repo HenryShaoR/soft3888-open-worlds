@@ -1,0 +1,86 @@
+export interface PresetCover {
+  id: string;
+  name: string;
+  genre: string;
+  url: string;
+}
+
+export const PRESET_COVERS: PresetCover[] = [
+  {
+    id: "cosmic-nebula",
+    name: "Aetheric Nebula",
+    genre: "Sci-Fi",
+    url: "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    id: "cyber-city",
+    name: "Neo Neon Metropolis",
+    genre: "Cyberpunk",
+    url: "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    id: "fantasy-castle",
+    name: "Citadel of Storms",
+    genre: "Fantasy",
+    url: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    id: "mystic-forest",
+    name: "Whispering Sylva",
+    genre: "High Magic",
+    url: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    id: "apocalypse-ruins",
+    name: "Sunken Monolith",
+    genre: "Post-Apocalyptic",
+    url: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=1200&q=80",
+  },
+  {
+    id: "deep-void",
+    name: "Abyssal Horizon",
+    genre: "Cosmic",
+    url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80",
+  },
+];
+
+export const CATEGORIES = [
+  "Fantasy",
+  "Sci-Fi",
+  "Cyberpunk",
+  "High Magic",
+  "Space Opera",
+  "Post-Apocalyptic",
+  "Steampunk",
+  "Dark Fantasy",
+  "Solarpunk",
+  "Mystery & Noir",
+  "Mythology",
+  "Custom",
+];
+
+export const NAME_INSPIRATIONS = [
+  "Aethelgard: The Shattered Realm",
+  "Neo-Babylon Orbital Arcology",
+  "The Whispering Spires of Vael",
+  "Chronos Rift: Sector 404",
+  "Eldermoor: The Sunken Kingdom",
+  "Solaria: Citadel of Glass",
+  "The Abyssal Marches",
+  "Hyperion Dawn: Frontier 9",
+  "Valthera: Age of Ash & Iron",
+  "Obsidian Void: The Silent Fleet",
+  "Sylvanna: The Living Canopy",
+  "Kryptos 7: The Cybernetic Wasteland",
+];
+
+export const DEFAULT_LORE = `# Welcome to Your Realm
+
+## Overview
+Describe the core identity of this world. What makes its landscapes, civilizations, and stories unique?
+
+## The World at a Glance
+- **Climate & Environment**: Twin suns, floating archipelagos, or neon-drenched megacities.
+- **Dominant Power**: The Sovereign Concordat or Guild of Navigators.
+- **The Core Conflict**: A scarcity of aether crystals or an impending stellar convergence.
+`;

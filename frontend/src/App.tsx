@@ -45,6 +45,7 @@ function App() {
           <Route element={<MainLayout />}>
             <Route path="/home" element={<Homepage />} />
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
+            <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
           </Route>
           <Route path="/login" element={<LoginPage />} />
