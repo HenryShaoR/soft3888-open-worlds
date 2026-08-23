@@ -477,5 +477,85 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 400)
 
 
+class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_delete_world_success(self):
+        cursor = FakeCursor(returned_world={"creator_id": 1})
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.delete_world(request=request)
+
+        self.assertEqual(response, {"success": True})
+        self.assertEqual(len(cursor.queries), 2)
+
+        # Verify SELECT query
+        select_query, select_params = cursor.queries[0]
+        self.assertIn("SELECT creator_id", select_query)
+        self.assertIn("FROM worlds", select_query)
+        self.assertEqual(select_params, (42,))
+
+        # Verify DELETE query
+        delete_query, delete_params = cursor.queries[1]
+        self.assertIn("DELETE FROM worlds", delete_query)
+        self.assertEqual(delete_params, (42,))
+        self.assertEqual(connection.commit_count, 1)
+
+    async def test_delete_world_returns_401_for_guest_user(self):
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
+        response = await worlds.delete_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
+
+    async def test_delete_world_missing_or_invalid_id(self):
+        # Missing world_id
+        request_missing = FakeRequest(user_id=1, path_params={})
+        response_missing = await worlds.delete_world(request=request_missing)
+        self.assertIsInstance(response_missing, JSONResponse)
+        self.assertEqual(response_missing.status_code, 400)
+        self.assertEqual(json.loads(response_missing.body), {"error": "Missing/invalid world ID"})
+
+        # Non-numeric world_id
+        request_invalid = FakeRequest(user_id=1, path_params={"world_id": "invalid_id"})
+        response_invalid = await worlds.delete_world(request=request_invalid)
+        self.assertIsInstance(response_invalid, JSONResponse)
+        self.assertEqual(response_invalid.status_code, 400)
+        self.assertEqual(json.loads(response_invalid.body), {"error": "Missing/invalid world ID"})
+
+    async def test_delete_world_not_found(self):
+        cursor = FakeCursor(returned_world=None)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "999"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.delete_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(connection.commit_count, 0)
+
+    async def test_delete_world_forbidden_for_non_creator(self):
+        cursor = FakeCursor(returned_world={"creator_id": 99})  # Belongs to creator 99
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})  # Requester is user 1
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.delete_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            json.loads(response.body),
+            {"error": "You are not authorized to delete this world"},
+        )
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(connection.commit_count, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
+

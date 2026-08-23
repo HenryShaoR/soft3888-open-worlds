@@ -120,6 +120,12 @@ async def get_world(request: Request):
 async def delete_world(request: Request):
     user_id = request.state.user_id
 
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
     try:
         world_id = int(request.path_params["world_id"])
     except (KeyError, ValueError, TypeError):

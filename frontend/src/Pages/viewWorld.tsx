@@ -263,12 +263,24 @@ export default function ViewWorldPage() {
     if (!world || !isDeleteConfirmed) return;
     setIsDeleteModalOpen(false);
     setDeleteConfirmText("");
-    fetch(`${API_URL}/worlds/${world.world_id}`, {
-      method: "DELETE",
-      credentials: "include",
-    });
-    showToast(`Realm "${world.name}" deleted`, "info");
-    navigate("/home");
+    try {
+      const response = await fetch(`${API_URL}/worlds/${world.world_id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        showToast(data.error || `Failed to delete realm (Status ${response.status})`, "error");
+        return;
+      }
+
+      showToast(`Realm "${world.name}" deleted`, "info");
+      navigate("/home");
+    } catch (err) {
+      console.error("Delete world error:", err);
+      showToast("Network error while deleting realm. Please check your connection.", "error");
+    }
   };
 
 
