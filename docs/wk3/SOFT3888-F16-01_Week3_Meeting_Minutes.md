@@ -167,7 +167,7 @@ The whole team is responsible for improving the number and layout of world cards
 - Implement world creation page.
 - Implement logout functionality.
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
 
 - Defined schema for users and worlds to support authentication and world storage and search ups.
 - Created world creation page to collect attributes and image of a new world.
@@ -229,11 +229,18 @@ NA
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Finish the proposal with teams
+- Find a solution of recommandation engine
+- Update prototype based on the requirements
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- Impelment the Reset password function
+- Implement the confirmation email sending after reseting the password
+- Worked on group project proposal
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- None
 
 
 ## Xuhao Qiu (540254949)
