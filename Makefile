@@ -1,4 +1,4 @@
-.PHONY: all frontend backend logs test clean
+.PHONY: all frontend backend redis logs test clean
 
 BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
 
@@ -12,10 +12,13 @@ frontend: .npm-installed
 	touch $@
 
 backend: .backend-built
-	docker compose -f backend/docker-compose.yml up backend
+	docker compose -f backend/docker-compose.yml up --no-deps backend
 
-.backend-built: $(BACKEND_FILES) backend/docker-compose.yml
-	docker compose -f backend/docker-compose.yml up --build --force-recreate --always-recreate-deps -d backend
+redis:
+	docker compose -f backend/docker-compose.yml up -d --no-recreate redis
+
+.backend-built: $(BACKEND_FILES) backend/docker-compose.yml | redis
+	docker compose -f backend/docker-compose.yml up --build --no-deps -d backend
 	touch $@
 
 test:
