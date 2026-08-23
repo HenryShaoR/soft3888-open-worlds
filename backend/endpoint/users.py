@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 
 from database import database
 from utils.logger import log_endpoint
-from utils.session import require_session
+from utils.session import GUEST_EMAIL, GUEST_USERNAME, require_session
 
 
 router = APIRouter()
@@ -14,6 +14,16 @@ router = APIRouter()
 @require_session
 async def get_current_user(request: Request):
     user_id = request.state.user_id
+
+    if getattr(request.state, "is_guest", False):
+        return {
+            "user": {
+                "user_id": None,
+                "username": GUEST_USERNAME,
+                "email": GUEST_EMAIL,
+                "is_guest": True,
+            },
+        }
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:

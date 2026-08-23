@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse
 from database.redis import redis
 
 SESSION_EXPIRATION = 3600
+GUEST_USERNAME = "Guest"
+GUEST_EMAIL = "guest@openworld.local"
 
 
 def use_session_id(func: Callable) -> Callable:
@@ -22,12 +24,13 @@ def use_session_id(func: Callable) -> Callable:
     return wrapper
 
 
-def create_session(user_id: int, username: str | None = None) -> str:
+def create_session(user_id: int | None, username: str | None = None, is_guest: bool = False) -> str:
     session_id = str(uuid.uuid4())
     session_id_hash = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
     session_data = {
         "user_id": user_id,
         "username": username,
+        "is_guest": is_guest,
     }
     redis.set(f"session:{session_id_hash}", json.dumps(session_data), ex=SESSION_EXPIRATION)
     return session_id
@@ -63,13 +66,28 @@ def get_session(key: str) -> dict[str, Any] | None:
     if isinstance(session_data, int):
         return {"user_id": session_data}
 
-    try:
-        return {
-            "user_id": int(session_data["user_id"]),
-            "username": session_data.get("username"),
-        }
-    except (KeyError, ValueError, TypeError):
+    if not isinstance(session_data, dict) or "user_id" not in session_data:
         return None
+
+    user_id = session_data["user_id"]
+    is_guest = bool(session_data.get("is_guest"))
+
+    if user_id is None and is_guest:
+        return {
+            "user_id": None,
+            "username": session_data.get("username") or GUEST_USERNAME,
+            "is_guest": True,
+        }
+
+    try:
+        user_id = int(user_id)
+    except (ValueError, TypeError):
+        return None
+
+    return {
+        "user_id": user_id,
+        "username": session_data.get("username"),
+    }
 
 
 def get_user_id(session_id: str) -> int | None:
@@ -118,6 +136,7 @@ def require_session(func: Callable) -> Callable:
 
         request.state.user_id = session_data["user_id"]
         request.state.username = session_data.get("username")
+        request.state.is_guest = bool(session_data.get("is_guest"))
 
         func_kwargs = dict(kwargs)
         if not has_req and not has_var_kw:

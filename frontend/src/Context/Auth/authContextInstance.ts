@@ -1,9 +1,10 @@
 import { createContext } from "react";
 
 export interface User {
-  user_id: number | string;
+  user_id: number | string | null;
   username: string;
   email: string;
+  is_guest?: boolean;
   phone?: string | null;
   first_name?: string | null;
   last_name?: string | null;

@@ -8,7 +8,12 @@ from utils.email import send_email
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
-from utils.session import create_session, require_session, invalidate_session
+from utils.session import (
+    GUEST_EMAIL,
+    GUEST_USERNAME,
+    create_session,
+    invalidate_session,
+)
 from utils.email_verifier import (
     CODE_EXPIRATION,
     PURPOSE_REGISTER,
@@ -356,6 +361,36 @@ async def login(request: Request, background_tasks: BackgroundTasks):
                                     "email": user["email"],
                                 },
                             })
+    response.set_cookie(
+        key="access_token",
+        value=session_id,
+        httponly=True,
+        secure=https_enabled(),
+        samesite="lax",
+        path="/"
+    )
+
+    return response
+
+
+@router.post("/login/guest")
+@log_endpoint
+async def login_guest(request: Request, background_tasks: BackgroundTasks):
+    session_id = create_session(None, GUEST_USERNAME, is_guest=True)
+
+    response = JSONResponse(
+        status_code=200,
+        content={
+            "authenticated": True,
+            "guest": True,
+            "user": {
+                "user_id": None,
+                "username": GUEST_USERNAME,
+                "email": GUEST_EMAIL,
+                "is_guest": True,
+            },
+        },
+    )
     response.set_cookie(
         key="access_token",
         value=session_id,

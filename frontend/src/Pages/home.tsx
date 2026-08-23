@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useRef, useCallback, type ReactNode } fro
 import { useNavigate } from "react-router-dom";
 import { Sparkles, Compass, Plus, RotateCcw, ChevronDown, Check, Tag } from "lucide-react";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
-import { useAuth } from "../Context";
+import { useAuth, useToast } from "../Context";
 
 export interface WorldItem {
   id: string;
@@ -219,6 +219,7 @@ function EmptyExploreWorldsPlaceholder({
 export default function HomePage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const { user, isLoading } = useAuth();
+  const { showToast } = useToast();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [selectedTag, setSelectedTag] = useState("All");
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
@@ -251,6 +252,18 @@ export default function HomePage() {
       navigate("/login");
     }
   }, [isLoading, user, navigate]);
+
+  const handleCreateWorld = useCallback(() => {
+    if (!user?.user_id) {
+      showToast("You are not logged in", "warning", 6000, {
+        label: "Login",
+        onClick: () => navigate("/login"),
+      });
+      return;
+    }
+
+    navigate("/worlds/new");
+  }, [navigate, showToast, user?.user_id]);
 
   useEffect(() => {
     fetch(`${API_URL}/worlds`, {
@@ -404,7 +417,7 @@ export default function HomePage() {
             ))}
           </HorizontalScrollContainer>
         ) : myWorlds.length === 0 ? (
-          <EmptyMyWorldsPlaceholder onForge={() => navigate("/worlds/new")} />
+          <EmptyMyWorldsPlaceholder onForge={handleCreateWorld} />
         ) : (
           <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
             {myWorlds.map((world) => (
@@ -420,7 +433,7 @@ export default function HomePage() {
                 views={world.views}
                 version={world.version}
                 imageUrl={world.imageUrl}
-                onClick={() => navigate("/worlds/new")}
+                onClick={handleCreateWorld}
               />
             ))}
           </HorizontalScrollContainer>
@@ -556,7 +569,7 @@ export default function HomePage() {
                 views={world.views}
                 version={world.version}
                 imageUrl={world.imageUrl}
-                onClick={() => navigate("/worlds/new")}
+                onClick={handleCreateWorld}
               />
             ))}
           </HorizontalScrollContainer>
@@ -565,7 +578,6 @@ export default function HomePage() {
     </div>
   );
 }
-
 
 
 

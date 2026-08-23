@@ -16,6 +16,13 @@ router = APIRouter()
 @require_session
 async def create_world(request: Request):
     user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
     payload = await request.json()
 
     try:
@@ -95,7 +102,7 @@ async def get_world(request: Request):
             content={"error": "Unable to find the world"},
         )
 
-    if world["creator_id"] != user_id:
+    if world["is_private"] and world["creator_id"] != user_id:
         return JSONResponse(
             status_code=403,
             content={"error": "You are not authorized to access this world"},
