@@ -199,9 +199,9 @@ Unable to connect to Supabase using the provided direct connection string. Resol
 
 **Progress Made** 
 
-1. Completed the project prototype, login page, home page are all developed, with login page connected to backend.
+1. Completed the project prototype, login page, home page are all developed
 2. Complete Feasibility Analysis
-3. Significant rewrite on all sections initial proposal
+3. Review the proposal, add comment and rewrite some sections
 4. Transfer document to LaTeX
 5. Complete Acknowledgement of AI
 
@@ -219,7 +219,7 @@ NA
 
 **Progress Made** *  
 - Add one textbox to frontend for user to entering verification code.
-- Write code to put the verification code and user credentail to Redis, supporting automatic deletion in 5 minutes
+- Write code to put the verification code and user credential to Redis, supporting automatic deletion in 5 minutes
 - Redesign the forget password functionality to reuse my send email moudules
 - Hash the password using sha256 before storing into the db
 - change the api_log decorator to make sure all the password is store after hashing in system log
