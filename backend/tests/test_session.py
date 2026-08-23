@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from database import database
 from utils.logger import log_endpoint
 from utils.session import (
+    GUEST_USERNAME,
     SESSION_EXPIRATION,
     create_session,
     extend_session,
@@ -130,6 +131,21 @@ class TestSessionHelpers(unittest.TestCase):
                 "username": "alice",
             },
         )
+
+    def test_create_session_stores_guest_session(self):
+        session_id = create_session(None, GUEST_USERNAME, is_guest=True)
+
+        session_data = get_session(session_id)
+
+        self.assertEqual(
+            session_data,
+            {
+                "user_id": None,
+                "username": GUEST_USERNAME,
+                "is_guest": True,
+            },
+        )
+        self.assertIsNone(get_user_id(session_id))
 
     def test_get_session_accepts_legacy_integer_session(self):
         session_id = "legacy-session-id"
@@ -247,6 +263,28 @@ class TestRequireSessionDecorator(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(status, 200)
         self.assertIn(b'"user_id":123', body)
+
+    async def test_require_session_with_guest_cookie_sets_guest_state(self):
+        session_id = create_session(None, GUEST_USERNAME, is_guest=True)
+        app = FastAPI()
+
+        @app.get("/guest-profile")
+        @require_session
+        async def guest_profile(request: Request):
+            return {
+                "user_id": request.state.user_id,
+                "username": request.state.username,
+                "is_guest": request.state.is_guest,
+            }
+
+        status, body = await self._call_asgi(
+            app, "GET", "/guest-profile", cookies={"access_token": session_id}
+        )
+
+        self.assertEqual(status, 200)
+        self.assertIn(b'"user_id":null', body)
+        self.assertIn(b'"username":"Guest"', body)
+        self.assertIn(b'"is_guest":true', body)
 
     async def test_require_session_without_request_param_in_endpoint(self):
         session_id = create_session(777)

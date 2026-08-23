@@ -23,7 +23,7 @@ class FakeRequest:
     def __init__(
         self,
         payload: dict[str, Any] | None = None,
-        user_id: int = 1,
+        user_id: int | None = 1,
         query_params: dict[str, str] | None = None,
         path_params: dict[str, Any] | None = None,
     ):
@@ -140,6 +140,15 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, JSONResponse)
         self.assertEqual(response.status_code, 400)
 
+    async def test_create_world_returns_401_for_guest_user(self):
+        request = FakeRequest(payload={"name": "Guest Draft"}, user_id=None)
+
+        response = await worlds.create_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
+
 
 class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_get_world_success(self):
@@ -207,6 +216,43 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         cursor = FakeCursor(returned_world=world_row)
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})  # Requester is user 1
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            json.loads(response.body),
+            {"error": "You are not authorized to access this world"},
+        )
+
+    async def test_get_world_allows_guest_to_access_public_world(self):
+        world_row = {
+            "world_id": 42,
+            "name": "Public World",
+            "creator_id": 99,
+            "is_private": False,
+        }
+        cursor = FakeCursor(returned_world=world_row)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertEqual(response, {"world": world_row})
+
+    async def test_get_world_forbids_guest_from_private_world(self):
+        world_row = {
+            "world_id": 42,
+            "name": "Private World",
+            "creator_id": 99,
+            "is_private": True,
+        }
+        cursor = FakeCursor(returned_world=world_row)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
 
         with patch.object(worlds.database, "get_db", return_value=connection):
             response = await worlds.get_world(request=request)
