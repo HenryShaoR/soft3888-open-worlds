@@ -9,9 +9,80 @@ from typing import Any, Callable
 from fastapi import BackgroundTasks, Request
 from psycopg.types.json import Jsonb
 
-import db
+from database import database
+from utils.hashing import hash_password, hash_long_string
 
 logger = logging.getLogger("api_logger")
+
+# Credentials that must never reach api_logs in the clear. A verification code
+# is short-lived, but while it is live it is enough to reset an account.
+SENSITIVE_FIELDS = ("password", "code")
+
+MAX_LOG_FIELD_LENGTH = 200
+LOG_PREVIEW_LENGTH = 100
+
+
+def is_already_hashed(s: str, preview_length: int = LOG_PREVIEW_LENGTH) -> bool:
+    """Check if a string was already truncated and hashed by truncate_long_fields."""
+    expected_len = 6 + 64 + 1 + preview_length + 3 + preview_length
+    if len(s) == expected_len and s.startswith("_hash:"):
+        hex_part = s[6:70]
+        if (
+            s[70] == ";"
+            and all(c in "0123456789abcdef" for c in hex_part)
+            and s[71 + preview_length : 71 + preview_length + 3] == "..."
+        ):
+            return True
+    return False
+
+
+def truncate_long_fields(
+    data: Any,
+    max_length: int = MAX_LOG_FIELD_LENGTH,
+    preview_length: int = LOG_PREVIEW_LENGTH,
+) -> Any:
+    """Recursively truncate long string fields in payloads/responses for logging.
+
+    If a string exceeds max_length characters, it is recorded as:
+    _hash:<sha256>;<first 100 chars>...<last 100 chars>
+    """
+    if isinstance(data, str):
+        if len(data) > max_length:
+            if is_already_hashed(data, preview_length):
+                return data
+            return hash_long_string(data, preview_length=preview_length)
+        return data
+    if isinstance(data, dict):
+        return {k: truncate_long_fields(v, max_length, preview_length) for k, v in data.items()}
+    if isinstance(data, list):
+        return [truncate_long_fields(item, max_length, preview_length) for item in data]
+    if isinstance(data, tuple):
+        return tuple(truncate_long_fields(item, max_length, preview_length) for item in data)
+    if isinstance(data, set):
+        return {truncate_long_fields(item, max_length, preview_length) for item in data}
+    if isinstance(data, Jsonb):
+        transformed = truncate_long_fields(data.obj, max_length, preview_length)
+        if transformed == data.obj:
+            return data
+        return Jsonb(transformed)
+    return data
+
+
+def hash_sensitive_fields(payload: Any) -> Any:
+    """Replace every credential in the payload with its SHA-256 digest.
+
+    api_logs stores the raw request body, so without this the password and
+    verification code submitted to /register, /login and /reset-password would
+    be persisted verbatim.
+    """
+    if not isinstance(payload, dict):
+        return payload
+
+    hashed = dict(payload)
+    for field in SENSITIVE_FIELDS:
+        if isinstance(hashed.get(field), str):
+            hashed[field] = hash_password(hashed[field])
+    return hashed
 
 
 def insert_api_log(
@@ -28,21 +99,23 @@ def insert_api_log(
     try:
         payload_jsonb = None
         if payload is not None:
-            if isinstance(payload, Jsonb):
-                payload_jsonb = payload
+            processed_payload = truncate_long_fields(payload)
+            if isinstance(processed_payload, Jsonb):
+                payload_jsonb = processed_payload
             else:
-                payload_jsonb = Jsonb(payload)
+                payload_jsonb = database.to_jsonb(processed_payload)
 
         response_jsonb = None
         if response is not None:
-            if isinstance(response, Jsonb):
-                response_jsonb = response
-            elif isinstance(response, (dict, list, int, float, bool, str)):
-                response_jsonb = Jsonb(response)
+            processed_response = truncate_long_fields(response)
+            if isinstance(processed_response, Jsonb):
+                response_jsonb = processed_response
+            elif isinstance(processed_response, (dict, list, int, float, bool, str)):
+                response_jsonb = database.to_jsonb(processed_response)
             else:
-                response_jsonb = Jsonb({"_string_response": str(response)})
+                response_jsonb = database.to_jsonb({"_string_response": str(processed_response)})
 
-        with db.get_db() as conn:
+        with database.get_db() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
@@ -113,7 +186,7 @@ def log_endpoint(func: Callable) -> Callable:
         background_tasks: BackgroundTasks | None = kwargs.get("background_tasks")
 
         created_at = datetime.now(timezone.utc)
-        payload = await _extract_request_payload(request)
+        payload = truncate_long_fields(hash_sensitive_fields(await _extract_request_payload(request)))
         url = f"{request.method}: {request.url}" if request is not None else "UNKNOWN"
         ip_address = request.client.host if (request is not None and request.client is not None) else None
 
@@ -132,7 +205,7 @@ def log_endpoint(func: Callable) -> Callable:
 
             resolved_at = datetime.now(timezone.utc)
             status_code = getattr(response, "status_code", 200)
-            formatted_response = _format_response_for_log(response)
+            formatted_response = truncate_long_fields(_format_response_for_log(response))
             user_id = getattr(getattr(request, "state", None), "user_id", None)
 
             if background_tasks is not None:
@@ -167,7 +240,7 @@ def log_endpoint(func: Callable) -> Callable:
         except Exception as e:
             resolved_at = datetime.now(timezone.utc)
             status_code = getattr(e, "status_code", 500)
-            error_response = {"_error": str(e)}
+            error_response = truncate_long_fields({"_error": str(e)})
             user_id = getattr(getattr(request, "state", None), "user_id", None)
 
             asyncio.create_task(

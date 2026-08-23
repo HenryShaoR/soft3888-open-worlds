@@ -4,18 +4,21 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from redis import Redis
 
-import db
 from endpoint.auth import router as auth_router
-from logger import log_endpoint
+from endpoint.users import router as users_router
+from endpoint.worlds import router as worlds_router
+from endpoint.images import router as images_router
+from database import database, redis
+from utils.logger import log_endpoint
 
 
 app = FastAPI()
-redis_client = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
+        "http://127.0.0.1:5173",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -23,14 +26,15 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(users_router)
+app.include_router(worlds_router)
+app.include_router(images_router)
 
 @app.get("/health")
 @log_endpoint
 def health(request: Request):
-    db.test_connection()
-    redis_client.ping()
     return {
         "status": "OK",
-        "redis": "connected",
-        "database": "connected",
+        "redis": redis.test_connection(),
+        "database": database.test_connection(),
     }

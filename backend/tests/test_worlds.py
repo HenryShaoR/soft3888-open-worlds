@@ -1,0 +1,479 @@
+import json
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+from fastapi.responses import JSONResponse
+from psycopg import sql
+
+TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+
+from util import auth_dependency_fakes
+
+with auth_dependency_fakes():
+    from endpoint import worlds
+
+
+class FakeRequest:
+    def __init__(
+        self,
+        payload: dict[str, Any] | None = None,
+        user_id: int | None = 1,
+        query_params: dict[str, str] | None = None,
+        path_params: dict[str, Any] | None = None,
+    ):
+        self._payload = payload or {}
+        self.method = "POST" if payload else "GET"
+        self.url = "http://testserver/worlds"
+        self.client = SimpleNamespace(host="127.0.0.1")
+        self.state = SimpleNamespace(user_id=user_id, username="testcreator")
+        self.query_params = query_params or {}
+        self.path_params = path_params or {}
+
+    async def json(self) -> dict[str, Any]:
+        return self._payload
+
+    async def body(self) -> bytes:
+        return json.dumps(self._payload).encode("utf-8")
+
+
+class FakeCursor:
+    def __init__(
+        self,
+        returned_world: dict[str, Any] | None = None,
+        returned_worlds: list[dict[str, Any]] | None = None,
+    ):
+        self.returned_world = returned_world
+        self.returned_worlds = returned_worlds if returned_worlds is not None else []
+        self.queries: list[tuple[str, tuple[Any, ...] | None]] = []
+
+    def execute(self, query: Any, params: tuple[Any, ...] | None = None) -> None:
+        if isinstance(query, sql.Composable):
+            sql_text = query.as_string(None)
+        else:
+            sql_text = str(query)
+        self.queries.append((" ".join(sql_text.split()), params))
+
+    def fetchone(self) -> dict[str, Any] | None:
+        return self.returned_world
+
+    def fetchall(self) -> list[dict[str, Any]]:
+        return self.returned_worlds
+
+    def __enter__(self) -> "FakeCursor":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        pass
+
+
+class FakeConnection:
+    def __init__(self, cursor: FakeCursor):
+        self.cursor_instance = cursor
+        self.commit_count = 0
+
+    def cursor(self) -> FakeCursor:
+        return self.cursor_instance
+
+    def commit(self) -> None:
+        self.commit_count += 1
+
+    def __enter__(self) -> "FakeConnection":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        pass
+
+
+class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_create_world_success_with_genre(self):
+        created_row = {
+            "world_id": 101,
+            "name": "Aethelgard",
+            "description": "# Lore",
+            "genre": "Fantasy",
+            "tags": ["Fantasy", "Magic"],
+            "image_url": "data:image/webp;base64,abc",
+            "is_private": False,
+            "creator_id": 1,
+            "views": 0,
+        }
+        cursor = FakeCursor(returned_world=created_row)
+        connection = FakeConnection(cursor)
+
+        payload = {
+            "name": "Aethelgard",
+            "description": "# Lore",
+            "genre": "Fantasy",
+            "tags": ["Fantasy", "Magic"],
+            "image_url": "data:image/webp;base64,abc",
+            "is_private": False,
+        }
+        request = FakeRequest(payload=payload, user_id=1)
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.create_world(request=request)
+
+        self.assertEqual(response, {"world": created_row})
+        self.assertEqual(len(cursor.queries), 1)
+        sql_query, params = cursor.queries[0]
+        self.assertIn("INSERT INTO worlds", sql_query)
+        self.assertIn("genre", sql_query)
+        self.assertEqual(params[0], "Aethelgard")
+        self.assertEqual(params[1], "# Lore")
+        self.assertEqual(params[2], "Fantasy")
+        self.assertEqual(connection.commit_count, 1)
+
+    async def test_create_world_missing_required_field(self):
+        payload = {
+            "name": "Incomplete World",
+            # missing description, tags, is_private, etc.
+        }
+        request = FakeRequest(payload=payload, user_id=1)
+
+        response = await worlds.create_world(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+
+    async def test_create_world_returns_401_for_guest_user(self):
+        request = FakeRequest(payload={"name": "Guest Draft"}, user_id=None)
+
+        response = await worlds.create_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
+
+
+class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_get_world_success(self):
+        world_row = {
+            "world_id": 42,
+            "name": "Aethelgard",
+            "description": "# Lore",
+            "genre": "Fantasy",
+            "tags": ["Fantasy", "Magic"],
+            "image_url": "https://example.com/img.jpg",
+            "is_private": False,
+            "creator_id": 1,
+            "views": 10,
+            "created_at": "2026-08-21T01:00:00",
+            "updated_at": "2026-08-21T01:00:00",
+        }
+        cursor = FakeCursor(returned_world=world_row)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertEqual(response, {"world": world_row})
+        self.assertEqual(len(cursor.queries), 1)
+        sql_query, params = cursor.queries[0]
+        self.assertIn("SELECT * FROM worlds WHERE world_id = %s", sql_query)
+        self.assertEqual(params, (42,))
+        self.assertEqual(connection.commit_count, 1)
+
+    async def test_get_world_missing_or_invalid_id(self):
+        # Missing world_id key
+        request_missing = FakeRequest(user_id=1, path_params={})
+        response = await worlds.get_world(request=request_missing)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Missing/invalid world ID"})
+
+        # Non-numeric world_id
+        request_invalid = FakeRequest(user_id=1, path_params={"world_id": "invalid_id"})
+        response = await worlds.get_world(request=request_invalid)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Missing/invalid world ID"})
+
+    async def test_get_world_not_found(self):
+        cursor = FakeCursor(returned_world=None)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "999"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
+
+    async def test_get_world_forbidden_for_other_user(self):
+        world_row = {
+            "world_id": 42,
+            "name": "Secret World",
+            "creator_id": 99,  # Belongs to another user
+            "is_private": True,
+        }
+        cursor = FakeCursor(returned_world=world_row)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})  # Requester is user 1
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            json.loads(response.body),
+            {"error": "You are not authorized to access this world"},
+        )
+
+    async def test_get_world_allows_guest_to_access_public_world(self):
+        world_row = {
+            "world_id": 42,
+            "name": "Public World",
+            "creator_id": 99,
+            "is_private": False,
+        }
+        cursor = FakeCursor(returned_world=world_row)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertEqual(response, {"world": world_row})
+
+    async def test_get_world_forbids_guest_from_private_world(self):
+        world_row = {
+            "world_id": 42,
+            "name": "Private World",
+            "creator_id": 99,
+            "is_private": True,
+        }
+        cursor = FakeCursor(returned_world=world_row)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            json.loads(response.body),
+            {"error": "You are not authorized to access this world"},
+        )
+
+
+class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_get_worlds_default_parameters(self):
+        worlds_rows = [
+            {
+                "world_id": 1,
+                "name": "Neo-Tokyo",
+                "creator_id": 1,
+                "username": "testcreator",
+                "description": "Cyberpunk city",
+                "tags": ["Cyberpunk"],
+                "genre": "Sci-Fi",
+                "image_url": "https://example.com/city.png",
+                "is_private": False,
+                "created_at": "2026-08-21T01:00:00",
+                "updated_at": "2026-08-21T01:00:00",
+                "views": 42,
+                "likes": 5,
+                "version_name": "v1.0",
+                "relevance": 0,
+            }
+        ]
+        cursor = FakeCursor(returned_worlds=worlds_rows)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, query_params={})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": worlds_rows})
+        self.assertEqual(len(cursor.queries), 1)
+        sql_query, params = cursor.queries[0]
+
+        # Verify SQL structure
+        self.assertIn("SELECT w.creator_id", sql_query)
+        self.assertIn("FROM worlds w", sql_query)
+        self.assertIn("relevance", sql_query)
+        self.assertIn("similarity(w.name", sql_query)
+        self.assertIn("ORDER BY relevance, likes DESC", sql_query)
+        self.assertIn("LIMIT %s OFFSET %s", sql_query)
+
+        # Verify default parameters (16 parameters in total)
+        expected_params = (
+            "",      # relevance keyword check
+            "",      # similarity name
+            "",      # similarity tags
+            1,       # requester user_id
+            1,       # requester user_id
+            -1,      # creator_id default (-1)
+            -1,      # creator_id default (-1)
+            "",      # keyword check %s = ''
+            "",      # name ILIKE keyword
+            "",      # tag ILIKE keyword
+            "",      # genre default %s = ''
+            "",      # genre default %s
+            "[]",    # tags JSON default
+            "[]",    # tags JSON default
+            10,      # max_results default
+            0,       # offset default
+        )
+        self.assertEqual(params, expected_params)
+
+    async def test_get_worlds_with_all_filters(self):
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        query_params = {
+            "creator_id": "7",
+            "name": "Eldoria",
+            "genre": "Fantasy",
+            "tags": '["Magic", "High Magic"]',
+            "order_by": '["views", "likes"]',
+            "order": "asc",
+            "offset": "20",
+            "max_results": "50",
+        }
+        request = FakeRequest(user_id=3, query_params=query_params)
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        self.assertEqual(len(cursor.queries), 1)
+        sql_query, params = cursor.queries[0]
+
+        # Verify sort order
+        self.assertIn("ORDER BY w.views, likes ASC", sql_query)
+
+        # Verify filtered parameters
+        expected_params = (
+            "Eldoria",
+            "Eldoria",
+            "Eldoria",
+            3,
+            3,
+            7,
+            7,
+            "Eldoria",
+            "Eldoria",
+            "Eldoria",
+            "Fantasy",
+            "Fantasy",
+            '["Magic", "High Magic"]',
+            '["Magic", "High Magic"]',
+            50,
+            20,
+        )
+        self.assertEqual(params, expected_params)
+
+    async def test_get_worlds_order_by_allowed_fields(self):
+        allowed_fields = ["relevance", "likes", "views", "created_at", "updated_at", "name"]
+        for field in allowed_fields:
+            cursor = FakeCursor(returned_worlds=[])
+            connection = FakeConnection(cursor)
+            request = FakeRequest(
+                user_id=1,
+                query_params={"order_by": json.dumps([field]), "order": "desc"},
+            )
+
+            with patch.object(worlds.database, "get_db", return_value=connection):
+                response = await worlds.get_worlds(request=request)
+
+            self.assertEqual(response, {"worlds": []})
+            self.assertEqual(len(cursor.queries), 1)
+            sql_query, _ = cursor.queries[0]
+            self.assertIn("ORDER BY", sql_query)
+
+    async def test_get_worlds_order_by_relevance_explicit(self):
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=1,
+            query_params={"name": "Cyber", "order_by": '["relevance"]', "order": "desc"},
+        )
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        self.assertEqual(len(cursor.queries), 1)
+        sql_query, params = cursor.queries[0]
+        self.assertIn("ORDER BY relevance DESC", sql_query)
+        self.assertEqual(params[0], "Cyber")
+        self.assertEqual(params[1], "Cyber")
+        self.assertEqual(params[2], "Cyber")
+
+
+    async def test_get_worlds_invalid_creator_id(self):
+        request = FakeRequest(user_id=1, query_params={"creator_id": "invalid"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+
+    async def test_get_worlds_invalid_tags_json(self):
+        request = FakeRequest(user_id=1, query_params={"tags": "{not a list}"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+
+    async def test_get_worlds_tags_not_a_list(self):
+        request = FakeRequest(user_id=1, query_params={"tags": '{"tag": "magic"}'})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Invalid tags format"})
+
+    async def test_get_worlds_invalid_order_by_json(self):
+        request = FakeRequest(user_id=1, query_params={"order_by": "unparseable json"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+
+    async def test_get_worlds_order_by_not_a_list(self):
+        request = FakeRequest(user_id=1, query_params={"order_by": '"likes"'})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Invalid order_by format"})
+
+    async def test_get_worlds_order_by_invalid_field(self):
+        request = FakeRequest(
+            user_id=1,
+            query_params={"order_by": '["unauthorized_column"]'},
+        )
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            json.loads(response.body),
+            {"error": "Invalid order_by field: unauthorized_column"},
+        )
+
+    async def test_get_worlds_invalid_order_direction(self):
+        request = FakeRequest(user_id=1, query_params={"order": "sideways"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Invalid order value"})
+
+    async def test_get_worlds_invalid_offset(self):
+        request = FakeRequest(user_id=1, query_params={"offset": "not_an_int"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+
+    async def test_get_worlds_invalid_max_results(self):
+        request = FakeRequest(user_id=1, query_params={"max_results": "not_an_int"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

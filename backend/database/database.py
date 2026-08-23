@@ -1,6 +1,7 @@
+import json
 import os
-import psycopg
 from dotenv import load_dotenv
+from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
@@ -18,26 +19,20 @@ pool = ConnectionPool(
     },
 )
 
+def to_jsonb(data: dict | list | str | int | float | bool) -> Jsonb:
+    return Jsonb(json.loads(json.dumps(data, default=str)))
+
 
 def get_db():
     return pool.connection()
-
 
 
 def test_connection():
     try:
         with get_db() as conn:
             with conn.cursor() as cursor:
-                cursor.execute("SELECT version();")
-                result = cursor.fetchone()
-
-                print("Connected to PostgreSQL successfully.")
-                print(result["version"])
-
+                cursor.execute("SELECT version();").fetchone()
+                return True
     except Exception as e:
-        print("Failed to connect to PostgreSQL:")
-        raise e
-
-
-# if __name__ == "__main__":
-#     test_connection()
+        print(e)
+        return False

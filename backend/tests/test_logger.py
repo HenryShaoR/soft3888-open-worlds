@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import inspect
 import json
 import logging
@@ -11,26 +12,29 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 # Ensure backend directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-import db
-import logger
-from logger import (
+from database import database
+from utils import logger
+from utils.logger import (
     _extract_request_payload,
     _format_response_for_log,
     insert_api_log,
+    is_already_hashed,
     log_endpoint,
+    truncate_long_fields,
 )
 
 
 def tearDownModule():
     """Ensure database connection pool threads are cleanly closed after tests."""
     try:
-        db.pool.close()
+        database.pool.close()
     except Exception:
         pass
 
@@ -126,7 +130,7 @@ class TestInsertApiLog(unittest.TestCase):
 
     def setUp(self):
         self.spy_db = SpyDatabase()
-        self.patcher = patch("logger.db.get_db", side_effect=self.spy_db.get_db)
+        self.patcher = patch("utils.logger.database.get_db", side_effect=self.spy_db.get_db)
         self.patcher.start()
 
     def tearDown(self):
@@ -235,7 +239,7 @@ class TestInsertApiLog(unittest.TestCase):
         """Branch: DB query raises exception and is caught without raising to caller."""
         self.spy_db.fail_next = True
 
-        with patch("logger.logger.error") as mock_log_err:
+        with patch("utils.logger.logger.error") as mock_log_err:
             # Should not raise exception
             insert_api_log(
                 user_id=1,
@@ -342,7 +346,7 @@ class TestLogEndpointDecoratorIntegration(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.spy_db = SpyDatabase()
-        self.patcher = patch("logger.db.get_db", side_effect=self.spy_db.get_db)
+        self.patcher = patch("utils.logger.database.get_db", side_effect=self.spy_db.get_db)
         self.patcher.start()
 
     def tearDown(self):
@@ -572,6 +576,209 @@ class TestLogEndpointDecoratorIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertIn("background_tasks", param_names)
         self.assertEqual(param_names[-1], "kwargs")
         self.assertEqual(sig.parameters["kwargs"].kind, inspect.Parameter.VAR_KEYWORD)
+
+
+class TestTruncateLongFields(unittest.TestCase):
+    """Unit tests for truncate_long_fields and is_already_hashed."""
+
+    def test_short_string_untouched(self):
+        self.assertEqual(truncate_long_fields("short string"), "short string")
+
+    def test_exact_200_chars_untouched(self):
+        s200 = "x" * 200
+        self.assertEqual(truncate_long_fields(s200), s200)
+
+    def test_201_chars_truncated_and_hashed(self):
+        s201 = "a" * 100 + "m" + "z" * 100
+        truncated = truncate_long_fields(s201)
+        expected_hash = hashlib.sha256(s201.encode("utf-8")).hexdigest()
+        expected = f"_hash:{expected_hash};{'a' * 100}...{'z' * 100}"
+        self.assertEqual(truncated, expected)
+
+    def test_image_base64_data_url(self):
+        prefix = "data:image/webp;base64," + "A" * 77  # 100 chars prefix
+        middle = "MIDDLE_SECRET_PIXEL_DATA" * 50
+        suffix = "B" * 100
+        full_url = prefix + middle + suffix
+        truncated = truncate_long_fields({"url": full_url})
+
+        expected_hash = hashlib.sha256(full_url.encode("utf-8")).hexdigest()
+        expected_str = f"_hash:{expected_hash};{prefix}...{suffix}"
+        self.assertEqual(truncated["url"], expected_str)
+
+    def test_primitive_and_none_passthrough(self):
+        self.assertIsNone(truncate_long_fields(None))
+        self.assertEqual(truncate_long_fields(123), 123)
+        self.assertEqual(truncate_long_fields(3.14), 3.14)
+        self.assertEqual(truncate_long_fields(True), True)
+
+    def test_nested_dictionaries_and_lists(self):
+        long_str = "K" * 300
+        expected_hash = hashlib.sha256(long_str.encode("utf-8")).hexdigest()
+        expected_trunc = f"_hash:{expected_hash};{'K' * 100}...{'K' * 100}"
+
+        payload = {
+            "title": "World One",
+            "nested": {
+                "tags": ["short", long_str],
+                "details": {"image": long_str},
+            },
+        }
+
+        result = truncate_long_fields(payload)
+        self.assertEqual(result["title"], "World One")
+        self.assertEqual(result["nested"]["tags"][0], "short")
+        self.assertEqual(result["nested"]["tags"][1], expected_trunc)
+        self.assertEqual(result["nested"]["details"]["image"], expected_trunc)
+
+    def test_tuple_and_set_handling(self):
+        long_str = "T" * 250
+        tup = ("short", long_str)
+        res_tup = truncate_long_fields(tup)
+        self.assertIsInstance(res_tup, tuple)
+        self.assertEqual(res_tup[0], "short")
+        self.assertTrue(res_tup[1].startswith("_hash:"))
+
+        st = {long_str}
+        res_st = truncate_long_fields(st)
+        self.assertIsInstance(res_st, set)
+        self.assertTrue(list(res_st)[0].startswith("_hash:"))
+
+    def test_jsonb_handling(self):
+        long_str = "J" * 250
+        jsonb_obj = Jsonb({"data": long_str})
+        res = truncate_long_fields(jsonb_obj)
+        self.assertIsInstance(res, Jsonb)
+        self.assertTrue(res.obj["data"].startswith("_hash:"))
+
+        short_jsonb = Jsonb({"data": "short"})
+        res_short = truncate_long_fields(short_jsonb)
+        self.assertIs(res_short, short_jsonb)
+
+    def test_idempotency_does_not_double_hash(self):
+        long_str = "I" * 300
+        first_pass = truncate_long_fields(long_str)
+        second_pass = truncate_long_fields(first_pass)
+        self.assertEqual(first_pass, second_pass)
+        self.assertTrue(is_already_hashed(first_pass))
+
+
+class TestLongFieldIntegrationWithLogEndpoint(unittest.IsolatedAsyncioTestCase):
+    """Integration tests verifying long fields in requests and responses are hashed/truncated."""
+
+    def setUp(self):
+        self.spy_db = SpyDatabase()
+        self.patcher = patch("utils.logger.database.get_db", side_effect=self.spy_db.get_db)
+        self.patcher.start()
+
+    def tearDown(self):
+        self.patcher.stop()
+
+    async def _call_asgi(
+        self,
+        app_instance: FastAPI,
+        method: str,
+        path: str,
+        body: bytes = b"",
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int | None, bytes]:
+        headers_list = []
+        if headers:
+            for k, v in headers.items():
+                headers_list.append((k.encode("latin-1"), v.encode("latin-1")))
+
+        scope = {
+            "type": "http",
+            "method": method,
+            "path": path,
+            "headers": headers_list,
+            "query_string": b"",
+            "client": ("127.0.0.1", 12345),
+            "server": ("127.0.0.1", 8000),
+            "scheme": "http",
+        }
+
+        received_status = None
+        received_body = b""
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(msg):
+            nonlocal received_status, received_body
+            if msg["type"] == "http.response.start":
+                received_status = msg["status"]
+            elif msg["type"] == "http.response.body":
+                received_body += msg.get("body", b"")
+
+        try:
+            await app_instance(scope, receive, send)
+        except Exception:
+            pass
+
+        return received_status, received_body
+
+    async def test_endpoint_with_large_request_payload(self):
+        """Request payload containing a base64 string is truncated in api_logs."""
+        app = FastAPI()
+
+        class WorldCreateReq(BaseModel):
+            name: str
+            image_url: str
+
+        @app.post("/worlds/new")
+        @log_endpoint
+        async def create_world(data: WorldCreateReq):
+            return {"status": "created", "name": data.name}
+
+        large_image_url = "data:image/webp;base64," + "D" * 1000
+        req_body = json.dumps({"name": "Cyberpunk", "image_url": large_image_url}).encode("utf-8")
+
+        status, body = await self._call_asgi(
+            app,
+            "POST",
+            "/worlds/new",
+            body=req_body,
+            headers={"content-type": "application/json"},
+        )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.spy_db.queries), 1)
+
+        logged_payload = self.spy_db.last_params[4].obj
+        self.assertEqual(logged_payload["name"], "Cyberpunk")
+        expected_hash = hashlib.sha256(large_image_url.encode("utf-8")).hexdigest()
+        self.assertEqual(
+            logged_payload["image_url"],
+            f"_hash:{expected_hash};{large_image_url[:100]}...{large_image_url[-100:]}",
+        )
+
+    async def test_endpoint_returning_large_base64_response(self):
+        """Response containing a base64 string is truncated in api_logs."""
+        app = FastAPI()
+        large_data_url = "data:image/webp;base64," + "R" * 800
+
+        @app.post("/images/upload")
+        @log_endpoint
+        async def upload_img():
+            return {
+                "image_url": large_data_url,
+                "url": large_data_url,
+                "format": "webp",
+                "width": 800,
+                "height": 600,
+            }
+
+        status, body = await self._call_asgi(app, "POST", "/images/upload")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.spy_db.queries), 1)
+
+        logged_response = self.spy_db.last_params[6].obj
+        expected_hash = hashlib.sha256(large_data_url.encode("utf-8")).hexdigest()
+        expected_str = f"_hash:{expected_hash};{large_data_url[:100]}...{large_data_url[-100:]}"
+        self.assertEqual(logged_response["image_url"], expected_str)
+        self.assertEqual(logged_response["url"], expected_str)
+        self.assertEqual(logged_response["format"], "webp")
 
 
 if __name__ == "__main__":

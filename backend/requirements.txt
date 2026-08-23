@@ -4,3 +4,5 @@ redis
 uvicorn[standard]
 psycopg[binary]
 psycopg_pool
+Pillow
+python-multipart
