@@ -196,10 +196,10 @@ export default function MainLayout({
 
                       <div className="py-1">
                         <Link
-                          to="/home"
+                          to="/profile"
                           className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
                         >
-                          Dashboard
+                          My Profile
                         </Link>
                         <Link
                           to="/worlds/mine"
