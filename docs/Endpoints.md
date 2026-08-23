@@ -29,6 +29,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /worlds/{world_id}`](#get-worldsworld_id)
   - [`PATCH /worlds/{world_id}`](#patch-worldsworld_id)
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
+  - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
@@ -90,7 +91,10 @@ interface World {
   image_url: string | null;  // Base64 WebP Data URL or image link
   is_private: boolean;
   creator_id: number;
+  creator_username?: string;
   views: number;
+  likes: number;
+  is_liked: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -111,6 +115,7 @@ interface WorldSummary {
   views: number;
   likes: number;               // Total like count
   version_name: string | null; // Latest version label (e.g. "v1.0")
+  relevance: number;           // Search match score (0.0 to 1.0)
 }
 
 // Verification Code Purpose
@@ -136,6 +141,7 @@ type CodePurpose = "register" | "reset";
 | **Worlds** | `GET` | [`/worlds/{world_id}`](#get-worldsworld_id) | **Yes** | Get world details by ID |
 | **Worlds** | `PATCH` | [`/worlds/{world_id}`](#patch-worldsworld_id) | **Yes** | Partially update an existing world (creator only) |
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
+| **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
 ---
@@ -622,7 +628,9 @@ Fetches details for a specific world by its numeric ID. Verifies creator authori
       is_private: false,
       creator_id: 1,
       creator_username: "alice",
-      views: 0,
+      views: 11,
+      likes: 5,
+      is_liked: true,
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z"
     }
@@ -785,6 +793,56 @@ Permanently deletes a world entity and cascades deletion to all related versions
   ```typescript
   {
     error: "Unable to find the world"
+  }
+  ```
+
+---
+
+### `POST /worlds/{world_id}/like`
+
+Toggles the like/favorite status of a world for the currently authenticated user. If the user has already liked the world, the like is removed; if not, a new like is recorded. Returns the updated `liked` boolean flag and total `likes` count.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+- **Path Parameters**:
+  - `world_id` (`number`, required): Numeric identifier of the world to like/unlike.
+- **Request Body**: None
+
+#### Responses
+
+- **`200 OK`**: Like status toggled successfully.
+  ```typescript
+  {
+    liked: boolean, // true if now liked, false if unliked
+    likes: number   // updated total like count
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` parameter.
+  ```typescript
+  {
+    error: "Missing/invalid world ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: Authentication missing, guest session, or session expired.
+  ```typescript
+  {
+    error: "You are not logged in" // or "Missing Access Token"
+  }
+  ```
+
+- **`403 Forbidden`**: Cannot like a private world belonging to another user.
+  ```typescript
+  {
+    error: "Unauthorized"
+  }
+  ```
+
+- **`404 Not Found`**: World with specified ID does not exist.
+  ```typescript
+  {
+    error: "World not found"
   }
   ```
 

@@ -45,6 +45,7 @@ export interface ApiWorldDetails {
   creator_username: string;
   views: number;
   likes: number;
+  is_liked: boolean;
   version_name: string;
   created_at: string;
   updated_at: string;
@@ -121,6 +122,7 @@ export default function ViewWorldPage() {
   const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">("lore");
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
+  const [isLiking, setIsLiking] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
   // Entities state
@@ -161,7 +163,8 @@ export default function ViewWorldPage() {
         if (ignore) return;
         const loadedWorld: ApiWorldDetails = data.world;
         setWorld(loadedWorld);
-        setLikeCount(Number(loadedWorld.likes || 0));
+        setLikeCount(Number(loadedWorld.likes));
+        setIsLiked(Boolean(loadedWorld.is_liked));
       } catch (err) {
         if (ignore) return;
         console.error("Fetch world error:", err);
@@ -225,15 +228,51 @@ export default function ViewWorldPage() {
   };
 
   // Like action
-  const handleToggleLike = () => {
-    if (isLiked) {
-      setIsLiked(false);
-      setLikeCount((prev) => Math.max(0, prev - 1));
-      showToast("Removed from liked realms", "info");
-    } else {
-      setIsLiked(true);
-      setLikeCount((prev) => prev + 1);
-      showToast("Realm added to your favorites! ✨", "success");
+  const handleToggleLike = async () => {
+    if (!user || user.is_guest) {
+      showToast("Please log in to favorite this realm", "info");
+      return;
+    }
+
+    if (isLiking || !worldId) return;
+
+    const previousLiked = isLiked;
+    const previousLikeCount = likeCount;
+    const nextLiked = !previousLiked;
+    const nextLikeCount = nextLiked
+      ? previousLikeCount + 1
+      : Math.max(0, previousLikeCount - 1);
+
+    setIsLiked(nextLiked);
+    setLikeCount(nextLikeCount);
+    showToast(
+      nextLiked ? "Realm added to your favorites! ✨" : "Removed from liked realms",
+      nextLiked ? "success" : "info"
+    );
+
+    setIsLiking(true);
+
+    try {
+      const response = await fetch(`${API_URL}/worlds/${worldId}/like`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Server responded with status ${response.status}`);
+      }
+
+      const data = await response.json();
+      setIsLiked(Boolean(data.liked));
+      setLikeCount(Number(data.likes));
+    } catch (err) {
+      console.error("Like world error:", err);
+      setIsLiked(previousLiked);
+      setLikeCount(previousLikeCount);
+      showToast(`Failed to ${previousLiked ? "unlike" : "like"} realm`, "error");
+    } finally {
+      setIsLiking(false);
     }
   };
 
@@ -451,7 +490,8 @@ export default function ViewWorldPage() {
               <button
                 type="button"
                 onClick={handleToggleLike}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md transition-all cursor-pointer ${isLiked
+                disabled={isLiking}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${isLiked
                   ? "border-rose-500/40 bg-rose-500/20 text-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.3)]"
                   : "border-white/10 bg-black/40 text-[#c7c5d4] hover:bg-white/[0.08] hover:text-white"
                   }`}
@@ -1041,7 +1081,7 @@ export default function ViewWorldPage() {
                   </div>
                   <div className="min-w-0">
                     <div className="text-base font-bold text-white tracking-tight truncate">
-                      {Number(world.likes || likeCount || 0).toLocaleString()}
+                      {Number(likeCount || 0).toLocaleString()}
                     </div>
                     <div className="text-[11px] text-rose-300/80 font-medium">
                       Total Likes
