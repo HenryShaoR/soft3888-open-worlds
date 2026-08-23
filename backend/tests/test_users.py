@@ -21,11 +21,11 @@ with auth_dependency_fakes():
 
 
 class FakeRequest:
-    def __init__(self, user_id: int):
+    def __init__(self, user_id: int | None, is_guest: bool = False):
         self.method = "GET"
         self.url = "http://testserver/users/me"
         self.client = SimpleNamespace(host="127.0.0.1")
-        self.state = SimpleNamespace(user_id=user_id)
+        self.state = SimpleNamespace(user_id=user_id, is_guest=is_guest)
 
     async def body(self) -> bytes:
         return b""
@@ -100,6 +100,23 @@ class UsersMeTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, JSONResponse)
         self.assertEqual(response.status_code, 401)
         self.assertEqual(json.loads(response.body), {"error": "Invalid session user"})
+
+    async def test_users_me_returns_guest_user_without_database_lookup(self):
+        request = FakeRequest(user_id=None, is_guest=True)
+
+        response = await users.get_current_user(request=request)
+
+        self.assertEqual(
+            response,
+            {
+                "user": {
+                    "user_id": None,
+                    "username": "Guest",
+                    "email": "guest@openworld.local",
+                    "is_guest": True,
+                },
+            },
+        )
 
 
 if __name__ == "__main__":
