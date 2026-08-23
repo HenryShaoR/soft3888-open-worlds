@@ -20,6 +20,7 @@ from util import auth_dependency_fakes
 
 with auth_dependency_fakes():
     from endpoint import auth
+    from utils.email_templates import password_changed_email
 
 
 class FakeRequest:
@@ -343,7 +344,7 @@ class ResetPasswordTest(unittest.IsolatedAsyncioTestCase):
         task = result.tasks[0]
         self.assertIs(task.func, result.send_email)
         self.assertEqual(task.args[0], "alice@example.com")
-        self.assertEqual(task.args[1], auth.PASSWORD_CHANGED_SUBJECT)
+        self.assertEqual(task.args[1], password_changed_email()[0])
         result.send_email.assert_not_called()
 
     async def test_acknowledgement_email_carries_no_credentials(self):
