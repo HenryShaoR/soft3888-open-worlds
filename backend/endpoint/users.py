@@ -1,3 +1,6 @@
+import re
+from datetime import date
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -8,6 +11,99 @@ from utils.session import GUEST_EMAIL, GUEST_USERNAME, require_session
 
 router = APIRouter()
 
+# Same rule the register form enforces, so a profile edit cannot produce a
+# username that registration would have rejected.
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+USERNAME_MAX_LENGTH = 32
+NAME_MAX_LENGTH = 64
+PHONE_MAX_LENGTH = 20
+
+PROFILE_COLUMNS = """
+    user_id,
+    username,
+    email,
+    phone,
+    dob,
+    first_name,
+    last_name,
+    is_active,
+    last_login_at,
+    created_at,
+    updated_at
+"""
+
+
+def guest_user() -> dict:
+    return {
+        "user_id": None,
+        "username": GUEST_USERNAME,
+        "email": GUEST_EMAIL,
+        "is_guest": True,
+    }
+
+
+def invalid(field: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=400,
+        content={"updated": False, "field": field, "message": message},
+    )
+
+
+def clean_username(value) -> tuple[str | None, JSONResponse | None]:
+    if not isinstance(value, str):
+        return None, invalid("username", "Username must be text")
+
+    username = value.strip()
+    if not username:
+        return None, invalid("username", "Username cannot be empty")
+    if len(username) > USERNAME_MAX_LENGTH:
+        return None, invalid(
+            "username", f"Username must be at most {USERNAME_MAX_LENGTH} characters"
+        )
+    if not USERNAME_PATTERN.match(username):
+        return None, invalid(
+            "username", "Username can only use letters, numbers, - and _"
+        )
+    return username, None
+
+
+def clean_optional_text(field: str, value, max_length: int) -> tuple[str | None, JSONResponse | None]:
+    """Blank and null both mean 'not set', so both land in the column as NULL."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, invalid(field, "Value must be text")
+
+    text = value.strip()
+    if not text:
+        return None, None
+    if len(text) > max_length:
+        return None, invalid(field, f"Must be at most {max_length} characters")
+    return text, None
+
+
+def clean_dob(value) -> tuple[date | None, JSONResponse | None]:
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, invalid("dob", "Date of birth must be a YYYY-MM-DD string")
+
+    text = value.strip()
+    if not text:
+        return None, None
+
+    try:
+        dob = date.fromisoformat(text)
+    except ValueError:
+        return None, invalid("dob", "Date of birth must be in YYYY-MM-DD format")
+
+    if dob > date.today():
+        return None, invalid("dob", "Date of birth cannot be in the future")
+    if dob.year < 1900:
+        return None, invalid("dob", "Date of birth is not a real date")
+
+    return dob, None
+
 
 @router.get("/users/me")
 @log_endpoint
@@ -16,30 +112,14 @@ async def get_current_user(request: Request):
     user_id = request.state.user_id
 
     if getattr(request.state, "is_guest", False):
-        return {
-            "user": {
-                "user_id": None,
-                "username": GUEST_USERNAME,
-                "email": GUEST_EMAIL,
-                "is_guest": True,
-            },
-        }
+        return {"user": guest_user()}
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                """
+                f"""
                 SELECT
-                    user_id,
-                    username,
-                    email,
-                    phone,
-                    first_name,
-                    last_name,
-                    is_active,
-                    last_login_at,
-                    created_at,
-                    updated_at
+                    {PROFILE_COLUMNS}
                 FROM users
                 WHERE user_id = %s
                     AND is_active = TRUE
@@ -56,3 +136,149 @@ async def get_current_user(request: Request):
         )
 
     return {"user": user}
+
+
+@router.patch("/users/me")
+@log_endpoint
+@require_session
+async def update_current_user(request: Request):
+    """Edit the profile fields a user owns. Email is not one of them."""
+    user_id = request.state.user_id
+
+    if getattr(request.state, "is_guest", False) or not user_id:
+        return JSONResponse(
+            status_code=403,
+            content={"updated": False, "message": "Guests have no profile to edit"},
+        )
+
+    try:
+        payload = await request.json()
+    except ValueError:
+        payload = None
+
+    if not isinstance(payload, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"updated": False, "message": "Expected a JSON object"},
+        )
+
+    # Email identifies the account and is where every verification code is
+    # sent, so it stays read-only rather than being silently ignored.
+    if "email" in payload:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "updated": False,
+                "field": "email",
+                "message": "Email cannot be changed",
+            },
+        )
+
+    updates: dict[str, object] = {}
+
+    if "username" in payload:
+        username, error = clean_username(payload["username"])
+        if error:
+            return error
+        updates["username"] = username
+
+    if "phone" in payload:
+        phone, error = clean_optional_text("phone", payload["phone"], PHONE_MAX_LENGTH)
+        if error:
+            return error
+        updates["phone"] = phone
+
+    if "dob" in payload:
+        dob, error = clean_dob(payload["dob"])
+        if error:
+            return error
+        updates["dob"] = dob
+
+    for field in ("first_name", "last_name"):
+        if field in payload:
+            name, error = clean_optional_text(field, payload[field], NAME_MAX_LENGTH)
+            if error:
+                return error
+            updates[field] = name
+
+    if not updates:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "updated": False,
+                "message": "No editable fields supplied",
+            },
+        )
+
+    assignments = ", ".join(f"{field} = %s" for field in updates)
+    parameters = tuple(updates.values()) + (user_id,)
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            # Uniqueness is checked up front so the user gets a field-tagged
+            # message instead of a bare integrity error.
+            if updates.get("username") is not None:
+                cursor.execute(
+                    """
+                    SELECT user_id
+                    FROM users
+                    WHERE username = %s
+                        AND user_id <> %s
+                        AND deleted_at IS NULL;
+                    """,
+                    (updates["username"], user_id),
+                )
+                if cursor.fetchone():
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "updated": False,
+                            "field": "username",
+                            "message": "Username is taken",
+                        },
+                    )
+
+            if updates.get("phone") is not None:
+                cursor.execute(
+                    """
+                    SELECT user_id
+                    FROM users
+                    WHERE phone = %s
+                        AND user_id <> %s
+                        AND deleted_at IS NULL;
+                    """,
+                    (updates["phone"], user_id),
+                )
+                if cursor.fetchone():
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "updated": False,
+                            "field": "phone",
+                            "message": "Phone number is already in use",
+                        },
+                    )
+
+            cursor.execute(
+                f"""
+                UPDATE users
+                SET {assignments},
+                    updated_at = NOW()
+                WHERE user_id = %s
+                    AND is_active = TRUE
+                    AND deleted_at IS NULL
+                RETURNING
+                    {PROFILE_COLUMNS};
+                """,
+                parameters,
+            )
+            user = cursor.fetchone()
+            conn.commit()
+
+    if not user:
+        return JSONResponse(
+            status_code=401,
+            content={"updated": False, "message": "Invalid session user"},
+        )
+
+    return {"updated": True, "user": user}

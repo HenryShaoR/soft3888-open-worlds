@@ -6,6 +6,7 @@ export interface User {
   email: string;
   is_guest?: boolean;
   phone?: string | null;
+  dob?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   is_active?: boolean;

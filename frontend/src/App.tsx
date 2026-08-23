@@ -10,8 +10,15 @@ import { AuthProvider, ToastProvider, useAuth, useToast } from './Context';
 import ForgotPasswordPage from './Pages/forgotPassword';
 
 import CreateWorldPage from './Pages/createWorld';
+import ProfilePage from './Pages/profile';
 
-function RequireLogIn({ children }: { children: React.ReactNode }) {
+function RequireLogIn({
+  children,
+  message = "Log in to create a new world.",
+}: {
+  children: React.ReactNode;
+  message?: string;
+}) {
   const { user, isLoading } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -25,9 +32,9 @@ function RequireLogIn({ children }: { children: React.ReactNode }) {
     }
 
     hasRedirected.current = true;
-    showToast("Log in to create a new world.", "warning");
+    showToast(message, "warning");
     navigate("/home", { replace: true });
-  }, [navigate, shouldRedirect, showToast]);
+  }, [message, navigate, shouldRedirect, showToast]);
 
   if (isLoading || shouldRedirect) {
     return null;
@@ -45,6 +52,14 @@ function App() {
           <Route element={<MainLayout />}>
             <Route path="/home" element={<Homepage />} />
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
+            <Route
+              path="/profile"
+              element={
+                <RequireLogIn message="Log in to view your profile.">
+                  <ProfilePage />
+                </RequireLogIn>
+              }
+            />
           </Route>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
