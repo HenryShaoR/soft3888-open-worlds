@@ -245,12 +245,18 @@ NA
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Contribute to proposal, including the scope, objectives, project technical feasibility, deliverables
+- keep tracing progress, ensuring meet the client's demands
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- review and make modification to scope, objectives
+- provide technical feasibility details
+- provide clear architecture
+- consider deliverables carefully to deliver a clear production to the client&users
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues**
+- AI features may be discussed futher with client in the later version as required
 
 ## Xiang Li (530216124)
 
