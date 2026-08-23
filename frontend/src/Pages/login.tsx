@@ -11,16 +11,28 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
 
-  const handleContinueAsGuest = () => {
-    setUserSession({
-      user_id: "",
-      username: "Guest",
-      email: "guest@openworld.com",
-      is_active: true,
-    });
-    
-    showToast("Continuing as guest", "success");
-    navigate("/home");
+  const handleContinueAsGuest = async () => {
+    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+    try {
+      const response = await fetch(`${API_URL}/login/guest`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.authenticated || !data.user) {
+        showToast("Unable to continue as guest", "error");
+        return;
+      }
+
+      setUserSession(data.user);
+      showToast("Continuing as guest", "success");
+      navigate("/home");
+    } catch (error) {
+      console.error("Guest login request failed:", error);
+      showToast("Guest login request failed", "error");
+    }
   };
 
   const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {

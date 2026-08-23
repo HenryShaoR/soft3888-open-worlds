@@ -19,7 +19,9 @@ fake_utils_logger.log_endpoint = fake_logger.log_endpoint
 fake_utils_logger.truncate_long_fields = lambda data, *args, **kwargs: data
 fake_utils.logger = fake_utils_logger
 fake_utils_session = types.ModuleType("utils.session")
-fake_utils_session.create_session = lambda user_id, username=None: "fake-session-id"
+fake_utils_session.GUEST_USERNAME = "Guest"
+fake_utils_session.GUEST_EMAIL = "guest@openworld.local"
+fake_utils_session.create_session = lambda user_id, username=None, is_guest=False: "fake-session-id"
 fake_utils_session.require_session = lambda func: func
 fake_utils_session.invalidate_session = lambda key: True
 fake_utils_session.extend_session = lambda key: True
