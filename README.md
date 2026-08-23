@@ -37,8 +37,9 @@ feature/email-notifications
 For specific types of changes, use the appropriate branch prefix:
 
 ```text
-docs/<change-name>    # Documentation updates
-test/<change-name>    # Adding or updating test cases
+docs    # Documentation updates
+test    # Adding or updating test cases
+fix     # Fixes on known defects or bugs
 ```
 
 After completing your changes:
