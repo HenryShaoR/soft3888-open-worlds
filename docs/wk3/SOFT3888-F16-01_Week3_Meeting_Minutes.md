@@ -12,73 +12,62 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 |  |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 |  |
-| **3**  | Fudong Chen | 540237920 | fche0907 |  |
-| **4**  | Chengye Li | 540016705 | chli0861 |  |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
-| **6**  | Xiang Li | 530216124 | xili7505 |  |
-| **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Manager, Developer, Tester |
+| **2**  | Yuchen Liu | 540671263 | yliu0603 | Doomsayer, Developer, Tester |
+| **3**  | Fudong Chen | 540237920 | fche0907 | Tracker, Developer, Tester |
+| **4**  | Chengye Li | 540016705 | chli0861 | Developer, Tester |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Client Liaison, Developer, Tester |
+| **6**  | Xiang Li | 530216124 | xili7505 | Developer, Tester |
+| **7**  | Xieyu Huang | 540313453 | xhua0036 | Developer, Tester |
 | **~~8~~** | — | — | — | — |
 
-Everyone automatically gets the roles of developer and tester
-
-**Submission Date:** DD/MM/2026
+**Submission Date:** 21/08/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
-| **7** | **What’s Next** |  |  |  |  |
-| **…** | …..   |  |  |  |  |
+| **1** | What has been completed?  | Low-Fidelity prototypes | Use Figma to generate a prototype of UI style and design | Chengye Li | Figma generated code cannot be completed used in the product |
+| **2** | What has been completed?  | prototypes for the login and the home page | Implement frontend using React | Yuchen Liu and Henry Shao | NA |
+| **2** | What has been completed?  | Feature: send email | Using Gmail account, conenct to the stmp service in our code base | Yuchen Liu,  Henry Shao, Fudong Chen | We need to use personal account and there is rate limit for that |
+| **3** | What has been completed?  | Database transformation | Transfer database form localhost to supabase | Henry Shao | Couldn't connect to the database using direct connection string  |
+| **4** | What is in progress?  | Email UI update | Write a formal and friendly message for user who use our system | Fudong Chen | NA |
+| **5** | What needs improvement?  | Number of world cards displayed per row | world displayed for each row should be adjusted to four | NA | NA |
+| **6** | Reminders  | supabase transfermation | everyone needs to switch to supabase in their code base | Everyone | NA |
+| **7** | What needs to be completed before the next meeting? | World creation page | Show the world creation page and its functionality to client | Henry Shao, Yuchen Liu | NA |
+| **8** | What needs to be completed before the next meeting? | Profile page | NA | Henry Shao | NA |
 
 ## In-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 21/08/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** Merewether Building
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Chengye Li
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** None
 
 ### Main Discussions
-
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+During tutorial, We discussed each member's individual abilities, assigned XP-role to each person, uploaded Deed-Pool and group contract, and shared the idea for project proposal.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- Group proposal should follow the provided template and use Latex for the final submission to ensure a clear and professional presentation.
+- Requests for new functionality should be created as GitHub Issues, and developers should take responsibility for implementing them by assigning or managing the relevant issues. 
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- For last week, the project preference was discussed.
+- Assign the github issue for gruop memeber
+- Review the project proposal
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+- The whole team will contribute to the project proposal
+- Ruiheng Shao, Yuchen Liu, and Fudong Chen will contribute to the login and the home page.
+- Everyone should proofread the proposal and proposed any change in Teams
 
 ## Out-Tutorial Meeting
 
@@ -88,7 +77,7 @@ Everyone automatically gets the roles of developer and tester
 
 **Venue:** https://uni-sydney.zoom.us/j/89291560057
 
-**Meeting Minute Taker:** Yuchen Liu
+**Meeting Minute Taker:** Xieyu Huang
 
 **Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xieyu Huang.
 
@@ -110,9 +99,8 @@ Everyone automatically gets the roles of developer and tester
 
 ### What Happened
 
-- From last week, Chengye Li developed a high-fidelity prototype of the login page and home page
-- From last week, Yuchen Liu developed the login page and its revelant backend connection, as well as docker composition
-- From last week, Ruiheng Shao and Fudong Chen established schema and implement the database
+- For last week, the project preference was discussed.
+- Divide the work for presentation and slides
 
 
 ### What’s Next
@@ -121,114 +109,185 @@ Everyone automatically gets the roles of developer and tester
 - Fudong Chen will complete the register page
 - Ruiheng Shao will help the development team to get familiarise with the development framework, including Docker, Regis, React and Typescript
 - Yuchen Liu will complete the send email functionality
-
+- Each gruop memeber should claim one part to present and finish the slides.
 
 ## Client Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 18 August 2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Xieyu Huang
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xiang Li, Xieyu Huang.
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** NA
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+- Login page and home page presentation to the client
+- Client feedback on the UI layout
+- Preferred number of world cards displayed per row
+- Knowledge graph structure and database storage
+- Minimum core deliverables of the project
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- Display four world cards per row
+- Use nodes to represent world entities
+- Use edges to represent relationships between entities
+- Store both nodes and edges in the database
+- Confirm wiki-style entity pages, search functionality, and AI-assisted content generation as the minimum core deliverables
+- Continue development based on the confirmed requirements and client feedback
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- From last week, Chengye Li developed a high-fidelity prototype of the login page and home page
+- From last week, Yuchen Liu developed the login page and its revelant backend connection, as well as docker composition
+- From last week, Ruiheng Shao and Fudong Chen established schema and implement the database
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+The whole team is responsible for completing the slices for presentation before next tutorial.
+Yuchen Liu is responsible for completing the landing page before the next iteration.
+Fudong Chen is responsible for completing the email UI update before the next iteration.
+The whole team is responsible for completing the world creation page before the next iteration.
+The whole team is responsible for completing the profile page before the next iteration.
+The whole team is responsible for improving the number and layout of world cards displayed per row before the next iteration.
 
 # Individual Progress Report
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Implement database schema for users to support user register and login.
+- Implement world creation page.
+- Implement logout functionality.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+- Defined schema for users and worlds to support authentication and world storage and search ups.
+- Created world creation page to collect attributes and image of a new world.
+    - Implemented image upload functionality to upload world image (and entity images in later iterations).
+    - Designed hardcoded templates for world description.
+- Created database in Supabase.
+- Created endpoint documentation for all current endpoints to define the inputs and outputs/errors.
+- Designed world cards and used it in the home page.
+- Replaced home page worlds placeholder with actual worlds from the database.
+- Updated home page UI to display more world cards and simplified world tag filtering UI.
+- Desigend MainLayout to avoid repeatedly including the header bar in every pages. 
+- Implemented AuthContext to centralise authentication management across pages.
+- Implemented logout functionality.
+- Wrote deployment section.
+- Rewrote objectives to be SMART without using tables.
+- Rewrite/rephrase on all sections initial proposal.
+- Transfer document to LaTeX.
+
+**Blockers to Progress/Issues** 
+
+Unable to connect to Supabase using the provided direct connection string. Resolved by using the transaction pooler connection string instead.
 
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+1. Project Prototype, including login page, home page, register page
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+1. Completed the project prototype, login page, home page are all developed
+2. Complete Feasibility Analysis
+3. Review the proposal, add comment and rewrite some sections
+4. Transfer document to LaTeX
+5. Complete Acknowledgement of AI
+
+
+**Blockers to Progress/Issues** 
+
+NA
 
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** *  
+- Implement sending email moudules that can be used in Register and Forget password functionality.
+- Hash the password
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** *  
+- Add one textbox to frontend for user to entering verification code.
+- Write code to put the verification code and user credential to Redis, supporting automatic deletion in 5 minutes
+- Redesign the forget password functionality to reuse my send email moudules
+- Hash the password using sha256 before storing into the db
+- change the api_log decorator to make sure all the password is store after hashing in system log
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues** *  
+- When coding the Redis moudules for verification code usage, I need to offer two different mode, one for consuming the code and other for just simply check if the code is correct. These two stregty will corresponding to different scenario when using the code
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Finish the proposal with teams
+- Find a solution of recommandation engine
+- Update prototype based on the requirements
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- Impelment the Reset password function
+- Implement the confirmation email sending after reseting the password
+- Worked on group project proposal
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- None
 
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Contribute to proposal, including the scope, objectives, project technical feasibility, deliverables
+- keep tracing progress, ensuring meet the client's demands
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- review and make modification to scope, objectives
+- provide technical feasibility details
+- provide clear architecture
+- consider deliverables carefully to deliver a clear production to the client&users
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues**
+- AI features may be discussed futher with client in the later version as required
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Contribute to the Project Scope & Proposal Report, especially the Expected Outcomes and Risk Assessment sections.
+- Review the client's feedback and ensure that the project scope and deliverables match the confirmed core requirements.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
 
+- Attended the client meeting and reviewed the feedback on the user interface, knowledge graph, and minimum core deliverables.
+- Contributed to drafting and reviewing Section 5, including the project deliverables and implications.
+- Completed a draft of Section 6, including the main project risks and mitigation strategies.
+- Reviewed the proposal and identified inconsistencies in the project scope, resources, roles, and schedule.
+
+**Blockers to Progress/Issues**
+
+- No major blockers. Some details still require team confirmation, including the exact AI functions, the minimum Git-inspired version-control features, and the final deployment and resource plan.
 
 ## Xieyu Huang (540313453)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Complete the initial sections of the project proposal, including the introduction, objectives, project scope， team roles and responsibilities, the project milestones, and development timeline
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+- Drafted the project introduction
+- Drafted the project objectives
+- Defined the project scope and out-of-scope items
+- Drafted part of the project milestones and timeline
+
+**Blockers to Progress/Issues** NA
 
 
