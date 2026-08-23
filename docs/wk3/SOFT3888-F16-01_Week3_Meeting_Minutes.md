@@ -161,11 +161,34 @@ The whole team is responsible for improving the number and layout of world cards
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Implement database schema for users to support user register and login.
+- Implement world creation page.
+- Implement logout functionality.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+- Defined schema for users and worlds to support authentication and world storage and search ups.
+- Created world creation page to collect attributes and image of a new world.
+    - Implemented image upload functionality to upload world image (and entity images in later iterations).
+    - Designed hardcoded templates for world description.
+- Created database in Supabase.
+- Created endpoint documentation for all current endpoints to define the inputs and outputs/errors.
+- Designed world cards and used it in the home page.
+- Replaced home page worlds placeholder with actual worlds from the database.
+- Updated home page UI to display more world cards and simplified world tag filtering UI.
+- Desigend MainLayout to avoid repeatedly including the header bar in every pages. 
+- Implemented AuthContext to centralise authentication management across pages.
+- Implemented logout functionality.
+- Wrote deployment section.
+- Rewrote objectives to be SMART without using tables.
+- Rewrite/rephrase on all sections initial proposal.
+- Transfer document to LaTeX.
+
+**Blockers to Progress/Issues** 
+
+Unable to connect to Supabase using the provided direct connection string. Resolved by using the transaction pooler connection string instead.
 
 
 ## Yuchen Liu (540761263)
@@ -176,9 +199,9 @@ The whole team is responsible for improving the number and layout of world cards
 
 **Progress Made** 
 
-1. Completed the project prototype, login page, home page are all developed, with login page connected to backend.
+1. Completed the project prototype, login page, home page are all developed
 2. Complete Feasibility Analysis
-3. Significant rewrite on all sections initial proposal
+3. Review the proposal, add comment and rewrite some sections
 4. Transfer document to LaTeX
 5. Complete Acknowledgement of AI
 
@@ -190,30 +213,50 @@ NA
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** *  
+- Implement sending email moudules that can be used in Register and Forget password functionality.
+- Hash the password
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** *  
+- Add one textbox to frontend for user to entering verification code.
+- Write code to put the verification code and user credential to Redis, supporting automatic deletion in 5 minutes
+- Redesign the forget password functionality to reuse my send email moudules
+- Hash the password using sha256 before storing into the db
+- change the api_log decorator to make sure all the password is store after hashing in system log
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues** *  
+- When coding the Redis moudules for verification code usage, I need to offer two different mode, one for consuming the code and other for just simply check if the code is correct. These two stregty will corresponding to different scenario when using the code
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Finish the proposal with teams
+- Find a solution of recommandation engine
+- Update prototype based on the requirements
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- Impelment the Reset password function
+- Implement the confirmation email sending after reseting the password
+- Worked on group project proposal
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- None
 
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Contribute to proposal, including the scope, objectives, project technical feasibility, deliverables
+- keep tracing progress, ensuring meet the client's demands
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- review and make modification to scope, objectives
+- provide technical feasibility details
+- provide clear architecture
+- consider deliverables carefully to deliver a clear production to the client&users
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues**
+- AI features may be discussed futher with client in the later version as required
 
 ## Xiang Li (530216124)
 
