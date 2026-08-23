@@ -23,6 +23,7 @@ import {
   Maximize2,
   RefreshCw,
   Info,
+  AlertCircle,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -130,6 +131,7 @@ export default function ViewWorldPage() {
   // Modals
   const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
   // Fetch world details
   useEffect(() => {
@@ -189,7 +191,7 @@ export default function ViewWorldPage() {
     if (!world) return "Creator";
     if (world.creator_username) return world.creator_username;
     return `Creator #${world.creator_id}`;
-  }, [world, isCreator, user]);
+  }, [world]);
 
   // Tags list
   const tagsList = useMemo(() => {
@@ -240,9 +242,31 @@ export default function ViewWorldPage() {
     navigate(`/worlds/${worldId}/edit`);
   };
 
+  // Delete confirmation check
+  const isDeleteConfirmed = useMemo(() => {
+    if (!world) return false;
+    return deleteConfirmText.trim() === "delete " + world.name.trim();
+  }, [world, deleteConfirmText]);
+
+  const handleOpenDeleteModal = () => {
+    setDeleteConfirmText("");
+    setIsDeleteModalOpen(true);
+  };
+
+  const handleCloseDeleteModal = () => {
+    setIsDeleteModalOpen(false);
+    setDeleteConfirmText("");
+  };
+
   // Delete World Action
   const handleDeleteWorld = async () => {
+    if (!world || !isDeleteConfirmed) return;
     setIsDeleteModalOpen(false);
+    setDeleteConfirmText("");
+    fetch(`${API_URL}/worlds/${world.world_id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
     showToast(`Realm "${world.name}" deleted`, "info");
     navigate("/home");
   };
@@ -452,7 +476,7 @@ export default function ViewWorldPage() {
 
                   <button
                     type="button"
-                    onClick={() => setIsDeleteModalOpen(true)}
+                    onClick={handleOpenDeleteModal}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 p-1.5 text-xs font-semibold text-red-300 backdrop-blur-md hover:bg-red-500/20 hover:text-red-100 transition-all cursor-pointer"
                     title="Delete realm"
                   >
@@ -940,28 +964,128 @@ export default function ViewWorldPage() {
       )}
 
       {/* Delete World Modal */}
-      {isDeleteModalOpen && (
+      {isDeleteModalOpen && world && (
         <Modal
           isOpen={isDeleteModalOpen}
-          onClose={() => setIsDeleteModalOpen(false)}
-          title="Extinguish Realm"
+          onClose={handleCloseDeleteModal}
+          title={
+            <div className="flex items-center gap-2 text-rose-400 font-bold">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/20">
+                <Trash2 className="h-4 w-4" />
+              </div>
+              <span>Extinguish Realm</span>
+            </div>
+          }
           description="Are you absolutely certain you want to destroy this world?"
           maxWidth="md"
         >
-          <div className="space-y-4">
-            <p className="text-xs text-[#cfcbdc] leading-relaxed">
-              This action cannot be undone. All recorded lore, entity articles, and chronicles for{" "}
-              <strong className="text-white font-bold">{world.name}</strong> will be permanently purged from the multiverse.
-            </p>
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
-              <Button variant="secondary" onClick={() => setIsDeleteModalOpen(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (isDeleteConfirmed) {
+                handleDeleteWorld();
+              }
+            }}
+            className="space-y-4 text-left"
+          >
+            {/* Destructive Warning Box */}
+            <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3.5 text-xs text-rose-200 leading-relaxed flex items-start gap-3 shadow-[0_0_15px_rgba(244,63,94,0.08)]">
+              <AlertCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-rose-300 mb-0.5">Permanent & Irreversible Action</p>
+                <p className="text-[#d8b8b8] text-xs">
+                  All recorded lore, entity articles, chronicles, and community discussions for{" "}
+                  <strong className="text-white font-bold">{world.name}</strong> will be permanently wiped from the multiverse.
+                </p>
+              </div>
+            </div>
+
+            {/* Total Views and Likes Stat Cards */}
+            <div className="rounded-xl border border-white/[0.08] bg-black/40 p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#9599a6]">
+                <span>Realm Legacy To Be Lost</span>
+                <span className="text-[10px] text-[#717584]">Cannot be recovered</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {/* Views Stat */}
+                <div className="flex items-center gap-3 rounded-lg border border-cyan-500/20 bg-cyan-950/20 px-3.5 py-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-400 shrink-0">
+                    <Eye className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-base font-bold text-white tracking-tight truncate">
+                      {Number(world.views || 0).toLocaleString()}
+                    </div>
+                    <div className="text-[11px] text-cyan-300/80 font-medium">
+                      Total Views
+                    </div>
+                  </div>
+                </div>
+
+                {/* Likes Stat */}
+                <div className="flex items-center gap-3 rounded-lg border border-rose-500/20 bg-rose-950/20 px-3.5 py-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400 shrink-0">
+                    <Heart className="h-4 w-4 fill-rose-400/20" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-base font-bold text-white tracking-tight truncate">
+                      {Number(world.likes || likeCount || 0).toLocaleString()}
+                    </div>
+                    <div className="text-[11px] text-rose-300/80 font-medium">
+                      Total Likes
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Type to Confirm Section */}
+            <div className="space-y-2 pt-1">
+              <label htmlFor="delete-confirm-input" className="block text-xs text-[#cfcbdc]">
+                To verify, type <span className="font-semibold text-white select-all bg-white/10 px-1.5 py-0.5 rounded border border-white/10 font-mono">delete {world.name}</span> in the box below:
+              </label>
+              <div className="relative">
+                <input
+                  id="delete-confirm-input"
+                  type="text"
+                  autoComplete="off"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder={`Type "delete ${world.name}" to confirm`}
+                  className={`w-full rounded-xl border bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-[#5e6270] focus:outline-none transition-all ${isDeleteConfirmed
+                    ? "border-rose-500/60 ring-2 ring-rose-500/20 focus:border-rose-500 focus:ring-rose-500/30"
+                    : "border-white/15 focus:border-white/30 focus:ring-2 focus:ring-white/10"
+                    }`}
+                  autoFocus
+                />
+                {isDeleteConfirmed && (
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-xs font-semibold text-rose-400">
+                    <Check className="h-4 w-4" />
+                    <span>Matched</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleCloseDeleteModal}
+              >
                 Keep Realm
               </Button>
-              <Button variant="danger" onClick={handleDeleteWorld} leftIcon={<Trash2 className="h-4 w-4" />}>
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={!isDeleteConfirmed}
+                leftIcon={<Trash2 className="h-4 w-4" />}
+              >
                 Confirm Delete
               </Button>
             </div>
-          </div>
+          </form>
         </Modal>
       )}
 

@@ -114,6 +114,56 @@ async def get_world(request: Request):
     return {"world": world}
 
 
+@router.delete("/worlds/{world_id}")
+@log_endpoint
+@require_session
+async def delete_world(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT creator_id
+                FROM worlds
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
+            world = cursor.fetchone()
+
+            if world is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to delete this world"},
+                )
+
+            cursor.execute(
+                """
+                DELETE FROM worlds
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
+            conn.commit()
+
+    return {"success": True}
+
+
 @router.get("/worlds/")
 @log_endpoint
 @require_session
