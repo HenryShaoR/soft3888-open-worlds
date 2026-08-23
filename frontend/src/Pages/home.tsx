@@ -433,7 +433,7 @@ export default function HomePage() {
                 views={world.views}
                 version={world.version}
                 imageUrl={world.imageUrl}
-                onClick={handleCreateWorld}
+                onClick={() => navigate(`/worlds/${world.id}`)}
               />
             ))}
           </HorizontalScrollContainer>
@@ -569,7 +569,7 @@ export default function HomePage() {
                 views={world.views}
                 version={world.version}
                 imageUrl={world.imageUrl}
-                onClick={handleCreateWorld}
+                onClick={() => navigate(`/worlds/${world.id}`)}
               />
             ))}
           </HorizontalScrollContainer>

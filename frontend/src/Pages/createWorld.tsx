@@ -328,9 +328,14 @@ export default function CreateWorldPage() {
       showToast("World created successfully! Welcome to your new realm.", "success");
       localStorage.removeItem(DRAFT_STORAGE_KEY);
 
-      // Redirect after a brief moment
+      // Redirect directly to the newly created world page
+      const createdWorldId = data?.world?.world_id;
       setTimeout(() => {
-        navigate("/worlds/mine");
+        if (createdWorldId) {
+          navigate(`/worlds/${createdWorldId}`);
+        } else {
+          navigate("/home");
+        }
       }, 900);
     } catch (err) {
       console.error("Create world request failed:", err);

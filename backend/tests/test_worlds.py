@@ -161,6 +161,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "image_url": "https://example.com/img.jpg",
             "is_private": False,
             "creator_id": 1,
+            "creator_username": "alice",
             "views": 10,
             "created_at": "2026-08-21T01:00:00",
             "updated_at": "2026-08-21T01:00:00",
@@ -175,7 +176,8 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response, {"world": world_row})
         self.assertEqual(len(cursor.queries), 1)
         sql_query, params = cursor.queries[0]
-        self.assertIn("SELECT * FROM worlds WHERE world_id = %s", sql_query)
+        self.assertIn("creator_username", sql_query)
+        self.assertIn("LEFT JOIN users", sql_query)
         self.assertEqual(params, (42,))
         self.assertEqual(connection.commit_count, 1)
 

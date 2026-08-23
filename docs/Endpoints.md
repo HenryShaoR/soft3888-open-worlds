@@ -617,6 +617,7 @@ Fetches details for a specific world by its numeric ID. Verifies creator authori
       image_url: "data:image/webp;base64,...",
       is_private: false,
       creator_id: 1,
+      creator_username: "alice",
       views: 0,
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z"

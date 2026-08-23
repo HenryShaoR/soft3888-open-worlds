@@ -87,9 +87,12 @@ async def get_world(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT *
-                FROM worlds
-                WHERE world_id = %s;
+                SELECT 
+                    w.*,
+                    u.username AS creator_username
+                FROM worlds w
+                LEFT JOIN users u ON u.user_id = w.creator_id
+                WHERE w.world_id = %s;
                 """,
                 (world_id, ),
             )

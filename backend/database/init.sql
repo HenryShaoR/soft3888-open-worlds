@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS entities (
     description     TEXT NOT NULL,   -- Markdown
     tags            JSONB NOT NULL,  -- JSON array of strings
     images          JSONB NOT NULL,  -- JSON array of {"url": string, "caption": string, "alt": string}
+    entity_type     TEXT NOT NULL,
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
