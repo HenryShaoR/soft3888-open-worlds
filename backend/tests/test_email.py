@@ -123,6 +123,37 @@ class BuildMessageTest(unittest.TestCase):
         self.assertIn("123456", plain.get_content())
         self.assertIn("<b>123456</b>", html.get_content())
 
+    def test_inline_images_attach_to_the_html_alternative(self):
+        message = make_client()._build_message(
+            "rider@example.com",
+            "Your code",
+            "Your verification code is 123456.",
+            html_body='<img src="cid:logo"><p>123456</p>',
+            inline_images={"logo": b"\x89PNG fake bytes"},
+        )
+
+        plain, related = message.iter_parts()
+        self.assertEqual(plain.get_content_subtype(), "plain")
+
+        # Nesting the image under the HTML part keeps it out of a text client's
+        # view, where it would otherwise show up as a stray attachment.
+        self.assertEqual(related.get_content_type(), "multipart/related")
+        html, image = related.iter_parts()
+        self.assertIn("cid:logo", html.get_content())
+        self.assertEqual(image.get_content_type(), "image/png")
+        self.assertEqual(image["Content-ID"], "<logo>")
+
+    def test_inline_images_are_ignored_without_an_html_body(self):
+        message = make_client()._build_message(
+            "rider@example.com",
+            "Your code",
+            "Your verification code is 123456.",
+            inline_images={"logo": b"\x89PNG fake bytes"},
+        )
+
+        self.assertEqual(message.get_content_type(), "text/plain")
+
+
 
 class SendTest(unittest.TestCase):
     def test_send_opens_starttls_session_and_delivers_once(self):
@@ -178,6 +209,7 @@ class SendEmailHelperTest(unittest.TestCase):
                 "Your code",
                 "123456",
                 html_body="<p>123456</p>",
+                inline_images={"logo": b"\x89PNG"},
             )
 
         mock_from_env.assert_called_once_with()
@@ -186,6 +218,7 @@ class SendEmailHelperTest(unittest.TestCase):
             "Your code",
             "123456",
             html_body="<p>123456</p>",
+            inline_images={"logo": b"\x89PNG"},
         )
 
     def test_helper_never_opens_a_connection_of_its_own(self):
