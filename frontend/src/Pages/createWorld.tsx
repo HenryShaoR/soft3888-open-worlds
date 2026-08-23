@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
   Sparkles,
@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Check,
+  Save,
+  Clock,
 } from "lucide-react";
 
 import { useToast, useAuth } from "../Context";
@@ -22,102 +24,29 @@ import { TagInput } from "../Components/Form/TagInput";
 import { ImagePicker } from "../Components/Form/ImagePicker";
 import { VisibilitySelector } from "../Components/Form/VisibilitySelector";
 import { RichMarkdownEditor } from "../Components/Markdown/RichMarkdownEditor";
-import { WorldCard } from "../Components/World/WorldCard.tsx";
-
-export interface PresetCover {
-  id: string;
-  name: string;
-  genre: string;
-  url: string;
-}
-
-export const PRESET_COVERS: PresetCover[] = [
-  {
-    id: "cosmic-nebula",
-    name: "Aetheric Nebula",
-    genre: "Sci-Fi",
-    url: "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "cyber-city",
-    name: "Neo Neon Metropolis",
-    genre: "Cyberpunk",
-    url: "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "fantasy-castle",
-    name: "Citadel of Storms",
-    genre: "Fantasy",
-    url: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "mystic-forest",
-    name: "Whispering Sylva",
-    genre: "High Magic",
-    url: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "apocalypse-ruins",
-    name: "Sunken Monolith",
-    genre: "Post-Apocalyptic",
-    url: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=1200&q=80",
-  },
-  {
-    id: "deep-void",
-    name: "Abyssal Horizon",
-    genre: "Cosmic",
-    url: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80",
-  },
-];
-
-const CATEGORIES = [
-  "Fantasy",
-  "Sci-Fi",
-  "Cyberpunk",
-  "High Magic",
-  "Space Opera",
-  "Post-Apocalyptic",
-  "Steampunk",
-  "Dark Fantasy",
-  "Solarpunk",
-  "Mystery & Noir",
-  "Mythology",
-  "Custom",
-];
-
-const NAME_INSPIRATIONS = [
-  "Aethelgard: The Shattered Realm",
-  "Neo-Babylon Orbital Arcology",
-  "The Whispering Spires of Vael",
-  "Chronos Rift: Sector 404",
-  "Eldermoor: The Sunken Kingdom",
-  "Solaria: Citadel of Glass",
-  "The Abyssal Marches",
-  "Hyperion Dawn: Frontier 9",
-  "Valthera: Age of Ash & Iron",
-  "Obsidian Void: The Silent Fleet",
-  "Sylvanna: The Living Canopy",
-  "Kryptos 7: The Cybernetic Wasteland",
-];
-
-const DEFAULT_LORE = `# Welcome to Your Realm
-
-## Overview
-Describe the core identity of this world. What makes its landscapes, civilizations, and stories unique?
-
-## The World at a Glance
-- **Climate & Environment**: Twin suns, floating archipelagos, or neon-drenched megacities.
-- **Dominant Power**: The Sovereign Concordat or Guild of Navigators.
-- **The Core Conflict**: A scarcity of aether crystals or an impending stellar convergence.
-`;
+import { WorldCard } from "../Components/World/WorldCard";
+import {
+  PRESET_COVERS,
+  CATEGORIES,
+  NAME_INSPIRATIONS,
+  DEFAULT_LORE,
+} from "../Components/World/worldConstants";
+import type { ApiWorldDetails } from "./viewWorld";
 
 const DRAFT_STORAGE_KEY = "openworld_create_world_draft";
 
 export default function CreateWorldPage() {
   const navigate = useNavigate();
+  const { worldId } = useParams<{ worldId?: string }>();
+  const isEditMode = Boolean(worldId);
+
   const { showToast } = useToast();
   const { user } = useAuth();
-  const creatorUsername = user?.username ?? (user?.user_id ? `User #${user.user_id}` : "You");
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+  // Data / Loading State for Edit Mode
+  const [originalWorld, setOriginalWorld] = useState<ApiWorldDetails | null>(null);
+  const [isLoadingWorld, setIsLoadingWorld] = useState<boolean>(isEditMode);
 
   // Form State
   const [name, setName] = useState("");
@@ -134,8 +63,84 @@ export default function CreateWorldPage() {
   const [hasDraft, setHasDraft] = useState(false);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
 
-  // Load draft on mount if available
+  const creatorUsername = useMemo(() => {
+    if (isEditMode && originalWorld?.creator_username) {
+      return originalWorld.creator_username;
+    }
+    return user?.username ?? (user?.user_id ? `User #${user.user_id}` : "You");
+  }, [isEditMode, originalWorld?.creator_username, user]);
+
+  // Load existing world details in Edit Mode
   useEffect(() => {
+    if (!isEditMode || !worldId) return;
+
+    let unmounted = false;
+    async function loadWorld() {
+      setIsLoadingWorld(true);
+      try {
+        const response = await fetch(`${API_URL}/worlds/${worldId}`, {
+          credentials: "include",
+        });
+
+        if (unmounted) return;
+
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          showToast(data.error || "Failed to load realm details", "error");
+          navigate("/home");
+          return;
+        }
+
+        const data = await response.json();
+        if (unmounted) return;
+        const loaded: ApiWorldDetails = data.world;
+
+        // Authorization check: creator only
+        if (user?.user_id && Number(user.user_id) !== Number(loaded.creator_id)) {
+          showToast("You are not authorized to edit this realm.", "error");
+          navigate(`/worlds/${worldId}`);
+          return;
+        }
+
+        setOriginalWorld(loaded);
+        setName(loaded.name || "");
+        setCategory(loaded.genre || "Fantasy");
+
+        let parsedTags: string[] = [];
+        if (Array.isArray(loaded.tags)) {
+          parsedTags = loaded.tags;
+        } else if (typeof loaded.tags === "string") {
+          try {
+            parsedTags = JSON.parse(loaded.tags);
+          } catch {
+            parsedTags = [loaded.tags];
+          }
+        }
+        setTags(parsedTags);
+        setImageUrl(loaded.image_url || "");
+        setDescription(loaded.description || "");
+        setIsPrivate(Boolean(loaded.is_private));
+      } catch (err) {
+        if (unmounted) return;
+        console.error("Failed to load world for editing:", err);
+        showToast("Could not connect to realm server.", "error");
+        navigate("/home");
+      } finally {
+        if (!unmounted) {
+          setIsLoadingWorld(false);
+        }
+      }
+    }
+
+    loadWorld();
+    return () => {
+      unmounted = true;
+    };
+  }, [isEditMode, worldId, API_URL, user?.user_id, navigate, showToast]);
+
+  // Load draft on mount if available (Create Mode only)
+  useEffect(() => {
+    if (isEditMode) return;
     try {
       const savedDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (savedDraft) {
@@ -144,10 +149,11 @@ export default function CreateWorldPage() {
     } catch {
       // ignore localStorage error
     }
-  }, []);
+  }, [isEditMode]);
 
-  // Auto-save draft changes after 1.5 seconds of inactivity
+  // Auto-save draft changes after 1.5 seconds of inactivity (Create Mode only)
   useEffect(() => {
+    if (isEditMode) return;
     const timer = setTimeout(() => {
       if (name.trim() || description.trim()) {
         try {
@@ -169,7 +175,7 @@ export default function CreateWorldPage() {
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [name, category, tags, imageUrl, description, isPrivate]);
+  }, [isEditMode, name, category, tags, imageUrl, description, isPrivate]);
 
   const handleRestoreDraft = () => {
     try {
@@ -213,6 +219,26 @@ export default function CreateWorldPage() {
     }
   };
 
+  // Change detection for Edit mode
+  const hasChanges = useMemo(() => {
+    if (!isEditMode || !originalWorld) return true;
+    if (selectedFile) return true;
+    if (name.trim() !== (originalWorld.name || "").trim()) return true;
+    if (category !== (originalWorld.genre || "")) return true;
+    if (description.trim() !== (originalWorld.description || "").trim()) return true;
+    if (imageUrl.trim() !== (originalWorld.image_url || "").trim()) return true;
+    if (isPrivate !== Boolean(originalWorld.is_private)) return true;
+
+    const origTags = Array.isArray(originalWorld.tags)
+      ? originalWorld.tags
+      : typeof originalWorld.tags === "string"
+        ? JSON.parse(originalWorld.tags || "[]")
+        : [];
+    if (JSON.stringify(tags) !== JSON.stringify(origTags)) return true;
+
+    return false;
+  }, [isEditMode, originalWorld, selectedFile, name, category, description, imageUrl, isPrivate, tags]);
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
@@ -250,11 +276,9 @@ export default function CreateWorldPage() {
     }
 
     setIsSubmitting(true);
-    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-
     let finalImageUrl: string | null = imageUrl.trim() || null;
 
-    // Step 1: If a custom file was selected, upload and process it first
+    // Step 1: Upload custom file if selected
     if (selectedFile) {
       try {
         const formData = new FormData();
@@ -284,7 +308,86 @@ export default function CreateWorldPage() {
       }
     }
 
-    // Step 2: Create the world with the processed image URL
+    // Step 2: Handle Edit Mode via PATCH (Only send modified fields)
+    if (isEditMode && worldId) {
+      const patchPayload: Record<string, unknown> = {};
+
+      if (name.trim() !== (originalWorld?.name || "").trim()) {
+        patchPayload.name = name.trim();
+      }
+      if (category !== (originalWorld?.genre || "")) {
+        patchPayload.genre = category;
+      }
+
+      const origTags = Array.isArray(originalWorld?.tags)
+        ? originalWorld.tags
+        : typeof originalWorld?.tags === "string"
+          ? JSON.parse(originalWorld.tags || "[]")
+          : [];
+      if (JSON.stringify(tags) !== JSON.stringify(origTags)) {
+        patchPayload.tags = tags;
+      }
+
+      if (description.trim() !== (originalWorld?.description || "").trim()) {
+        patchPayload.description = description.trim();
+      }
+
+      if (finalImageUrl !== (originalWorld?.image_url ?? null)) {
+        patchPayload.image_url = finalImageUrl;
+      }
+
+      if (isPrivate !== Boolean(originalWorld?.is_private)) {
+        patchPayload.is_private = isPrivate;
+      }
+
+      // If no fields changed at all
+      if (Object.keys(patchPayload).length === 0 && !selectedFile) {
+        showToast("No changes were made.", "info");
+        navigate(`/worlds/${worldId}`);
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/worlds/${worldId}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify(patchPayload),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          const errorMsg = data?.error || data?.detail || "Failed to update world.";
+          showToast(errorMsg, "error");
+          setIsSubmitting(false);
+          return;
+        }
+
+        try {
+          confetti({
+            particleCount: 80,
+            spread: 70,
+            origin: { y: 0.6 },
+            colors: ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"],
+          });
+        } catch {
+          // ignore confetti error
+        }
+
+        showToast("Realm updated successfully! ✨", "success");
+        navigate(`/worlds/${worldId}`);
+      } catch (err) {
+        console.error("Update world request failed:", err);
+        showToast("Could not connect to the server. Please verify backend status.", "error");
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    // Step 3: Handle Create Mode via POST
     const payload = {
       name: name.trim(),
       description: description.trim(),
@@ -328,9 +431,14 @@ export default function CreateWorldPage() {
       showToast("World created successfully! Welcome to your new realm.", "success");
       localStorage.removeItem(DRAFT_STORAGE_KEY);
 
-      // Redirect after a brief moment
+      // Redirect directly to the newly created world page
+      const createdWorldId = data?.world?.world_id;
       setTimeout(() => {
-        navigate("/worlds/mine");
+        if (createdWorldId) {
+          navigate(`/worlds/${createdWorldId}`);
+        } else {
+          navigate("/home");
+        }
       }, 900);
     } catch (err) {
       console.error("Create world request failed:", err);
@@ -345,6 +453,32 @@ export default function CreateWorldPage() {
   const isTagsValid = tags.length > 0;
   const isCoverSelected = Boolean(imageUrl.trim());
 
+  // Loading skeleton for Edit Mode
+  if (isEditMode && isLoadingWorld) {
+    return (
+      <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
+        <div className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10 animate-pulse space-y-8">
+          <div className="h-4 w-32 rounded bg-white/10" />
+          <div className="space-y-3">
+            <div className="h-8 w-64 rounded bg-white/10" />
+            <div className="h-4 w-96 rounded bg-white/5" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-4">
+            <div className="lg:col-span-8 space-y-6">
+              <div className="h-56 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="h-64 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="h-96 rounded-2xl bg-white/5 border border-white/10" />
+            </div>
+            <div className="lg:col-span-4 space-y-6">
+              <div className="h-80 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="h-64 rounded-2xl bg-white/5 border border-white/10" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
       {/* Background ambient lighting */}
@@ -357,17 +491,26 @@ export default function CreateWorldPage() {
         {/* Navigation Breadcrumb / Back Link */}
         <div className="mb-6 flex items-center justify-between">
           <Link
-            to="/"
+            to={isEditMode && worldId ? `/worlds/${worldId}` : "/home"}
             className="inline-flex items-center gap-2 text-xs font-semibold text-[#8c91a0] hover:text-white transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Back to Explore</span>
+            <span>{isEditMode ? "Back to Realm" : "Back to Explore"}</span>
           </Link>
 
-          {lastSaved && (
+          {!isEditMode && lastSaved && (
             <div className="flex items-center gap-2 text-xs text-[#767b8b]">
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>Draft auto-saved at {lastSaved}</span>
+            </div>
+          )}
+
+          {isEditMode && (
+            <div className="flex items-center gap-2 text-xs text-[#767b8b]">
+              <Clock className="h-3.5 w-3.5 text-[#8d74ff]" />
+              <span>
+                {hasChanges ? "Unsaved changes detected" : "All changes up to date"}
+              </span>
             </div>
           )}
         </div>
@@ -377,39 +520,54 @@ export default function CreateWorldPage() {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-3 py-1 text-xs font-semibold text-[#c7abff] mb-3">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>WorldForge Architecture</span>
+              <span>{isEditMode ? "WorldForge Editor" : "WorldForge Architecture"}</span>
             </div>
 
             <h1 className="text-3xl font-extrabold tracking-tight text-white md:text-4xl">
-              Forge a New World
+              {isEditMode ? `Edit Realm: ${originalWorld?.name || name}` : "Forge a New World"}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#959aa9]">
-              Define your world’s lore, geography, cosmology, and rules.
+              {isEditMode
+                ? "Update your realm's lore, geography, cosmology, and visibility settings."
+                : "Define your world’s lore, geography, cosmology, and rules."}
             </p>
           </div>
 
-          {/* Draft Actions */}
+          {/* Actions Bar */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {hasDraft && (
+            {isEditMode && worldId ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={handleRestoreDraft}
-                leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[#b6a0ff]" />}
+                onClick={() => navigate(`/worlds/${worldId}`)}
               >
-                Restore Saved Draft
+                View Realm
               </Button>
-            )}
+            ) : (
+              <>
+                {hasDraft && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRestoreDraft}
+                    leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[#b6a0ff]" />}
+                  >
+                    Restore Saved Draft
+                  </Button>
+                )}
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleClearDraft}
-            >
-              Reset Form
-            </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearDraft}
+                >
+                  Reset Form
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
@@ -456,7 +614,7 @@ export default function CreateWorldPage() {
                       }}
                       placeholder="e.g. Aethelgard: The Shattered Realm"
                       maxLength={80}
-                      autoFocus
+                      autoFocus={!isEditMode}
                       className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-base font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20"
                     />
                   </FormField>
@@ -546,11 +704,10 @@ export default function CreateWorldPage() {
                               setSelectedFile(null);
                               setImageUrl(preset.url);
                             }}
-                            className={`group relative h-20 overflow-hidden rounded-xl border text-left transition-all duration-200 cursor-pointer ${
-                              isSelected
-                                ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/40 scale-[1.02] shadow-[0_4px_20px_rgba(141,116,255,0.3)]"
-                                : "border-white/[0.08] hover:border-white/[0.22] hover:scale-[1.01]"
-                            }`}
+                            className={`group relative h-20 overflow-hidden rounded-xl border text-left transition-all duration-200 cursor-pointer ${isSelected
+                              ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/40 scale-[1.02] shadow-[0_4px_20px_rgba(141,116,255,0.3)]"
+                              : "border-white/[0.08] hover:border-white/[0.22] hover:scale-[1.01]"
+                              }`}
                           >
                             <img
                               src={preset.url}
@@ -633,6 +790,16 @@ export default function CreateWorldPage() {
                       <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
                       <span>Live Explore Preview</span>
                     </span>
+                    {isEditMode && (
+                      <span
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${hasChanges
+                          ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                          : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          }`}
+                      >
+                        {hasChanges ? "Unsaved Changes" : "Saved"}
+                      </span>
+                    )}
                   </div>
 
                   <WorldCard
@@ -643,14 +810,14 @@ export default function CreateWorldPage() {
                     imageUrl={imageUrl}
                     isPrivate={isPrivate}
                     creatorName={creatorUsername}
-                    version="Fresh"
+                    version={isEditMode ? (originalWorld?.version_name || "v1.0") : "Fresh"}
                   />
                 </div>
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">
                   <h3 className="text-sm font-bold text-[#f1eff7] mb-3">
-                    World Creation Readiness
+                    {isEditMode ? "Realm Update Checklist" : "World Creation Readiness"}
                   </h3>
 
                   <ul className="space-y-2.5 text-xs text-[#8c91a0]">
@@ -707,20 +874,30 @@ export default function CreateWorldPage() {
                       size="lg"
                       isLoading={isSubmitting}
                       className="w-full"
-                      leftIcon={<Sparkles className="h-4 w-4" />}
+                      leftIcon={isEditMode ? <Save className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
                     >
-                      {isSubmitting ? "Forging Realm..." : "Create World"}
+                      {isSubmitting
+                        ? isEditMode
+                          ? "Saving Changes..."
+                          : "Forging Realm..."
+                        : isEditMode
+                          ? "Save Changes"
+                          : "Create World"}
                     </Button>
 
                     <Button
                       type="button"
                       variant="outline"
                       size="md"
-                      onClick={() => navigate("/")}
+                      onClick={() =>
+                        isEditMode && worldId
+                          ? navigate(`/worlds/${worldId}`)
+                          : navigate("/home")
+                      }
                       disabled={isSubmitting}
                       className="w-full"
                     >
-                      Cancel
+                      {isEditMode ? "Cancel & Discard" : "Cancel"}
                     </Button>
                   </div>
                 </div>

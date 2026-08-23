@@ -47,9 +47,11 @@ class FakeCursor:
         self,
         returned_world: dict[str, Any] | None = None,
         returned_worlds: list[dict[str, Any]] | None = None,
+        fetch_results: list[dict[str, Any] | None] | None = None,
     ):
         self.returned_world = returned_world
         self.returned_worlds = returned_worlds if returned_worlds is not None else []
+        self.fetch_results = list(fetch_results) if fetch_results is not None else None
         self.queries: list[tuple[str, tuple[Any, ...] | None]] = []
 
     def execute(self, query: Any, params: tuple[Any, ...] | None = None) -> None:
@@ -60,6 +62,8 @@ class FakeCursor:
         self.queries.append((" ".join(sql_text.split()), params))
 
     def fetchone(self) -> dict[str, Any] | None:
+        if self.fetch_results is not None:
+            return self.fetch_results.pop(0) if self.fetch_results else None
         return self.returned_world
 
     def fetchall(self) -> list[dict[str, Any]]:
@@ -161,6 +165,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "image_url": "https://example.com/img.jpg",
             "is_private": False,
             "creator_id": 1,
+            "creator_username": "alice",
             "views": 10,
             "created_at": "2026-08-21T01:00:00",
             "updated_at": "2026-08-21T01:00:00",
@@ -172,11 +177,18 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(worlds.database, "get_db", return_value=connection):
             response = await worlds.get_world(request=request)
 
-        self.assertEqual(response, {"world": world_row})
-        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(response["world"]["views"], 11)
+        self.assertEqual(response["world"]["creator_username"], "alice")
+        self.assertEqual(len(cursor.queries), 2)
         sql_query, params = cursor.queries[0]
-        self.assertIn("SELECT * FROM worlds WHERE world_id = %s", sql_query)
-        self.assertEqual(params, (42,))
+        self.assertIn("creator_username", sql_query)
+        self.assertIn("LEFT JOIN users", sql_query)
+        self.assertEqual(params, (1, 42))
+
+        update_query, update_params = cursor.queries[1]
+        self.assertIn("UPDATE worlds", update_query)
+        self.assertIn("SET views = views + 1", update_query)
+        self.assertEqual(update_params, (42,))
         self.assertEqual(connection.commit_count, 1)
 
     async def test_get_world_missing_or_invalid_id(self):
@@ -212,6 +224,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "name": "Secret World",
             "creator_id": 99,  # Belongs to another user
             "is_private": True,
+            "views": 0,
         }
         cursor = FakeCursor(returned_world=world_row)
         connection = FakeConnection(cursor)
@@ -233,6 +246,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "name": "Public World",
             "creator_id": 99,
             "is_private": False,
+            "views": 5,
         }
         cursor = FakeCursor(returned_world=world_row)
         connection = FakeConnection(cursor)
@@ -241,7 +255,8 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(worlds.database, "get_db", return_value=connection):
             response = await worlds.get_world(request=request)
 
-        self.assertEqual(response, {"world": world_row})
+        self.assertEqual(response["world"]["views"], 6)
+        self.assertEqual(response["world"]["name"], "Public World")
 
     async def test_get_world_forbids_guest_from_private_world(self):
         world_row = {
@@ -475,5 +490,319 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 400)
 
 
+class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_delete_world_success(self):
+        cursor = FakeCursor(returned_world={"creator_id": 1})
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.delete_world(request=request)
+
+        self.assertEqual(response, {"success": True})
+        self.assertEqual(len(cursor.queries), 2)
+
+        # Verify SELECT query
+        select_query, select_params = cursor.queries[0]
+        self.assertIn("SELECT creator_id", select_query)
+        self.assertIn("FROM worlds", select_query)
+        self.assertEqual(select_params, (42,))
+
+        # Verify DELETE query
+        delete_query, delete_params = cursor.queries[1]
+        self.assertIn("DELETE FROM worlds", delete_query)
+        self.assertEqual(delete_params, (42,))
+        self.assertEqual(connection.commit_count, 1)
+
+    async def test_delete_world_returns_401_for_guest_user(self):
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
+        response = await worlds.delete_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
+
+    async def test_delete_world_missing_or_invalid_id(self):
+        # Missing world_id
+        request_missing = FakeRequest(user_id=1, path_params={})
+        response_missing = await worlds.delete_world(request=request_missing)
+        self.assertIsInstance(response_missing, JSONResponse)
+        self.assertEqual(response_missing.status_code, 400)
+        self.assertEqual(json.loads(response_missing.body), {"error": "Missing/invalid world ID"})
+
+        # Non-numeric world_id
+        request_invalid = FakeRequest(user_id=1, path_params={"world_id": "invalid_id"})
+        response_invalid = await worlds.delete_world(request=request_invalid)
+        self.assertIsInstance(response_invalid, JSONResponse)
+        self.assertEqual(response_invalid.status_code, 400)
+        self.assertEqual(json.loads(response_invalid.body), {"error": "Missing/invalid world ID"})
+
+    async def test_delete_world_not_found(self):
+        cursor = FakeCursor(returned_world=None)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "999"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.delete_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(connection.commit_count, 0)
+
+    async def test_delete_world_forbidden_for_non_creator(self):
+        cursor = FakeCursor(returned_world={"creator_id": 99})  # Belongs to creator 99
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})  # Requester is user 1
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.delete_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            json.loads(response.body),
+            {"error": "You are not authorized to delete this world"},
+        )
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(connection.commit_count, 0)
+
+
+class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_patch_world_partial_success(self):
+        updated_row = {
+            "world_id": 42,
+            "name": "Updated Realm",
+            "description": "Old Lore",
+            "genre": "Sci-Fi",
+            "tags": ["Cyberpunk"],
+            "image_url": "https://example.com/img.jpg",
+            "is_private": False,
+            "creator_id": 1,
+        }
+        cursor = FakeCursor(returned_world=updated_row)
+        connection = FakeConnection(cursor)
+        payload = {"name": "Updated Realm", "genre": "Sci-Fi"}
+        request = FakeRequest(payload=payload, user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.patch_world(request=request)
+
+        self.assertEqual(response, {"world": updated_row})
+        self.assertEqual(len(cursor.queries), 2)
+        select_query, _ = cursor.queries[0]
+        self.assertIn("SELECT creator_id", select_query)
+        update_query, update_params = cursor.queries[1]
+        self.assertIn("UPDATE worlds", update_query)
+        self.assertIn('"name" =', update_query)
+        self.assertIn('"genre" =', update_query)
+        self.assertIn("updated_at = CURRENT_TIMESTAMP", update_query)
+        self.assertEqual(update_params, ("Updated Realm", "Sci-Fi", 42))
+        self.assertEqual(connection.commit_count, 1)
+
+    async def test_patch_world_all_fields_success(self):
+        updated_row = {
+            "world_id": 42,
+            "name": "New Name",
+            "description": "New Lore",
+            "genre": "Fantasy",
+            "tags": ["Magic"],
+            "image_url": "https://example.com/new.jpg",
+            "is_private": True,
+            "creator_id": 1,
+        }
+        cursor = FakeCursor(returned_world=updated_row)
+        connection = FakeConnection(cursor)
+        payload = {
+            "name": "New Name",
+            "description": "New Lore",
+            "genre": "Fantasy",
+            "tags": ["Magic"],
+            "image_url": "https://example.com/new.jpg",
+            "is_private": True,
+        }
+        request = FakeRequest(payload=payload, user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.patch_world(request=request)
+
+        self.assertEqual(response, {"world": updated_row})
+        self.assertEqual(len(cursor.queries), 2)
+        self.assertEqual(connection.commit_count, 1)
+
+    async def test_patch_world_empty_payload_returns_current_world(self):
+        current_world = {
+            "world_id": 42,
+            "name": "Current Realm",
+            "creator_id": 1,
+            "creator_username": "testcreator",
+        }
+        cursor = FakeCursor(returned_world=current_world)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(payload={}, user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.patch_world(request=request)
+
+        self.assertEqual(response, {"world": current_world})
+        self.assertEqual(len(cursor.queries), 2)
+        select_query, _ = cursor.queries[1]
+        self.assertIn("SELECT w.*, u.username AS creator_username", select_query)
+        self.assertEqual(connection.commit_count, 0)
+
+    async def test_patch_world_returns_401_for_guest_user(self):
+        request = FakeRequest(payload={"name": "New"}, user_id=None, path_params={"world_id": "42"})
+        response = await worlds.patch_world(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
+
+    async def test_patch_world_missing_or_invalid_id(self):
+        request = FakeRequest(payload={"name": "New"}, user_id=1, path_params={"world_id": "bad"})
+        response = await worlds.patch_world(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Missing/invalid world ID"})
+
+    async def test_patch_world_invalid_field_types(self):
+        # Invalid tags (not a list)
+        req_tags = FakeRequest(payload={"tags": "not-a-list"}, user_id=1, path_params={"world_id": "42"})
+        resp_tags = await worlds.patch_world(request=req_tags)
+        self.assertEqual(resp_tags.status_code, 400)
+        self.assertEqual(json.loads(resp_tags.body), {"error": "Tags must be a list"})
+
+        # Invalid is_private (not a bool)
+        req_priv = FakeRequest(payload={"is_private": "yes"}, user_id=1, path_params={"world_id": "42"})
+        resp_priv = await worlds.patch_world(request=req_priv)
+        self.assertEqual(resp_priv.status_code, 400)
+        self.assertEqual(json.loads(resp_priv.body), {"error": "is_private must be a boolean"})
+
+        # Empty name
+        req_name = FakeRequest(payload={"name": "   "}, user_id=1, path_params={"world_id": "42"})
+        resp_name = await worlds.patch_world(request=req_name)
+        self.assertEqual(resp_name.status_code, 400)
+        self.assertEqual(json.loads(resp_name.body), {"error": "name cannot be empty"})
+
+        # Invalid image_url (not string/null)
+        req_img = FakeRequest(payload={"image_url": 12345}, user_id=1, path_params={"world_id": "42"})
+        resp_img = await worlds.patch_world(request=req_img)
+        self.assertEqual(resp_img.status_code, 400)
+        self.assertEqual(json.loads(resp_img.body), {"error": "image_url must be a string or null"})
+
+    async def test_patch_world_not_found(self):
+        cursor = FakeCursor(returned_world=None)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(payload={"name": "New"}, user_id=1, path_params={"world_id": "999"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.patch_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
+
+    async def test_patch_world_forbidden_for_non_creator(self):
+        cursor = FakeCursor(returned_world={"creator_id": 99})
+        connection = FakeConnection(cursor)
+        request = FakeRequest(payload={"name": "New"}, user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.patch_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(json.loads(response.body), {"error": "You are not authorized to edit this world"})
+
+
+class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_toggle_like_world_returns_401_for_guest_user(self):
+        request = FakeRequest(user_id=None, path_params={"world_id": "42"})
+        response = await worlds.toggle_like_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
+
+    async def test_toggle_like_world_missing_or_invalid_id(self):
+        request = FakeRequest(user_id=1, path_params={"world_id": "invalid"})
+        response = await worlds.toggle_like_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Missing/invalid world ID"})
+
+    async def test_toggle_like_world_not_found(self):
+        cursor = FakeCursor(returned_world=None)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.toggle_like_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body), {"error": "World not found"})
+
+    async def test_toggle_like_world_forbidden_for_private_world_non_creator(self):
+        cursor = FakeCursor(returned_world={"is_private": True, "creator_id": 99})
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.toggle_like_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(json.loads(response.body), {"error": "Unauthorized"})
+
+    async def test_toggle_like_world_adds_like_when_not_previously_liked(self):
+        # 1st fetch: world info, 2nd fetch: already_liked (None), 3rd fetch: count (1)
+        cursor = FakeCursor(
+            fetch_results=[
+                {"is_private": False, "creator_id": 1},
+                None,
+                {"count": 1},
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.toggle_like_world(request=request)
+
+        self.assertEqual(response, {"liked": True, "likes": 1})
+        self.assertEqual(connection.commit_count, 1)
+        # Check INSERT query was executed
+        insert_query, insert_params = cursor.queries[2]
+        self.assertIn("INSERT INTO worlds_likes", insert_query)
+        self.assertEqual(insert_params, (42, 1))
+
+    async def test_toggle_like_world_removes_like_when_already_liked(self):
+        # 1st fetch: world info, 2nd fetch: already_liked (found), 3rd fetch: count (0)
+        cursor = FakeCursor(
+            fetch_results=[
+                {"is_private": False, "creator_id": 1},
+                {"?column?": 1},
+                {"count": 0},
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.toggle_like_world(request=request)
+
+        self.assertEqual(response, {"liked": False, "likes": 0})
+        self.assertEqual(connection.commit_count, 1)
+        # Check DELETE query was executed
+        delete_query, delete_params = cursor.queries[2]
+        self.assertIn("DELETE FROM worlds_likes", delete_query)
+        self.assertEqual(delete_params, (42, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+

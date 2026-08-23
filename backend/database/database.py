@@ -16,6 +16,7 @@ pool = ConnectionPool(
     open=True,
     kwargs={
         "row_factory": dict_row,
+        "prepare_threshold": None,
     },
 )
 

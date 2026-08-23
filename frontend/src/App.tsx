@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { Routes, Route, useNavigate } from 'react-router-dom'
-import './index.css'
+import { Routes, Route, useNavigate } from 'react-router-dom';
+import { AuthProvider, ToastProvider, useAuth, useToast } from './Context';
+import './index.css';
 import { MainLayout } from './Components/Layout';
 import Homepage from './Pages/home';
 import LandingPage from './Pages/landing';
 import LoginPage from './Pages/login';
 import RegisterPage from './Pages/register';
-import { AuthProvider, ToastProvider, useAuth, useToast } from './Context';
 import ForgotPasswordPage from './Pages/forgotPassword';
-
 import CreateWorldPage from './Pages/createWorld';
 import ProfilePage from './Pages/profile';
+import ViewWorldPage from './Pages/viewWorld';
 
 function RequireLogIn({
   children,
@@ -52,14 +52,9 @@ function App() {
           <Route element={<MainLayout />}>
             <Route path="/home" element={<Homepage />} />
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
-            <Route
-              path="/profile"
-              element={
-                <RequireLogIn message="Log in to view your profile.">
-                  <ProfilePage />
-                </RequireLogIn>
-              }
-            />
+            <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
+            <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
+            <Route path="/profile" element={<RequireLogIn message="Log in to view your profile."><ProfilePage /></RequireLogIn>}/>
           </Route>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

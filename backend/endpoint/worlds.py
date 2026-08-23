@@ -87,28 +87,236 @@ async def get_world(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT *
+                SELECT 
+                    w.*,
+                    u.username AS creator_username,
+                    COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
+                    EXISTS (
+                        SELECT 1 FROM worlds_likes wl 
+                        WHERE wl.world_id = w.world_id AND wl.user_id = %s
+                    ) AS is_liked
+                FROM worlds w
+                LEFT JOIN users u ON u.user_id = w.creator_id
+                WHERE w.world_id = %s;
+                """,
+                (user_id, world_id),
+            )
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["is_private"] and world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET views = views + 1
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
+            conn.commit()
+            world["views"] += 1
+
+    return {"world": world}
+
+
+@router.delete("/worlds/{world_id}")
+@log_endpoint
+@require_session
+async def delete_world(request: Request):
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT creator_id
                 FROM worlds
                 WHERE world_id = %s;
                 """,
                 (world_id, ),
             )
             world = cursor.fetchone()
+
+            if world is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to delete this world"},
+                )
+
+            cursor.execute(
+                """
+                DELETE FROM worlds
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
             conn.commit()
 
-    if not world:
+    return {"success": True}
+
+
+@router.patch("/worlds/{world_id}")
+@log_endpoint
+@require_session
+async def patch_world(request: Request):
+    user_id = request.state.user_id
+
+    if not user_id:
         return JSONResponse(
-            status_code=404,
-            content={"error": "Unable to find the world"},
+            status_code=401,
+            content={"error": "You are not logged in"},
         )
 
-    if world["is_private"] and world["creator_id"] != user_id:
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
         return JSONResponse(
-            status_code=403,
-            content={"error": "You are not authorized to access this world"},
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
         )
 
-    return {"world": world}
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Invalid request payload format"},
+            )
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    allowed_fields = {"name", "description", "genre", "tags", "image_url", "is_private"}
+    update_data = {}
+
+    for key, value in payload.items():
+        if key in allowed_fields:
+            if key == "tags":
+                if not isinstance(value, list):
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "Tags must be a list"},
+                    )
+                update_data["tags"] = database.to_jsonb(value)
+            elif key == "is_private":
+                if not isinstance(value, bool):
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "is_private must be a boolean"},
+                    )
+                update_data["is_private"] = value
+            elif key in ("name", "description", "genre"):
+                if not isinstance(value, str) or not value.strip():
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": f"{key} cannot be empty"},
+                    )
+                update_data[key] = value.strip()
+            elif key == "image_url":
+                if value is not None and not isinstance(value, str):
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "image_url must be a string or null"},
+                    )
+                update_data["image_url"] = value
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT creator_id
+                FROM worlds
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
+            world = cursor.fetchone()
+
+            if world is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to edit this world"},
+                )
+
+            if not update_data:
+                cursor.execute(
+                    """
+                    SELECT w.*, u.username AS creator_username
+                    FROM worlds w
+                    LEFT JOIN users u ON u.user_id = w.creator_id
+                    WHERE w.world_id = %s;
+                    """,
+                    (world_id, ),
+                )
+                current_world = cursor.fetchone()
+                return {"world": current_world}
+
+            from psycopg import sql
+
+            set_clauses = [
+                sql.SQL("{} = %s").format(sql.Identifier(col))
+                for col in update_data.keys()
+            ]
+            set_clauses.append(sql.SQL("updated_at = CURRENT_TIMESTAMP"))
+
+            query = sql.SQL("""
+                UPDATE worlds
+                SET {}
+                WHERE world_id = %s
+                RETURNING *;
+            """).format(sql.SQL(", ").join(set_clauses))
+
+            params = (*update_data.values(), world_id)
+
+            cursor.execute(query, params)
+            updated_world = cursor.fetchone()
+            conn.commit()
+
+    if not updated_world:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Unable to update the world"},
+        )
+
+    return {"world": updated_world}
 
 
 @router.get("/worlds/")
@@ -283,3 +491,78 @@ async def get_worlds(request: Request):
             worlds = cursor.fetchall()
 
     return {"worlds": worlds}
+
+@router.post("/worlds/{world_id}/like")
+@log_endpoint
+@require_session
+async def toggle_like_world(request: Request):
+    user_id = request.state.user_id
+    if not user_id:
+        return JSONResponse(
+            status_code=401, 
+            content={"error": "You are not logged in"}
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400, 
+            content={"error": "Missing/invalid world ID"}
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT is_private, creator_id 
+                FROM worlds 
+                WHERE world_id = %s;""",
+                (world_id,)
+            )
+            world = cursor.fetchone()
+            if not world:
+                return JSONResponse(
+                    status_code=404, 
+                    content={"error": "World not found"}
+                )
+            if world["is_private"] and world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403, 
+                    content={"error": "Unauthorized"}
+                )
+
+            cursor.execute("""
+                SELECT 1 
+                FROM worlds_likes 
+                WHERE world_id = %s 
+                AND user_id = %s;""",
+                (world_id, user_id),
+            )
+            already_liked = cursor.fetchone() is not None
+
+            if already_liked:
+                cursor.execute("""
+                    DELETE FROM worlds_likes 
+                    WHERE world_id = %s 
+                    AND user_id = %s;""",
+                    (world_id, user_id),
+                )
+                is_liked = False
+            else:
+                cursor.execute("""
+                    INSERT INTO worlds_likes (world_id, user_id) 
+                    VALUES (%s, %s) 
+                    ON CONFLICT DO NOTHING;""",
+                    (world_id, user_id),
+                )
+                is_liked = True
+
+            cursor.execute("""
+                SELECT COUNT(*) AS count 
+                FROM worlds_likes 
+                WHERE world_id = %s;""", 
+                (world_id,))
+            like_count = cursor.fetchone()["count"]
+            conn.commit()
+
+    return {"liked": is_liked, "likes": like_count}
