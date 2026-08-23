@@ -30,6 +30,7 @@ class Email(ABC):
         body: str,
         *,
         html_body: str | None = None,
+        inline_images: dict[str, bytes] | None = None,
     ) -> None:
         pass
 
@@ -61,8 +62,15 @@ class GmailEmail(Email):
         body: str,
         *,
         html_body: str | None = None,
+        inline_images: dict[str, bytes] | None = None,
     ) -> None:
-        message = self._build_message(to_email, subject, body, html_body=html_body)
+        message = self._build_message(
+            to_email,
+            subject,
+            body,
+            html_body=html_body,
+            inline_images=inline_images,
+        )
 
         with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
             server.starttls()
@@ -76,6 +84,7 @@ class GmailEmail(Email):
         body: str,
         *,
         html_body: str | None = None,
+        inline_images: dict[str, bytes] | None = None,
     ) -> EmailMessage:
         message = EmailMessage()
         message["From"] = self.from_email
@@ -86,6 +95,16 @@ class GmailEmail(Email):
         if html_body:
             message.add_alternative(html_body, subtype="html")
 
+            # Related parts hang off the HTML alternative, not the message, so a
+            # text-only client never sees a stray image attachment.
+            for content_id, image in (inline_images or {}).items():
+                message.get_payload()[-1].add_related(
+                    image,
+                    maintype="image",
+                    subtype="png",
+                    cid=f"<{content_id}>",
+                )
+
         return message
 
 
@@ -95,10 +114,12 @@ def send_email(
     body: str,
     *,
     html_body: str | None = None,
+    inline_images: dict[str, bytes] | None = None,
 ) -> None:
     GmailEmail.from_env().send(
         to_email,
         subject,
         body,
         html_body=html_body,
+        inline_images=inline_images,
     )
