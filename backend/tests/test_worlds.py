@@ -173,12 +173,18 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(worlds.database, "get_db", return_value=connection):
             response = await worlds.get_world(request=request)
 
-        self.assertEqual(response, {"world": world_row})
-        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(response["world"]["views"], 11)
+        self.assertEqual(response["world"]["creator_username"], "alice")
+        self.assertEqual(len(cursor.queries), 2)
         sql_query, params = cursor.queries[0]
         self.assertIn("creator_username", sql_query)
         self.assertIn("LEFT JOIN users", sql_query)
         self.assertEqual(params, (42,))
+
+        update_query, update_params = cursor.queries[1]
+        self.assertIn("UPDATE worlds", update_query)
+        self.assertIn("SET views = views + 1", update_query)
+        self.assertEqual(update_params, (42,))
         self.assertEqual(connection.commit_count, 1)
 
     async def test_get_world_missing_or_invalid_id(self):
@@ -214,6 +220,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "name": "Secret World",
             "creator_id": 99,  # Belongs to another user
             "is_private": True,
+            "views": 0,
         }
         cursor = FakeCursor(returned_world=world_row)
         connection = FakeConnection(cursor)
@@ -235,6 +242,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "name": "Public World",
             "creator_id": 99,
             "is_private": False,
+            "views": 5,
         }
         cursor = FakeCursor(returned_world=world_row)
         connection = FakeConnection(cursor)
@@ -243,7 +251,8 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(worlds.database, "get_db", return_value=connection):
             response = await worlds.get_world(request=request)
 
-        self.assertEqual(response, {"world": world_row})
+        self.assertEqual(response["world"]["views"], 6)
+        self.assertEqual(response["world"]["name"], "Public World")
 
     async def test_get_world_forbids_guest_from_private_world(self):
         world_row = {

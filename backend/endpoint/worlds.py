@@ -97,19 +97,29 @@ async def get_world(request: Request):
                 (world_id, ),
             )
             world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["is_private"] and world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET views = views + 1
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
             conn.commit()
-
-    if not world:
-        return JSONResponse(
-            status_code=404,
-            content={"error": "Unable to find the world"},
-        )
-
-    if world["is_private"] and world["creator_id"] != user_id:
-        return JSONResponse(
-            status_code=403,
-            content={"error": "You are not authorized to access this world"},
-        )
+            world["views"] += 1
 
     return {"world": world}
 
