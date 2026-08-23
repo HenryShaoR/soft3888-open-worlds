@@ -104,7 +104,7 @@ function HorizontalScrollContainer({
     if (!el) return;
     const { scrollLeft, scrollWidth, clientWidth } = el;
     setCanScrollLeft(scrollLeft > 4);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 4);
+    setCanScrollRight(scrollWidth - (scrollLeft + clientWidth) > 4);
   }, []);
 
   useEffect(() => {
@@ -120,13 +120,38 @@ function HorizontalScrollContainer({
       updateScrollState();
     });
     resizeObserver.observe(el);
+    Array.from(el.children).forEach((child) => {
+      resizeObserver.observe(child);
+    });
+
+    const mutationObserver = new MutationObserver(() => {
+      updateScrollState();
+      Array.from(el.children).forEach((child) => {
+        resizeObserver.observe(child);
+      });
+    });
+    mutationObserver.observe(el, { childList: true, subtree: true });
 
     return () => {
       el.removeEventListener("scroll", updateScrollState);
       window.removeEventListener("resize", updateScrollState);
       resizeObserver.disconnect();
+      mutationObserver.disconnect();
     };
   }, [updateScrollState]);
+
+  useEffect(() => {
+    updateScrollState();
+    const rafId = requestAnimationFrame(updateScrollState);
+    const timer1 = setTimeout(updateScrollState, 50);
+    const timer2 = setTimeout(updateScrollState, 200);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, [children, updateScrollState]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl">

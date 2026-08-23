@@ -638,7 +638,7 @@ export default function ViewWorldPage() {
                 label: `Entities & Articles (${entities.length})`,
                 icon: <Layers className="h-4 w-4" />,
               },
-              { id: "versions", label: "Timeline & Versions", icon: <GitBranch className="h-4 w-4" /> },
+              { id: "versions", label: "Versions", icon: <GitBranch className="h-4 w-4" /> },
             ].map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -779,7 +779,13 @@ export default function ViewWorldPage() {
 
                   <div className="flex items-center justify-between">
                     <span className="text-[#848796]">Version</span>
-                    <span className="font-semibold text-[#8d74ff]">{world.version_name || "Initial"}</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("versions")}
+                      className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
+                    >
+                      {world.version_name || "Initial"}
+                    </button>
                   </div>
 
                   <div className="flex items-center justify-between">
@@ -790,17 +796,22 @@ export default function ViewWorldPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-[#848796]">Views</span>
                     <span className="font-semibold text-blue-300 flex items-center gap-1">
-                      <Eye className="h-3 w-3 fill-blue-400" />
+                      <Eye className="h-3 w-3 text-blue-400" />
                       <span>{world.views}</span>
                     </span>
                   </div>
 
+
                   <div className="flex items-center justify-between">
                     <span className="text-[#848796]">Likes</span>
-                    <span className="font-semibold text-rose-300 flex items-center gap-1">
-                      <Heart className="h-3 w-3 fill-rose-400" />
+                    <button
+                      type="button"
+                      onClick={handleToggleLike}
+                      className="inline-flex items-center gap-1 font-mono font-semibold cursor-pointer"
+                    >
+                      <Heart className={`h-3 w-3 ${isLiked ? "fill-rose-400 text-rose-400" : "text-rose-400"}`} />
                       <span>{likeCount}</span>
-                    </span>
+                    </button>
                   </div>
 
                   <div className="flex items-center justify-between">
