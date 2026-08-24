@@ -810,7 +810,12 @@ export default function CreateWorldPage() {
                     imageUrl={imageUrl}
                     isPrivate={isPrivate}
                     creatorName={creatorUsername}
+                    likes={isEditMode ? (originalWorld?.likes ?? 0) : 0}
+                    views={isEditMode ? (originalWorld?.views ?? 0) : 0}
                     version={isEditMode ? (originalWorld?.version_name || "v1.0") : "Fresh"}
+                    isLiked={false}
+                    onToggleLike={() => {}}
+                    isLiking={false}
                   />
                 </div>
 

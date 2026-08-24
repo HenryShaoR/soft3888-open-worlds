@@ -395,6 +395,7 @@ async def get_worlds(request: Request):
                w.updated_at,
                w.views,
                COUNT(wl.user_id) AS likes,
+               COALESCE(BOOL_OR(wl.user_id = %s), false) AS is_liked,
                v.version_name,
 
                CASE
@@ -467,6 +468,7 @@ async def get_worlds(request: Request):
     )
 
     params = (
+        user_id,
         keyword,
         keyword,
         keyword,

@@ -26,10 +26,10 @@ export interface EditorToolbarProps {
   onOpenLinkModal: () => void;
   onOpenImageModal: () => void;
   onOpenTemplateModal: () => void;
-  isFullscreen?: boolean;
-  onToggleFullscreen?: () => void;
-  isRawMode?: boolean;
-  onToggleRawMode?: () => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
+  isRawMode: boolean;
+  onToggleRawMode: () => void;
 }
 
 export function EditorToolbar({
@@ -37,9 +37,9 @@ export function EditorToolbar({
   onOpenLinkModal,
   onOpenImageModal,
   onOpenTemplateModal,
-  isFullscreen = false,
+  isFullscreen,
   onToggleFullscreen,
-  isRawMode = false,
+  isRawMode,
   onToggleRawMode,
 }: EditorToolbarProps) {
   if (!editor) return null;
