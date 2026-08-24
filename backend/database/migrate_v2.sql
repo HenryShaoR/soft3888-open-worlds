@@ -258,4 +258,60 @@ CREATE INDEX IF NOT EXISTS idx_worlds_comments_world_id ON worlds_comments(world
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(parent_comment);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_id);
 
+-- 12. Create access control helper functions
+CREATE OR REPLACE FUNCTION can_view(p_world_id BIGINT, p_user_id BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM worlds w
+        LEFT JOIN LATERAL (
+            SELECT wb.is_private
+            FROM worlds_blobs wb
+            WHERE wb.world_id = w.world_id
+            ORDER BY wb.version DESC
+            LIMIT 1
+        ) wb ON TRUE
+        WHERE w.world_id = p_world_id
+          AND (
+              COALESCE(wb.is_private, FALSE) = FALSE
+              OR (
+                  p_user_id IS NOT NULL AND (
+                      w.creator_id = p_user_id
+                      OR EXISTS (
+                          SELECT 1 FROM worlds_collaborators wc
+                          WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM worlds_viewers wv
+                          WHERE wv.world_id = w.world_id AND wv.user_id = p_user_id
+                      )
+                  )
+              )
+          )
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION can_edit(p_world_id BIGINT, p_user_id BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM worlds w
+        WHERE w.world_id = p_world_id
+          AND p_user_id IS NOT NULL
+          AND (
+              w.creator_id = p_user_id
+              OR EXISTS (
+                  SELECT 1 FROM worlds_collaborators wc
+                  WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
+              )
+          )
+    );
+$$;
+
 COMMIT;

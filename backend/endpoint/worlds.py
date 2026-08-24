@@ -296,24 +296,13 @@ async def get_world(request: Request):
                 )
 
             if world["is_private"] and world["creator_id"] != user_id:
-                cursor.execute("""
-                    SELECT 1
-                    WHERE EXISTS (SELECT 1
-                                  FROM worlds_collaborators
-                                  WHERE world_id = %s AND user_id = %s)
-                       OR EXISTS (SELECT 1
-                                  FROM worlds_viewers
-                                  WHERE world_id = %s AND user_id = %s);
-                    """,
-                    (world_id, user_id, world_id, user_id),
-                )
-
-                if not cursor.fetchone():
+                cursor.execute("SELECT can_view(%s, %s);", (world_id, user_id))
+                perm = cursor.fetchone()
+                if not perm or not perm.get("can_view"):
                     return JSONResponse(
                         status_code=403,
                         content={"error": "You are not authorized to access this world"},
                     )
-
 
             cursor.execute(
                 """
@@ -369,19 +358,9 @@ async def get_world_versions(request: Request):
                 )
 
             if world["is_private"] and world["creator_id"] != user_id:
-                cursor.execute("""
-                    SELECT 1
-                    WHERE EXISTS (SELECT 1
-                                  FROM worlds_collaborators
-                                  WHERE world_id = %s AND user_id = %s)
-                       OR EXISTS (SELECT 1
-                                  FROM worlds_viewers
-                                  WHERE world_id = %s AND user_id = %s);
-                    """,
-                    (world_id, user_id, world_id, user_id),
-                )
-
-                if not cursor.fetchone():
+                cursor.execute("SELECT can_view(%s, %s);", (world_id, user_id))
+                perm = cursor.fetchone()
+                if not perm or not perm.get("can_view"):
                     return JSONResponse(
                         status_code=403,
                         content={"error": "You are not authorized to access this world"},
@@ -566,16 +545,9 @@ async def patch_world(request: Request):
                 )
 
             if world["creator_id"] != user_id:
-                cursor.execute("""
-                    SELECT 1
-                    WHERE EXISTS (SELECT 1
-                                  FROM worlds_collaborators
-                                  WHERE world_id = %s AND user_id = %s);
-                    """,
-                    (world_id, user_id, world_id, user_id),
-                )
-
-                if not cursor.fetchone():
+                cursor.execute("SELECT can_edit(%s, %s);", (world_id, user_id))
+                perm = cursor.fetchone()
+                if not perm or not perm.get("can_edit"):
                     return JSONResponse(
                         status_code=403,
                         content={"error": "You are not authorized to edit this world"},
@@ -895,14 +867,7 @@ async def get_worlds(request: Request):
                  LEFT JOIN images img
                            ON img.image_hash = wb.image_hash
 
-        WHERE (
-            NOT wb.is_private
-                OR w.creator_id = %s
-                OR EXISTS (SELECT 1
-                           FROM worlds_collaborators wc
-                           WHERE wc.world_id = w.world_id
-                             AND wc.user_id = %s)
-            )
+        WHERE can_view(w.world_id, %s)
           AND (%s = -1 OR w.creator_id = %s)
           AND (
             %s = ''
@@ -944,7 +909,6 @@ async def get_worlds(request: Request):
         keyword,
         keyword,
         keyword,
-        user_id,
         user_id,
         creator_id,
         creator_id,
@@ -989,15 +953,8 @@ async def toggle_like_world(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute("""
-                SELECT w.creator_id, wb.is_private
+                SELECT w.creator_id
                 FROM worlds w
-                LEFT JOIN LATERAL (
-                    SELECT wb.is_private
-                    FROM worlds_blobs wb
-                    WHERE wb.world_id = w.world_id
-                    ORDER BY wb.version DESC
-                    LIMIT 1
-                ) wb ON TRUE
                 WHERE w.world_id = %s;""",
                 (world_id,)
             )
@@ -1007,9 +964,12 @@ async def toggle_like_world(request: Request):
                     status_code=404, 
                     content={"error": "World not found"}
                 )
-            if world["is_private"] and world["creator_id"] != user_id:
+
+            cursor.execute("SELECT can_view(%s, %s);", (world_id, user_id))
+            perm = cursor.fetchone()
+            if not perm or not perm.get("can_view"):
                 return JSONResponse(
-                    status_code=403, 
+                    status_code=403,
                     content={"error": "Unauthorized"}
                 )
 
