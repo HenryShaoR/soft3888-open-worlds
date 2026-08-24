@@ -63,7 +63,11 @@ class FakeCursor:
 
     def fetchone(self) -> dict[str, Any] | None:
         if self.fetch_results is not None:
-            return self.fetch_results.pop(0) if self.fetch_results else None
+            res = self.fetch_results.pop(0) if self.fetch_results else None
+            if res is not None and isinstance(res, dict):
+                res.setdefault("can_view", True)
+                res.setdefault("can_edit", True)
+            return res
         if self.returned_world is not None and isinstance(self.returned_world, dict):
             res = dict(self.returned_world)
             res.setdefault("can_view", True)
@@ -222,7 +226,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("creator_username", sql_query)
         self.assertIn("LEFT JOIN users", sql_query)
         self.assertIn("INNER JOIN LATERAL", sql_query)
-        self.assertEqual(params, (1, 42))
+        self.assertEqual(params, (1, 1, 42))
 
         update_query, update_params = cursor.queries[1]
         self.assertIn("UPDATE worlds", update_query)
@@ -260,7 +264,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["world"]["name"], "Aethelgard v1.0")
         sql_query, params = cursor.queries[0]
         self.assertIn("v.version <= %s", sql_query)
-        self.assertEqual(params, (1, 1, 42))
+        self.assertEqual(params, (1, 1, 1, 42))
 
     async def test_get_world_with_version_query_param_string(self):
         world_row = {
@@ -292,7 +296,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["world"]["name"], "Aethelgard v1.0")
         sql_query, params = cursor.queries[0]
         self.assertIn("version_name = %s", sql_query)
-        self.assertEqual(params, (1, "v1.0", 42))
+        self.assertEqual(params, (1, 1, "v1.0", 42))
 
     async def test_get_world_missing_or_invalid_id(self):
         request_missing = FakeRequest(user_id=1, path_params={})
@@ -326,8 +330,9 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "creator_id": 99,
             "is_private": True,
             "views": 0,
+            "can_view": False,
         }
-        cursor = FakeCursor(fetch_results=[world_row, {"can_view": False}])
+        cursor = FakeCursor(fetch_results=[world_row])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -365,8 +370,9 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "name": "Private World",
             "creator_id": 99,
             "is_private": True,
+            "can_view": False,
         }
-        cursor = FakeCursor(fetch_results=[world_row, {"can_view": False}])
+        cursor = FakeCursor(fetch_results=[world_row])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=None, path_params={"world_id": "42"})
 
@@ -383,7 +389,6 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
 class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_get_world_versions_success(self):
-        world_meta = {"creator_id": 1, "is_private": False}
         versions_rows = [
             {
                 "version": 2,
@@ -414,7 +419,7 @@ class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
                 "image_url": None,
             },
         ]
-        cursor = FakeCursor(fetch_results=[world_meta, {"can_view": True}], returned_worlds=versions_rows)
+        cursor = FakeCursor(fetch_results=[{"can_view": True}], returned_worlds=versions_rows)
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -439,8 +444,7 @@ class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
 
     async def test_get_world_versions_private_forbidden(self):
-        world_meta = {"creator_id": 99, "is_private": True}
-        cursor = FakeCursor(fetch_results=[world_meta, {"can_view": False}])
+        cursor = FakeCursor(fetch_results=[{"can_view": False}])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -976,7 +980,7 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
 
     async def test_patch_world_forbidden_for_non_creator(self):
-        cursor = FakeCursor(fetch_results=[{"creator_id": 99}, {"can_edit": False}])
+        cursor = FakeCursor(fetch_results=[{"creator_id": 99, "can_edit": False}])
         connection = FakeConnection(cursor)
         request = FakeRequest(payload={"name": "New"}, user_id=1, path_params={"world_id": "42"})
 
@@ -1018,7 +1022,7 @@ class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "World not found"})
 
     async def test_toggle_like_world_forbidden_for_private_world_non_creator(self):
-        cursor = FakeCursor(fetch_results=[{"creator_id": 99}, {"can_view": False}])
+        cursor = FakeCursor(fetch_results=[{"can_view": False}])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -1032,7 +1036,6 @@ class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_toggle_like_world_adds_like_when_not_previously_liked(self):
         cursor = FakeCursor(
             fetch_results=[
-                {"creator_id": 1},
                 {"can_view": True},
                 None,
                 {"count": 1},
@@ -1046,14 +1049,13 @@ class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response, {"liked": True, "likes": 1})
         self.assertEqual(connection.commit_count, 1)
-        insert_query, insert_params = cursor.queries[3]
+        insert_query, insert_params = cursor.queries[2]
         self.assertIn("INSERT INTO worlds_likes", insert_query)
         self.assertEqual(insert_params, (42, 1))
 
     async def test_toggle_like_world_removes_like_when_already_liked(self):
         cursor = FakeCursor(
             fetch_results=[
-                {"creator_id": 1},
                 {"can_view": True},
                 {"?column?": 1},
                 {"count": 0},
@@ -1067,7 +1069,7 @@ class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response, {"liked": False, "likes": 0})
         self.assertEqual(connection.commit_count, 1)
-        delete_query, delete_params = cursor.queries[3]
+        delete_query, delete_params = cursor.queries[2]
         self.assertIn("DELETE FROM worlds_likes", delete_query)
         self.assertEqual(delete_params, (42, 1))
 
