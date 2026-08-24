@@ -6,7 +6,7 @@ import { Link2, ExternalLink } from "lucide-react";
 export interface InsertLinkModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onInsert: (url: string, text?: string) => void;
+  onInsert: (url: string, text: string) => void;
   initialText?: string;
   initialUrl?: string;
 }

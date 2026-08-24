@@ -45,7 +45,7 @@ export abstract class BaseToastComponent extends Component<ToastProps> {
             <button
               type="button"
               onClick={() => {
-                toast.action?.onClick();
+                toast.action.onClick();
                 onClose(toast.id);
               }}
               className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 cursor-pointer"

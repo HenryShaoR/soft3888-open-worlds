@@ -608,7 +608,7 @@ Creates a new world entity owned by the authenticated creator.
 
 ### `GET /worlds/`
 
-Searches, filters, sorts, and paginates worlds. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Calculates trigram keyword relevance across world names and tags, aggregates like counts, and retrieves the latest version label.
+Searches, filters, sorts, and paginates worlds. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Calculates trigram keyword relevance across world names and tags, aggregates like counts, checks if the requesting user has liked each world (`is_liked`), and retrieves the latest version label.
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
@@ -657,6 +657,7 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
         updated_at: "2026-08-21T01:05:00.000000Z",
         views: 128,
         likes: 15,
+        is_liked: true,
         version_name: "v1.0",
         relevance: 0.85
       }

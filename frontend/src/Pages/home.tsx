@@ -10,15 +10,16 @@ export interface WorldItem {
   creatorId: number;
   owner: string;
   category: string;
-  visibility: "Public" | "Private";
+  isPrivate: boolean;
   description: string;
   tags: string[];
-  likes: string | number;
-  views: string | number;
-  version?: string;
+  likes: number;
+  isLiked: boolean;
+  views: string;
+  version: string;
   imageUrl?: string;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
   relevance?: number;
 }
 
@@ -32,6 +33,7 @@ interface ApiWorldData {
   description: string;
   tags?: string[];
   likes?: number | string;
+  is_liked?: boolean;
   views?: number;
   image_url?: string;
   version_name?: string;
@@ -71,20 +73,21 @@ const formatViewCount = (views: number) => {
 };
 
 const formatWorld = (world: ApiWorldData): WorldItem => ({
-  id: world.world_id,
+  id: String(world.world_id),
   name: world.name,
   creatorId: world.creator_id,
   owner: world.username,
   category: world.genre,
-  visibility: world.is_private ? "Private" : "Public",
+  isPrivate: Boolean(world.is_private),
   description: world.description,
   tags: world.tags || [],
-  likes: world.likes || 0,
+  likes: Number(world.likes || 0),
+  isLiked: Boolean(world.is_liked),
   views: formatViewCount(world.views || 0),
   imageUrl: world.image_url,
-  version: world.version_name,
-  createdAt: world.created_at,
-  updatedAt: world.updated_at,
+  version: world.version_name || "v1.0",
+  createdAt: world.created_at || "",
+  updatedAt: world.updated_at || "",
   relevance: world.relevance,
 });
 
@@ -104,7 +107,7 @@ function HorizontalScrollContainer({
     if (!el) return;
     const { scrollLeft, scrollWidth, clientWidth } = el;
     setCanScrollLeft(scrollLeft > 4);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 4);
+    setCanScrollRight(scrollWidth - (scrollLeft + clientWidth) > 4);
   }, []);
 
   useEffect(() => {
@@ -120,13 +123,38 @@ function HorizontalScrollContainer({
       updateScrollState();
     });
     resizeObserver.observe(el);
+    Array.from(el.children).forEach((child) => {
+      resizeObserver.observe(child);
+    });
+
+    const mutationObserver = new MutationObserver(() => {
+      updateScrollState();
+      Array.from(el.children).forEach((child) => {
+        resizeObserver.observe(child);
+      });
+    });
+    mutationObserver.observe(el, { childList: true, subtree: true });
 
     return () => {
       el.removeEventListener("scroll", updateScrollState);
       window.removeEventListener("resize", updateScrollState);
       resizeObserver.disconnect();
+      mutationObserver.disconnect();
     };
   }, [updateScrollState]);
+
+  useEffect(() => {
+    updateScrollState();
+    const rafId = requestAnimationFrame(updateScrollState);
+    const timer1 = setTimeout(updateScrollState, 50);
+    const timer2 = setTimeout(updateScrollState, 200);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, [children, updateScrollState]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl">
@@ -227,6 +255,7 @@ export default function HomePage() {
   const [myWorlds, setMyWorlds] = useState<WorldItem[]>([]);
   const [isLoadingAllWorlds, setIsLoadingAllWorlds] = useState(true);
   const [isLoadingMyWorlds, setIsLoadingMyWorlds] = useState(true);
+  const [likingWorldIds, setLikingWorldIds] = useState<Set<string>>(new Set());
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
@@ -325,8 +354,8 @@ export default function HomePage() {
     if (selectedTag !== "All") {
       list = list.filter(
         (w) =>
-          w.category?.toLowerCase() === selectedTag.toLowerCase() ||
-          w.tags?.some((t) => t.toLowerCase() === selectedTag.toLowerCase()),
+          w.category.toLowerCase() === selectedTag.toLowerCase() ||
+          w.tags.some((t) => t.toLowerCase() === selectedTag.toLowerCase()),
       );
     }
 
@@ -338,19 +367,109 @@ export default function HomePage() {
         return timeB - timeA; // newest to oldest
       });
     } else if (selectedFilter === "Most Liked") {
-      list.sort((a, b) => Number(b.likes || 0) - Number(a.likes || 0));
+      list.sort((a, b) => b.likes - a.likes);
     } else if (selectedFilter === "Trending") {
       list.sort((a, b) => {
-        const viewsA = typeof a.views === "number" ? a.views : parseFloat(String(a.views)) || 0;
-        const viewsB = typeof b.views === "number" ? b.views : parseFloat(String(b.views)) || 0;
-        const likesA = Number(a.likes || 0);
-        const likesB = Number(b.likes || 0);
-        return (likesB * 2 + viewsB) - (likesA * 2 + viewsA);
+        const viewsA = parseFloat(a.views) || 0;
+        const viewsB = parseFloat(b.views) || 0;
+        return (b.likes * 2 + viewsB) - (a.likes * 2 + viewsA);
       });
     }
 
     return list;
   }, [allWorlds, selectedTag, selectedFilter]);
+
+  // Toggle World Like
+  const handleToggleLike = useCallback(
+    async (worldId: string) => {
+      if (!user || user.is_guest) {
+        showToast("Please log in to favorite this realm", "info");
+        return;
+      }
+
+      if (likingWorldIds.has(worldId)) return;
+
+      const target =
+        allWorlds.find((w) => String(w.id) === String(worldId)) ||
+        myWorlds.find((w) => String(w.id) === String(worldId));
+      if (!target) return;
+
+      const previousLiked = target.isLiked;
+      const previousLikes = target.likes;
+      const nextLiked = !previousLiked;
+      const nextLikes = nextLiked
+        ? previousLikes + 1
+        : Math.max(0, previousLikes - 1);
+
+      // Optimistic update
+      const updateList = (list: WorldItem[]) =>
+        list.map((w) =>
+          String(w.id) === String(worldId)
+            ? { ...w, isLiked: nextLiked, likes: nextLikes }
+            : w
+        );
+
+      setAllWorlds(updateList);
+      setMyWorlds(updateList);
+
+      showToast(
+        nextLiked ? "Realm added to your favorites! ✨" : "Removed from liked realms",
+        nextLiked ? "success" : "info"
+      );
+
+      setLikingWorldIds((prev) => new Set(prev).add(worldId));
+
+      try {
+        const response = await fetch(`${API_URL}/worlds/${worldId}/like`, {
+          method: "POST",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            errorData.error || `Server responded with status ${response.status}`
+          );
+        }
+
+        const data = await response.json();
+        const serverLiked = Boolean(data.liked);
+        const serverLikes = Number(data.likes);
+
+        const syncList = (list: WorldItem[]) =>
+          list.map((w) =>
+            String(w.id) === String(worldId)
+              ? { ...w, isLiked: serverLiked, likes: serverLikes }
+              : w
+          );
+
+        setAllWorlds(syncList);
+        setMyWorlds(syncList);
+      } catch (err) {
+        console.error("Like world error:", err);
+        const revertList = (list: WorldItem[]) =>
+          list.map((w) =>
+            String(w.id) === String(worldId)
+              ? { ...w, isLiked: previousLiked, likes: previousLikes }
+              : w
+          );
+
+        setAllWorlds(revertList);
+        setMyWorlds(revertList);
+        showToast(
+          `Failed to ${previousLiked ? "unlike" : "like"} realm`,
+          "error"
+        );
+      } finally {
+        setLikingWorldIds((prev) => {
+          const next = new Set(prev);
+          next.delete(worldId);
+          return next;
+        });
+      }
+    },
+    [user, likingWorldIds, allWorlds, myWorlds, API_URL, showToast]
+  );
 
   return (
     <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10">
@@ -426,13 +545,16 @@ export default function HomePage() {
                 name={world.name}
                 creatorName={world.owner}
                 category={world.category}
-                visibility={world.visibility}
+                isPrivate={world.isPrivate}
                 description={world.description}
                 tags={world.tags}
                 likes={world.likes}
                 views={world.views}
                 version={world.version}
                 imageUrl={world.imageUrl}
+                isLiked={world.isLiked}
+                onToggleLike={() => handleToggleLike(world.id)}
+                isLiking={likingWorldIds.has(world.id)}
                 onClick={() => navigate(`/worlds/${world.id}`)}
               />
             ))}
@@ -562,13 +684,16 @@ export default function HomePage() {
                 name={world.name}
                 creatorName={world.owner}
                 category={world.category}
-                visibility={world.visibility}
+                isPrivate={world.isPrivate}
                 description={world.description}
                 tags={world.tags}
                 likes={world.likes}
                 views={world.views}
                 version={world.version}
                 imageUrl={world.imageUrl}
+                isLiked={world.isLiked}
+                onToggleLike={() => handleToggleLike(world.id)}
+                isLiking={likingWorldIds.has(world.id)}
                 onClick={() => navigate(`/worlds/${world.id}`)}
               />
             ))}

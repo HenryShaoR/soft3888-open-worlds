@@ -320,8 +320,9 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ORDER BY relevance, likes DESC", sql_query)
         self.assertIn("LIMIT %s OFFSET %s", sql_query)
 
-        # Verify default parameters (16 parameters in total)
+        # Verify default parameters (17 parameters in total)
         expected_params = (
+            1,       # requester user_id for is_liked
             "",      # relevance keyword check
             "",      # similarity name
             "",      # similarity tags
@@ -368,6 +369,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         # Verify filtered parameters
         expected_params = (
+            3,
             "Eldoria",
             "Eldoria",
             "Eldoria",
@@ -420,9 +422,9 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 1)
         sql_query, params = cursor.queries[0]
         self.assertIn("ORDER BY relevance DESC", sql_query)
-        self.assertEqual(params[0], "Cyber")
         self.assertEqual(params[1], "Cyber")
         self.assertEqual(params[2], "Cyber")
+        self.assertEqual(params[3], "Cyber")
 
 
     async def test_get_worlds_invalid_creator_id(self):
