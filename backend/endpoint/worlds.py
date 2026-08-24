@@ -296,10 +296,24 @@ async def get_world(request: Request):
                 )
 
             if world["is_private"] and world["creator_id"] != user_id:
-                return JSONResponse(
-                    status_code=403,
-                    content={"error": "You are not authorized to access this world"},
+                cursor.execute("""
+                    SELECT 1
+                    WHERE EXISTS (SELECT 1
+                                  FROM worlds_collaborators
+                                  WHERE world_id = %s AND user_id = %s)
+                       OR EXISTS (SELECT 1
+                                  FROM worlds_viewers
+                                  WHERE world_id = %s AND user_id = %s);
+                    """,
+                    (world_id, user_id, world_id, user_id),
                 )
+
+                if not cursor.fetchone():
+                    return JSONResponse(
+                        status_code=403,
+                        content={"error": "You are not authorized to access this world"},
+                    )
+
 
             cursor.execute(
                 """
@@ -313,6 +327,99 @@ async def get_world(request: Request):
             world["views"] += 1
 
     return {"world": world}
+
+
+@router.get("/worlds/{world_id}/versions")
+@log_endpoint
+@require_session
+async def get_world_versions(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT w.creator_id,
+                       COALESCE(wb.is_private, false) AS is_private
+                FROM worlds w
+                LEFT JOIN LATERAL (
+                    SELECT wb2.is_private FROM worlds_blobs wb2
+                    WHERE wb2.world_id = w.world_id
+                    ORDER BY wb2.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                WHERE w.world_id = %s;
+                """,
+                (world_id,),
+            )
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["is_private"] and world["creator_id"] != user_id:
+                cursor.execute("""
+                    SELECT 1
+                    WHERE EXISTS (SELECT 1
+                                  FROM worlds_collaborators
+                                  WHERE world_id = %s AND user_id = %s)
+                       OR EXISTS (SELECT 1
+                                  FROM worlds_viewers
+                                  WHERE world_id = %s AND user_id = %s);
+                    """,
+                    (world_id, user_id, world_id, user_id),
+                )
+
+                if not cursor.fetchone():
+                    return JSONResponse(
+                        status_code=403,
+                        content={"error": "You are not authorized to access this world"},
+                    )
+
+            cursor.execute(
+                """
+                SELECT 
+                    v.version,
+                    v.version_name,
+                    v.notes,
+                    v.edited_at,
+                    v.edited_by,
+                    u.username AS edited_by_username,
+                    wb.name AS snapshot_name,
+                    wb.description AS snapshot_description,
+                    wb.genre AS snapshot_genre,
+                    wb.tags AS snapshot_tags,
+                    wb.image_hash,
+                    img.image_url
+                FROM versions v
+                LEFT JOIN users u ON u.user_id = v.edited_by
+                LEFT JOIN LATERAL (
+                    SELECT wb2.name, wb2.description, wb2.genre, wb2.tags, wb2.image_hash
+                    FROM worlds_blobs wb2
+                    WHERE wb2.world_id = v.world_id AND wb2.version <= v.version
+                    ORDER BY wb2.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                LEFT JOIN images img ON img.image_hash = wb.image_hash
+                WHERE v.world_id = %s
+                ORDER BY v.version DESC;
+                """,
+                (world_id,),
+            )
+            versions = cursor.fetchall()
+
+    return {"versions": versions}
 
 
 @router.delete("/worlds/{world_id}")
@@ -459,10 +566,20 @@ async def patch_world(request: Request):
                 )
 
             if world["creator_id"] != user_id:
-                return JSONResponse(
-                    status_code=403,
-                    content={"error": "You are not authorized to edit this world"},
+                cursor.execute("""
+                    SELECT 1
+                    WHERE EXISTS (SELECT 1
+                                  FROM worlds_collaborators
+                                  WHERE world_id = %s AND user_id = %s);
+                    """,
+                    (world_id, user_id, world_id, user_id),
                 )
+
+                if not cursor.fetchone():
+                    return JSONResponse(
+                        status_code=403,
+                        content={"error": "You are not authorized to edit this world"},
+                    )
 
             cursor.execute(
                 """

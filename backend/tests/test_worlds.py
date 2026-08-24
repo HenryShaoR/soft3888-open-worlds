@@ -376,6 +376,84 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         )
 
 
+class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_get_world_versions_success(self):
+        world_meta = {"creator_id": 1, "is_private": False}
+        versions_rows = [
+            {
+                "version": 2,
+                "version_name": "v2.0",
+                "notes": "Added new factions",
+                "edited_at": "2026-08-24T02:00:00",
+                "edited_by": 1,
+                "edited_by_username": "alice",
+                "snapshot_name": "Aethelgard v2.0",
+                "snapshot_description": "Expanded lore",
+                "snapshot_genre": "Fantasy",
+                "snapshot_tags": ["Fantasy", "Magic"],
+                "image_hash": "hash_2",
+                "image_url": "https://example.com/v2.png",
+            },
+            {
+                "version": 1,
+                "version_name": "v1.0",
+                "notes": "Initial release",
+                "edited_at": "2026-08-21T01:00:00",
+                "edited_by": 1,
+                "edited_by_username": "alice",
+                "snapshot_name": "Aethelgard v1.0",
+                "snapshot_description": "Initial lore",
+                "snapshot_genre": "Fantasy",
+                "snapshot_tags": ["Fantasy"],
+                "image_hash": None,
+                "image_url": None,
+            },
+        ]
+        cursor = FakeCursor(fetch_results=[world_meta], returned_worlds=versions_rows)
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world_versions(request=request)
+
+        self.assertIn("versions", response)
+        self.assertEqual(len(response["versions"]), 2)
+        self.assertEqual(response["versions"][0]["version_name"], "v2.0")
+        self.assertEqual(response["versions"][1]["version_name"], "v1.0")
+
+    async def test_get_world_versions_not_found(self):
+        cursor = FakeCursor(fetch_results=[None])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "999"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world_versions(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
+
+    async def test_get_world_versions_private_forbidden(self):
+        world_meta = {"creator_id": 99, "is_private": True}
+        cursor = FakeCursor(fetch_results=[world_meta, None])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world_versions(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(json.loads(response.body), {"error": "You are not authorized to access this world"})
+
+    async def test_get_world_versions_missing_or_invalid_id(self):
+        request_missing = FakeRequest(user_id=1, path_params={})
+        response = await worlds.get_world_versions(request=request_missing)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Missing/invalid world ID"})
+
+
 class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_get_worlds_default_parameters(self):
         worlds_rows = [
@@ -895,7 +973,7 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "Unable to find the world"})
 
     async def test_patch_world_forbidden_for_non_creator(self):
-        cursor = FakeCursor(returned_world={"creator_id": 99})
+        cursor = FakeCursor(fetch_results=[{"creator_id": 99}, None])
         connection = FakeConnection(cursor)
         request = FakeRequest(payload={"name": "New"}, user_id=1, path_params={"world_id": "42"})
 

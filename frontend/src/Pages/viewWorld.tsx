@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Sparkles,
@@ -24,6 +24,10 @@ import {
   RefreshCw,
   Info,
   AlertCircle,
+  History,
+  Calendar,
+  FileText,
+  CheckCircle2,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -54,6 +58,21 @@ export interface ApiWorldDetails {
   version_edited_by: number | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ApiWorldVersion {
+  version: number;
+  version_name: string;
+  notes: string;
+  edited_at: string;
+  edited_by: number | null;
+  edited_by_username: string | null;
+  snapshot_name?: string | null;
+  snapshot_description?: string | null;
+  snapshot_genre?: string | null;
+  snapshot_tags?: string[] | null;
+  image_hash?: string | null;
+  image_url?: string | null;
 }
 
 export interface EntityItem {
@@ -110,6 +129,9 @@ const SAMPLE_ENTITIES: EntityItem[] = [
 
 export default function ViewWorldPage() {
   const { worldId } = useParams<{ worldId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const versionQuery = searchParams.get("version");
+
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -122,6 +144,10 @@ export default function ViewWorldPage() {
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  // Versions state
+  const [versionsList, setVersionsList] = useState<ApiWorldVersion[]>([]);
+  const [isLoadingVersions, setIsLoadingVersions] = useState<boolean>(false);
 
   // Interactive UI states
   const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">("lore");
@@ -140,7 +166,7 @@ export default function ViewWorldPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
-  // Fetch world details
+  // Fetch world details and versions
   useEffect(() => {
     let ignore = false;
 
@@ -151,7 +177,11 @@ export default function ViewWorldPage() {
       setErrorMessage(null);
 
       try {
-        const response = await fetch(`${API_URL}/worlds/${worldId}`, {
+        const url = versionQuery
+          ? `${API_URL}/worlds/${worldId}?version=${encodeURIComponent(versionQuery)}`
+          : `${API_URL}/worlds/${worldId}`;
+
+        const response = await fetch(url, {
           credentials: "include",
         });
 
@@ -182,11 +212,34 @@ export default function ViewWorldPage() {
       }
     }
 
+    async function loadVersions() {
+      if (!worldId) return;
+      setIsLoadingVersions(true);
+      try {
+        const res = await fetch(`${API_URL}/worlds/${worldId}/versions`, {
+          credentials: "include",
+        });
+        if (ignore) return;
+        if (res.ok) {
+          const data = await res.json();
+          setVersionsList(data.versions || []);
+        }
+      } catch (err) {
+        if (ignore) return;
+        console.error("Fetch versions error:", err);
+      } finally {
+        if (!ignore) {
+          setIsLoadingVersions(false);
+        }
+      }
+    }
+
     load();
+    loadVersions();
     return () => {
       ignore = true;
     };
-  }, [API_URL, worldId, refreshTrigger]);
+  }, [API_URL, worldId, versionQuery, refreshTrigger]);
 
   // Is current logged in user the creator
   const isCreator = useMemo(() => {
@@ -216,11 +269,14 @@ export default function ViewWorldPage() {
   }, [world]);
 
   // Share action
-  const handleShare = async () => {
-    const shareUrl = window.location.href;
+  const handleShare = async (version?: string) => {
+    const shareUrl = new URL(window.location.href);
     try {
       if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl);
+        if (version !== undefined) {
+          shareUrl.searchParams.set("version", version);
+        }
+        await navigator.clipboard.writeText(shareUrl.toString());
         setIsCopied(true);
         showToast("World link copied to clipboard!", "success");
         setTimeout(() => setIsCopied(false), 2500);
@@ -511,7 +567,7 @@ export default function ViewWorldPage() {
               {/* Share Button */}
               <button
                 type="button"
-                onClick={handleShare}
+                onClick={() => handleShare()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.08] hover:text-white transition-all cursor-pointer"
                 title="Share realm link"
               >
@@ -639,7 +695,11 @@ export default function ViewWorldPage() {
             {[
               { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
               { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
-              { id: "versions", label: "Versions", icon: <GitBranch className="h-4 w-4" /> },
+              {
+                id: "versions",
+                label: versionsList.length > 0 ? `Versions (${versionsList.length})` : "Versions",
+                icon: <GitBranch className="h-4 w-4" />,
+              },
             ].map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -664,6 +724,45 @@ export default function ViewWorldPage() {
       {/* 2. MAIN BODY CONTENT AREA (TAB SWITCHER)                                  */}
       {/* ========================================================================= */}
       <main className="mx-auto max-w-[1500px] px-6 py-8 lg:px-10">
+        {/* Historical Snapshot Alert Banner */}
+        {versionQuery && world && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 backdrop-blur-md shadow-[0_0_24px_rgba(245,158,11,0.1)]">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                <History className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-amber-200 uppercase tracking-wider">
+                    Historical Snapshot Mode
+                  </span>
+                  <Badge variant="amber" size="sm">
+                    {world.version_name}
+                  </Badge>
+                </div>
+                <p className="text-xs text-amber-200/80 mt-0.5">
+                  You are previewing how this realm existed on{" "}
+                  <strong>
+                    {new Date(world.version_edited_at || world.updated_at).toLocaleString()}
+                  </strong>
+                  .
+                </p>
+              </div>
+            </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSearchParams({});
+                showToast("Returned to latest version", "info");
+              }}
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            >
+              Return to Latest Version
+            </Button>
+          </div>
+        )}
         {/* ======================================================================= */}
         {/* TAB 1: LORE & OVERVIEW                                                  */}
         {/* ======================================================================= */}
@@ -758,7 +857,7 @@ export default function ViewWorldPage() {
                     <span className="text-[#848796]">Realm ID</span>
                     <button
                       type="button"
-                      onClick={handleShare}
+                      onClick={() => handleShare()}
                       className="inline-flex items-center gap-1 font-mono font-bold text-[#b5a0ff] hover:underline cursor-pointer"
                     >
                       <span>#{world.world_id}</span>
@@ -960,49 +1059,209 @@ export default function ViewWorldPage() {
 
 
         {/* ======================================================================= */}
-        {/* TAB 4: TIMELINE & VERSIONS                                             */}
+        {/* TAB 3: TIMELINE & VERSIONS                                             */}
         {/* ======================================================================= */}
         {activeTab === "versions" && (
-          <div className="max-w-4xl space-y-6">
-            <Card
-              title="World Changelog & Version History"
-              subtitle="Trace the evolution and changes across every epoch of this universe."
-              icon={<GitBranch className="h-4 w-4 text-[#8d74ff]" />}
-            >
-              <div className="relative pl-6 border-l-2 border-[#8d74ff]/30 space-y-8 my-4">
-                {/* Version 1.0 */}
-                <div className="relative group">
-                  <div className="absolute -left-[31px] top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#8d74ff] bg-[#090c12] text-xs font-bold text-white shadow-[0_0_12px_rgba(141,116,255,0.6)]">
-                    ✓
+          <div className="space-y-6">
+            {/* Header / Stats Card */}
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0c1017]/80 p-6 backdrop-blur-xl shadow-xl">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff]/20 to-[#54d8e4]/20 border border-[#8d74ff]/30 text-[#8d74ff] shadow-[0_0_20px_rgba(141,116,255,0.15)]">
+                    <History className="h-5 w-5" />
                   </div>
-                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4.5 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">
-                          {world.version_name || "v1.0 Genesis"}
-                        </span>
-                        <Badge variant="purple" size="sm">
-                          Initial Release
-                        </Badge>
-                      </div>
-                      <span className="text-xs text-[#7e8292]">
-                        {new Date(world.created_at).toLocaleDateString(undefined, {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </span>
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-lg font-bold text-white tracking-tight">World Version History</h2>
+                      <Badge variant="purple" size="sm">
+                        {versionsList.length} {versionsList.length === 1 ? "Version" : "Versions"} Recorded
+                      </Badge>
                     </div>
-                    <p className="text-xs text-[#b3afc4] leading-relaxed">
-                      Genesis epoch: Initial world lore documented, foundational realms charted, and core entity codex entries established.
+                    <p className="text-xs text-[#9c99ad] mt-0.5">
+                      Every version snapshot preserves world lore, metadata configuration, and markdown changelogs.
                     </p>
-                    <div className="text-[11px] text-[#7e8292] pt-1">
-                      Edited by <span className="text-white font-medium">{creatorDisplayName}</span>
-                    </div>
                   </div>
                 </div>
+
+                <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRefreshTrigger((prev) => prev + 1)}
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                    title="Refresh version timeline"
+                  >
+                    Refresh
+                  </Button>
+                </div>
               </div>
-            </Card>
+            </div>
+
+            {/* Loading Skeleton */}
+            {isLoadingVersions ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.02] p-6 space-y-3"
+                  >
+                    <div className="h-4 w-48 rounded bg-white/10" />
+                    <div className="h-3 w-full rounded bg-white/5" />
+                    <div className="h-3 w-3/4 rounded bg-white/5" />
+                  </div>
+                ))}
+              </div>
+            ) : versionsList.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
+                <GitBranch className="h-10 w-10 text-[#7d8294] mb-3" />
+                <h3 className="text-base font-bold text-white">No Version History</h3>
+                <p className="text-xs text-[#8c909f] mt-1 max-w-sm">
+                  This world has not recorded any version checkpoints yet.
+                </p>
+              </div>
+            ) : (
+              <div className="relative pl-6 sm:pl-8 border-l-2 border-[#8d74ff]/25 space-y-8 my-6">
+                {versionsList.map((ver, index) => {
+                  const isLatest = index === 0;
+                  const version_count = versionsList.length - index;
+                  const isCurrentlyViewed = versionQuery
+                    ? String(ver.version) === String(versionQuery) || ver.version_name === versionQuery
+                    : isLatest;
+
+                  return (
+                    <div key={ver.version} className="relative group">
+                      {/* Timeline Node Icon */}
+                      <div
+                        className={`absolute -left-[31px] sm:-left-[39px] top-1.5 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold transition-all ${
+                          isCurrentlyViewed
+                            ? "border-[#8d74ff] bg-[#8d74ff] text-white shadow-[0_0_16px_rgba(141,116,255,0.7)]"
+                            : isLatest
+                            ? "border-[#54d8e4] bg-[#090c13] text-[#54d8e4]"
+                            : "border-white/20 bg-[#090c13] text-[#8e92a4]"
+                        }`}
+                      >
+                        {isCurrentlyViewed ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : (
+                          <GitBranch className="h-3.5 w-3.5" />
+                        )}
+                      </div>
+
+                      {/* Version Card Container */}
+                      <div
+                        className={`rounded-2xl border p-5 sm:p-6 transition-all duration-300 backdrop-blur-xl ${
+                          isCurrentlyViewed
+                            ? "border-[#8d74ff]/50 bg-gradient-to-br from-[#8d74ff]/10 via-[#0d111a] to-[#090c13] shadow-[0_8px_30px_rgba(141,116,255,0.15)] ring-1 ring-[#8d74ff]/30"
+                            : "border-white/[0.08] bg-[#0d111a]/80 hover:border-white/[0.16] hover:bg-[#0d111a]"
+                        }`}
+                      >
+                        {/* Top Bar: Badges, Version Tag, Date & Author */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5 mb-3.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-base font-extrabold text-white tracking-tight flex items-center gap-1.5">
+                              <span>{ver.version_name}</span>
+                              <span className="text-xs font-mono font-normal text-[#8c90a2]">
+                                (Version #{version_count})
+                              </span>
+                            </span>
+
+                            {isLatest && (
+                              <Badge variant="purple" size="sm">
+                                Latest Version
+                              </Badge>
+                            )}
+
+                            {isCurrentlyViewed && (
+                              <Badge variant="cyan" size="sm">
+                                Currently Viewing
+                              </Badge>
+                            )}
+
+                            {version_count == 1 && (
+                              <Badge variant="emerald" size="sm">
+                                Initial Creation
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 text-xs text-[#8c90a2]">
+                            <div className="flex items-center gap-1.5">
+                              <Calendar className="h-3.5 w-3.5 text-[#8d74ff]" />
+                              <span>
+                                {new Date(ver.edited_at).toLocaleDateString(undefined, {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </div>
+
+                            {ver.edited_by_username && (
+                              <div className="flex items-center gap-1">
+                                <span className="text-[#686c7d]">by</span>
+                                <span className="font-semibold text-white">
+                                  @{ver.edited_by_username}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Changelog Notes */}
+                        <div className="space-y-1.5 mb-4">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#aaa7b8] flex items-center gap-1.5">
+                            <FileText className="h-3.5 w-3.5 text-[#8d74ff]" />
+                            <span>Version Changelog</span>
+                          </span>
+                          <div className="rounded-xl border border-white/[0.06] bg-[#080a0f] p-3.5 text-xs text-[#c8c5d8] leading-relaxed max-h-48 overflow-y-auto">
+                            {ver.notes ? (
+                              <MarkdownPreview content={ver.notes} />
+                            ) : (
+                              <em className="text-[#6e7284]">No changelog provided for this version.</em>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Actions Footer */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/[0.06]">
+                          <button
+                            type="button"
+                            onClick={() => handleShare(ver.version_name)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8c90a2] hover:text-white transition cursor-pointer"
+                          >
+                            <Copy className="h-3 w-3" />
+                            <span>Copy Link</span>
+                          </button>
+
+                          <div className="flex items-center gap-2">
+                            {!isCurrentlyViewed && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  if (isLatest) {
+                                    setSearchParams({});
+                                  } else {
+                                    setSearchParams({ version: String(ver.version) });
+                                  }
+                                  setActiveTab("lore");
+                                  showToast(`Switched view to version ${ver.version_name}`, "info");
+                                }}
+                                leftIcon={<History className="h-3.5 w-3.5" />}
+                              >
+                                Checkout this Version
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -1157,10 +1416,6 @@ export default function ViewWorldPage() {
           </form>
         </Modal>
       )}
-
-
-
-
     </div>
   );
 }

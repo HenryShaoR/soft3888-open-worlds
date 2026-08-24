@@ -28,6 +28,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`POST /worlds/new`](#post-worldsnew)
   - [`GET /worlds/`](#get-worlds)
   - [`GET /worlds/{world_id}`](#get-worldsworld_id)
+  - [`GET /worlds/{world_id}/versions`](#get-worldsworld_idversions)
   - [`PATCH /worlds/{world_id}`](#patch-worldsworld_id)
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
   - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
@@ -153,6 +154,7 @@ type CodePurpose = "register" | "reset";
 | **Worlds** | `POST` | [`/worlds/new`](#post-worldsnew) | **Yes** | Create a new world |
 | **Worlds** | `GET` | [`/worlds/`](#get-worlds) | **Yes** | Query and filter worlds (keyword, tags, genre, sort, pagination) |
 | **Worlds** | `GET` | [`/worlds/{world_id}`](#get-worldsworld_id) | **Yes** | Get world details by ID |
+| **Worlds** | `GET` | [`/worlds/{world_id}/versions`](#get-worldsworld_idversions) | **Yes** | Fetch full chronological version and changelog history for a world |
 | **Worlds** | `PATCH` | [`/worlds/{world_id}`](#patch-worldsworld_id) | **Yes** | Partially update an existing world (creator only) |
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
@@ -763,6 +765,70 @@ Fetches details and lore content for a specific world. Supports retrieving histo
   ```
 
 - **`404 Not Found`**: World with specified ID (or target version) does not exist.
+  ```typescript
+  {
+    error: "Unable to find the world"
+  }
+  ```
+
+---
+
+### `GET /worlds/{world_id}/versions`
+
+Fetches the complete chronological history of all versions and changelogs for a given world, ordered newest to oldest.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+- **Path Parameters**:
+  - `world_id` (`number`, required): Numeric identifier of the world.
+- **Request Body**: None
+
+#### Responses
+
+- **`200 OK`**: Version history retrieved successfully.
+  ```typescript
+  {
+    versions: [
+      {
+        version: number;                  // Internal incremental version ID (e.g. 2)
+        version_name: string;             // User-facing version label (e.g. "v2.0")
+        notes: string;                    // Markdown changelog / release notes
+        edited_at: string;                // ISO 8601 timestamp
+        edited_by: number | null;         // User ID of editor
+        edited_by_username: string | null;// Username of editor
+        snapshot_name: string | null;     // Effective world name at this version
+        snapshot_description: string | null; // Effective description at this version
+        snapshot_genre: string | null;    // Effective genre at this version
+        snapshot_tags: string[] | null;   // Effective tags at this version
+        image_hash: string | null;        // Effective cover image hash
+        image_url: string | null;         // Effective cover image URL
+      }
+    ]
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` parameter.
+  ```typescript
+  {
+    error: "Missing/invalid world ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: Authentication missing or session expired / guest user.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Authenticated user is not authorized to access this private world.
+  ```typescript
+  {
+    error: "You are not authorized to access this world"
+  }
+  ```
+
+- **`404 Not Found`**: World with specified ID does not exist.
   ```typescript
   {
     error: "Unable to find the world"
