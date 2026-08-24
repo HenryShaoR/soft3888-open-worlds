@@ -854,6 +854,14 @@ All fields are optional. Only include fields that should be modified:
   }
   ```
 
+- **`409 Conflict`**: The requested `version_name` already exists as an earlier version for this world.
+  ```typescript
+  {
+    error: "Version name 'v1.0' already exists for this world",
+    field: "version_name"
+  }
+  ```
+
 - **`500 Internal Server Error`**: Database update failed.
   ```typescript
   {

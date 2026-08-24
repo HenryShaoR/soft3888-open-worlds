@@ -503,16 +503,58 @@ async def patch_world(request: Request):
             new_notes = update_data.pop("notes", None)
 
             if new_version_name and str(new_version_name).strip():
+                clean_ver_name = str(new_version_name).strip()
                 cursor.execute(
                     """
-                    INSERT INTO versions (world_id, version_name, notes, edited_by)
-                    VALUES (%s, %s, %s, %s)
-                    RETURNING version, version_name, notes, edited_at, edited_by;
+                    SELECT version, version_name, notes, edited_at, edited_by
+                    FROM versions
+                    WHERE world_id = %s AND version_name = %s;
                     """,
-                    (world_id, str(new_version_name).strip(), new_notes or "Updated world", user_id),
+                    (world_id, clean_ver_name),
                 )
-                active_ver = cursor.fetchone()
-                target_ver_id = active_ver["version"] if active_ver else 1
+                existing_ver = cursor.fetchone()
+
+                if existing_ver:
+                    if current_state and existing_ver["version"] == current_state.get("version"):
+                        target_ver_id = existing_ver["version"]
+                        if new_notes is not None and new_notes != existing_ver.get("notes"):
+                            cursor.execute(
+                                """
+                                UPDATE versions
+                                SET notes = %s, edited_at = CURRENT_TIMESTAMP, edited_by = %s
+                                WHERE world_id = %s AND version = %s
+                                RETURNING version, version_name, notes, edited_at, edited_by;
+                                """,
+                                (new_notes, user_id, world_id, target_ver_id),
+                            )
+                            active_ver = cursor.fetchone() or {
+                                "version": target_ver_id,
+                                "version_name": clean_ver_name,
+                                "notes": new_notes,
+                                "edited_at": existing_ver.get("edited_at"),
+                                "edited_by": user_id,
+                            }
+                        else:
+                            active_ver = existing_ver
+                    else:
+                        return JSONResponse(
+                            status_code=409,
+                            content={
+                                "error": f"Version name '{clean_ver_name}' already exists for this world",
+                                "field": "version_name",
+                            },
+                        )
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO versions (world_id, version_name, notes, edited_by)
+                        VALUES (%s, %s, %s, %s)
+                        RETURNING version, version_name, notes, edited_at, edited_by;
+                        """,
+                        (world_id, clean_ver_name, new_notes or "Updated world", user_id),
+                    )
+                    active_ver = cursor.fetchone()
+                    target_ver_id = active_ver["version"] if active_ver else 1
             else:
                 if current_state and "version" in current_state and current_state["version"] is not None:
                     target_ver_id = current_state["version"]

@@ -386,6 +386,9 @@ export default function CreateWorldPage() {
 
         if (!response.ok) {
           const errorMsg = data?.error || data?.detail || "Failed to update world.";
+          if (response.status === 409 || data?.field === "version_name" || errorMsg.toLowerCase().includes("version name")) {
+            setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+          }
           showToast(errorMsg, "error");
           setIsSubmitting(false);
           return;
@@ -898,6 +901,7 @@ export default function CreateWorldPage() {
                         <FormField
                           id="newVersionName"
                           label="New Version Name (Optional)"
+                          error={errors.newVersionName}
                           description={
                             hasContentChanges
                               ? "Leave empty to append to the current version."
@@ -908,7 +912,12 @@ export default function CreateWorldPage() {
                             id="newVersionName"
                             type="text"
                             value={newVersionName}
-                            onChange={(e) => setNewVersionName(e.target.value)}
+                            onChange={(e) => {
+                              setNewVersionName(e.target.value);
+                              if (errors.newVersionName) {
+                                setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                              }
+                            }}
                             disabled={!hasContentChanges}
                             placeholder={
                               hasContentChanges

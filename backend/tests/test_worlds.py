@@ -760,7 +760,7 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         img_row = {"image_url": "https://example.com/new.jpg"}
         updated_meta = {"world_id": 42, "creator_id": 1, "views": 5, "updated_at": "2026-08-24T01:00:00"}
 
-        cursor = FakeCursor(fetch_results=[world_meta, current_state, new_ver, new_blob, img_row, updated_meta])
+        cursor = FakeCursor(fetch_results=[world_meta, current_state, None, new_ver, new_blob, img_row, updated_meta])
         connection = FakeConnection(cursor)
         payload = {
             "name": "New Name",
@@ -782,6 +782,40 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response["world"]["version_name"], "v2.0")
         self.assertEqual(response["world"]["is_private"], True)
         self.assertEqual(connection.commit_count, 1)
+
+    async def test_patch_world_with_conflicting_version_name_returns_409(self):
+        world_meta = {"creator_id": 1, "created_at": "2026-08-24T00:00:00", "views": 5}
+        current_state = {
+            "version": 2,
+            "version_name": "v2.0",
+            "name": "Old Name",
+            "description": "Old Lore",
+            "genre": "Fantasy",
+            "tags": [],
+            "image_hash": None,
+            "image_url": None,
+            "is_private": False,
+        }
+        # v1.0 already exists as an older version (version 1 != current version 2)
+        older_ver = {"version": 1, "version_name": "v1.0", "notes": "Initial", "edited_at": "2026-08-21T00:00:00", "edited_by": 1}
+
+        cursor = FakeCursor(fetch_results=[world_meta, current_state, older_ver])
+        connection = FakeConnection(cursor)
+        payload = {
+            "name": "New Name",
+            "version_name": "v1.0",
+        }
+        request = FakeRequest(payload=payload, user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.patch_world(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(json.loads(response.body), {
+            "error": "Version name 'v1.0' already exists for this world",
+            "field": "version_name",
+        })
 
     async def test_patch_world_empty_payload_returns_current_world(self):
         world_meta = {"creator_id": 1, "created_at": "2026-08-24T00:00:00", "views": 5}
