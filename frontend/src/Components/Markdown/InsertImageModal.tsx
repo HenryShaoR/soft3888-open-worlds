@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Modal } from "../UI/Modal";
 import { Button } from "../UI/Button";
 import { Image as ImageIcon, CheckCircle2, AlertCircle } from "lucide-react";
@@ -21,14 +21,19 @@ export function InsertImageModal({
   const [previewLoaded, setPreviewLoaded] = useState(false);
   const [previewError, setPreviewError] = useState(false);
 
-  useEffect(() => {
+  const resetForm = () => {
     setUrl("");
     setAlt("");
     setTitle("");
     setError("");
     setPreviewLoaded(false);
     setPreviewError(false);
-  }, [isOpen]);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
 
   const handleUrlChange = (newUrl: string) => {
     setUrl(newUrl);
@@ -46,13 +51,14 @@ export function InsertImageModal({
     }
 
     onInsert(trimmedUrl, alt.trim() || undefined, title.trim() || undefined);
+    resetForm();
     onClose();
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title={
         <div className="flex items-center gap-2">
           <ImageIcon className="h-5 w-5 text-[#8d74ff]" />
