@@ -83,15 +83,9 @@ interface User {
   updated_at: string;
 }
 
-// World Object (Single Entity)
+// World Object (Single Entity / Snapshot at Version)
 interface World {
   world_id: number;
-  name: string;
-  description: string;       // Markdown formatted text
-  genre: string;
-  tags: string[];            // List of tag strings
-  image_url: string | null;  // Base64 WebP Data URL or image link
-  is_private: boolean;
   creator_id: number;
   creator_username?: string;
   views: number;
@@ -99,6 +93,20 @@ interface World {
   is_liked: boolean;
   created_at: string;
   updated_at: string;
+
+  // Versioned Content (from versions & worlds_blobs)
+  version: number;               // Version ID
+  version_name: string;          // e.g. "v1.0"
+  version_notes?: string | null; // Version changelog notes
+  version_edited_at?: string;    // Timestamp of version
+  version_edited_by?: number;    // User ID who authored the version
+  name: string;
+  description: string;           // Markdown formatted text
+  genre: string;
+  tags: string[];                // List of tag strings
+  image_hash: string | null;     // Content-addressable image hash
+  image_url: string | null;      // Resolved image URL
+  is_private: boolean;
 }
 
 // World Summary Object (Search / List Result with Aggregates)
@@ -110,12 +118,15 @@ interface WorldSummary {
   description: string;         // Markdown formatted text
   tags: string[];              // List of tag strings
   genre: string;
+  image_hash: string | null;   // Image hash
   image_url: string | null;    // Base64 WebP Data URL or image link
   is_private: boolean;
   created_at: string;
   updated_at: string;
   views: number;
   likes: number;               // Total like count
+  is_liked: boolean;
+  version: number;             // Latest version ID
   version_name: string | null; // Latest version label (e.g. "v1.0")
   relevance: number;           // Search match score (0.0 to 1.0)
 }
@@ -544,7 +555,7 @@ verification code. Sending it is rejected rather than silently ignored.
 
 ### `POST /worlds/new`
 
-Creates a new world entity owned by the authenticated creator.
+Creates a new world entity. Automatically records world metadata in `worlds`, generates an initial `v1.0` entry in `versions`, registers any cover image in `images` (by SHA-256 hash), and saves the initial body into `worlds_blobs`.
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
@@ -557,8 +568,11 @@ Creates a new world entity owned by the authenticated creator.
   description: string;       // Markdown formatted text
   genre: string;
   tags: string[];            // List of tag strings, e.g. ["Fantasy", "Magic"]
-  image_url: string | null;  // Base64 WebP Data URL or image link
+  image_url?: string | null; // Base64 WebP Data URL or image link
+  image_hash?: string | null;// Pre-existing image hash
   is_private: boolean;
+  version_name?: string;     // Defaults to "v1.0"
+  notes?: string;            // Defaults to "Initial version"
 }
 ```
 
@@ -569,14 +583,17 @@ Creates a new world entity owned by the authenticated creator.
   {
     world: {
       world_id: 42,
+      creator_id: 1,
+      views: 0,
+      version: 1,
+      version_name: "v1.0",
       name: "Aethelgard",
       description: "# Lore\nWelcome to the realm...",
       genre: "Fantasy",
       tags: ["Fantasy", "Magic"],
+      image_hash: "3a7b9c...",
       image_url: "data:image/webp;base64,...",
       is_private: false,
-      creator_id: 1,
-      views: 0,
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z"
     }
@@ -608,7 +625,7 @@ Creates a new world entity owned by the authenticated creator.
 
 ### `GET /worlds/`
 
-Searches, filters, sorts, and paginates worlds. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Calculates trigram keyword relevance across world names and tags, aggregates like counts, checks if the requesting user has liked each world (`is_liked`), and retrieves the latest version label.
+Searches, filters, sorts, and paginates worlds using the latest version snapshot. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Calculates trigram keyword relevance across world names and tags, aggregates like counts, checks if the requesting user has liked each world (`is_liked`), and retrieves the latest version label.
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
@@ -651,6 +668,7 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
         description: "# Lore\nWelcome to the realm...",
         genre: "Fantasy",
         tags: ["Fantasy", "Magic"],
+        image_hash: "3a7b9c...",
         image_url: "data:image/webp;base64,...",
         is_private: false,
         created_at: "2026-08-21T01:05:00.000000Z",
@@ -658,6 +676,7 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
         views: 128,
         likes: 15,
         is_liked: true,
+        version: 1,
         version_name: "v1.0",
         relevance: 0.85
       }
@@ -665,11 +684,10 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
   }
   ```
 
-
 - **`400 Bad Request`**: Malformed JSON in query parameters (e.g. invalid `tags` or `order_by` format) or invalid `order` value.
   ```typescript
   {
-    error: "Invalid order_by field: invalid_column" // or "Invalid tags format", "Invalid order value"
+    error: "Invalid order_by field: invalid_column"
   }
   ```
 
@@ -684,12 +702,14 @@ Searches, filters, sorts, and paginates worlds. Automatically enforces privacy v
 
 ### `GET /worlds/{world_id}`
 
-Fetches details for a specific world by its numeric ID. Verifies creator authorization for access.
+Fetches details and lore content for a specific world. Supports retrieving historical state snapshots via the `version` query parameter.
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
 - **Path Parameters**:
   - `world_id` (`number`, required): Numeric identifier of the world.
+- **Query Parameters**:
+  - `version` (`number | string`, optional): Target version to inspect. Can be a numeric version ID (e.g. `?version=1` returning the state $\le 1$) or a version name (e.g. `?version=v1.0`). If omitted, returns the latest version.
 
 #### Responses
 
@@ -698,19 +718,25 @@ Fetches details for a specific world by its numeric ID. Verifies creator authori
   {
     world: {
       world_id: 42,
-      name: "Aethelgard",
-      description: "# Lore\nWelcome to the realm...",
-      genre: "Fantasy",
-      tags: ["Fantasy", "Magic"],
-      image_url: "data:image/webp;base64,...",
-      is_private: false,
       creator_id: 1,
       creator_username: "alice",
       views: 11,
       likes: 5,
       is_liked: true,
       created_at: "2026-08-21T01:05:00.000000Z",
-      updated_at: "2026-08-21T01:05:00.000000Z"
+      updated_at: "2026-08-21T01:05:00.000000Z",
+      version: 1,
+      version_name: "v1.0",
+      version_notes: "Initial version",
+      version_edited_at: "2026-08-21T01:05:00.000000Z",
+      version_edited_by: 1,
+      name: "Aethelgard",
+      description: "# Lore\nWelcome to the realm...",
+      genre: "Fantasy",
+      tags: ["Fantasy", "Magic"],
+      image_hash: "3a7b9c...",
+      image_url: "data:image/webp;base64,...",
+      is_private: false
     }
   }
   ```
@@ -736,7 +762,7 @@ Fetches details for a specific world by its numeric ID. Verifies creator authori
   }
   ```
 
-- **`404 Not Found`**: World with specified ID does not exist.
+- **`404 Not Found`**: World with specified ID (or target version) does not exist.
   ```typescript
   {
     error: "Unable to find the world"
@@ -747,7 +773,11 @@ Fetches details for a specific world by its numeric ID. Verifies creator authori
 
 ### `PATCH /worlds/{world_id}`
 
-Partially updates an existing world entity owned by the authenticated creator. Supports differential/partial updates—only the fields supplied in the request body are modified, leaving omitted fields unchanged. Automatically updates `updated_at` to `CURRENT_TIMESTAMP`.
+Partially updates an existing world entity owned by the authenticated creator.
+
+- **New Version Checkpoint (`version_name` specified)**: Creates a new immutable entry in `versions` (e.g. `v1.5.2` or `beta-13.2.7`) with the provided changelog `notes`, and writes the new content snapshot into `worlds_blobs`.
+- **In-Place Version Update (`version_name` omitted or empty)**: Assumes changes belong to the current active version. Updates the existing content blob in `worlds_blobs` directly, and updates the active version's `notes` in `versions` if `notes` is supplied.
+- **Timestamp**: Automatically updates `worlds.updated_at` to `CURRENT_TIMESTAMP`.
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
@@ -766,26 +796,32 @@ All fields are optional. Only include fields that should be modified:
   tags?: string[];           // Updated list of tag strings, e.g. ["Fantasy", "High Magic"]
   image_url?: string | null; // Updated cover image URL or Base64 WebP Data URL (null to clear)
   is_private?: boolean;      // Updated privacy flag
+  version_name?: string;     // Optional new version tag (e.g. "v1.5.2"). Omit to update active version in-place.
+  notes?: string;            // Release changelog / notes (applied to new version or active version)
 }
 ```
 
 #### Responses
 
-- **`200 OK`**: World updated successfully (returns the updated world record).
+- **`200 OK`**: World updated successfully (returns the resolved version metadata and world record).
   ```typescript
   {
     world: {
       world_id: 42,
+      creator_id: 1,
+      views: 128,
+      created_at: "2026-08-21T01:05:00.000000Z",
+      updated_at: "2026-08-24T02:20:00.000000Z",
+      version: 2,
+      version_name: "v2.0",
+      notes: "Updated world lore and genre",
       name: "Aethelgard: Revised Edition",
       description: "# Lore\nUpdated chronicles of the shattered realm...",
       genre: "High Magic",
       tags: ["Fantasy", "High Magic", "Lore"],
+      image_hash: "3a7b9c...",
       image_url: "data:image/webp;base64,...",
-      is_private: false,
-      creator_id: 1,
-      views: 128,
-      created_at: "2026-08-21T01:05:00.000000Z",
-      updated_at: "2026-08-24T02:20:00.000000Z"
+      is_private: false
     }
   }
   ```

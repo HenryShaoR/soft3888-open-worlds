@@ -1,0 +1,215 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    username        TEXT NOT NULL UNIQUE,
+    email           TEXT NOT NULL UNIQUE,
+    password        TEXT NOT NULL,
+
+    phone           TEXT UNIQUE,
+    dob             DATE,
+
+    first_name      TEXT,
+    last_name       TEXT,
+
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    last_login_at   TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS api_logs (
+    log_id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    user_id         BIGINT REFERENCES users(user_id)                ON DELETE NO ACTION,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at     TIMESTAMPTZ,
+
+    url             TEXT NOT NULL,
+    payload         JSONB,
+
+    status_code     SMALLINT,
+    response        JSONB,
+
+    ip_address      INET
+);
+
+CREATE TABLE IF NOT EXISTS images (
+    image_hash      TEXT NOT NULL PRIMARY KEY,
+    image_url       TEXT NOT NULL,
+    caption         TEXT,
+    alt             TEXT,
+    uploaded_by     BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE IF NOT EXISTS worlds (
+    world_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    creator_id      BIGINT NOT NULL REFERENCES users(user_id)       ON DELETE CASCADE,
+    views           BIGINT NOT NULL DEFAULT 0,
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS versions (
+    -- Each version only records the changed entities/relations, NOT the entire world
+    version         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+
+    version_name    TEXT NOT NULL,  -- e.g. "v1.0"
+    notes           TEXT,           -- Markdown
+
+    edited_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    edited_by       BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
+
+    UNIQUE (world_id, version_name)
+);
+
+CREATE TABLE IF NOT EXISTS worlds_blobs (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    version         BIGINT NOT NULL REFERENCES versions(version)    ON DELETE CASCADE,
+
+    name            TEXT NOT NULL,
+    image_hash      TEXT            REFERENCES images(image_hash)   ON DELETE SET NULL,
+    description     TEXT NOT NULL,  -- Markdown
+    genre           TEXT NOT NULL,
+    tags            JSONB NOT NULL DEFAULT '[]'::jsonb, -- JSON array of strings
+    is_private      BOOLEAN NOT NULL,
+
+    PRIMARY KEY (world_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS entities (
+    entity_id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS entities_blobs (
+    entity_id       BIGINT NOT NULL REFERENCES entities(entity_id)  ON DELETE CASCADE,
+    version         BIGINT NOT NULL REFERENCES versions(version)    ON DELETE CASCADE,
+
+    name            TEXT NOT NULL,   -- Must be unique within the same world at the time of creation
+    description     TEXT NOT NULL,   -- Markdown
+    tags            JSONB NOT NULL DEFAULT '[]'::jsonb,  -- JSON array of strings
+    entity_type     TEXT NOT NULL,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,  -- inactivate requires update in entities_relations
+
+    PRIMARY KEY (entity_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS entities_images (
+    entity_image_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    entity_id       BIGINT NOT NULL REFERENCES entities(entity_id)  ON DELETE CASCADE,
+    version         BIGINT NOT NULL REFERENCES versions(version)    ON DELETE CASCADE,
+    image_hash      TEXT   NOT NULL REFERENCES images(image_hash)   ON DELETE CASCADE,
+
+    UNIQUE (entity_id, version, image_hash)
+);
+
+CREATE TABLE IF NOT EXISTS entities_relations (
+    relation_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    entity_1        BIGINT NOT NULL REFERENCES entities(entity_id)  ON DELETE CASCADE,
+    entity_2        BIGINT NOT NULL REFERENCES entities(entity_id)  ON DELETE CASCADE,
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT chk_different_entities CHECK (entity_1 != entity_2)
+);
+
+CREATE TABLE IF NOT EXISTS entities_relations_blobs (
+    relation_id     BIGINT NOT NULL REFERENCES entities_relations(relation_id) ON DELETE CASCADE,
+    version         BIGINT NOT NULL REFERENCES versions(version)    ON DELETE CASCADE,
+
+    relation_type   TEXT NOT NULL,
+    directed        BOOLEAN NOT NULL DEFAULT FALSE,
+    color           INTEGER NOT NULL,               -- RGB, the color of the line/text of the edges
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,  -- inactive if either entity is inactive or relation is inactive
+
+    PRIMARY KEY (relation_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS worlds_likes (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id)       ON DELETE CASCADE,
+    PRIMARY KEY (world_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS worlds_collaborators (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id)       ON DELETE CASCADE,
+    PRIMARY KEY (world_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS worlds_viewers (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id)       ON DELETE CASCADE,
+    PRIMARY KEY (world_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS worlds_comments (
+    comment_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    parent_comment  BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
+    user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
+
+    comment         TEXT NOT NULL,  -- Markdown
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+
+-- ============================================================================
+-- INDEXES
+-- ============================================================================
+
+-- Users, Logs & Images
+CREATE INDEX IF NOT EXISTS idx_api_logs_user_id ON api_logs(user_id);
+CREATE INDEX IF NOT EXISTS idx_images_uploaded_by ON images(uploaded_by);
+
+-- Worlds & Versions
+CREATE INDEX IF NOT EXISTS idx_worlds_creator_id ON worlds(creator_id);
+CREATE INDEX IF NOT EXISTS idx_versions_world_id ON versions(world_id, version DESC);
+CREATE INDEX IF NOT EXISTS idx_versions_edited_by ON versions(edited_by);
+
+-- World Blobs (Lookup, Tag search, and Fuzzy Name Search)
+CREATE INDEX IF NOT EXISTS idx_worlds_blobs_version ON worlds_blobs(version);
+CREATE INDEX IF NOT EXISTS idx_worlds_blobs_genre ON worlds_blobs(genre);
+CREATE INDEX IF NOT EXISTS idx_worlds_blobs_tags ON worlds_blobs USING gin (tags);
+CREATE INDEX IF NOT EXISTS idx_worlds_blobs_name_trgm ON worlds_blobs USING gin (name gin_trgm_ops);
+
+-- Entities & Entity Blobs
+CREATE INDEX IF NOT EXISTS idx_entities_world_id ON entities(world_id);
+CREATE INDEX IF NOT EXISTS idx_entities_blobs_version ON entities_blobs(version);
+CREATE INDEX IF NOT EXISTS idx_entities_blobs_tags ON entities_blobs USING gin (tags);
+CREATE INDEX IF NOT EXISTS idx_entities_blobs_name_trgm ON entities_blobs USING gin (name gin_trgm_ops);
+
+-- Entity Images
+CREATE INDEX IF NOT EXISTS idx_entities_images_version ON entities_images(version);
+CREATE INDEX IF NOT EXISTS idx_entities_images_image_hash ON entities_images(image_hash);
+
+-- Entity Relations & Relation Blobs
+CREATE INDEX IF NOT EXISTS idx_entities_relations_world_id ON entities_relations(world_id);
+CREATE INDEX IF NOT EXISTS idx_entities_relations_entity_1 ON entities_relations(entity_1);
+CREATE INDEX IF NOT EXISTS idx_entities_relations_entity_2 ON entities_relations(entity_2);
+CREATE INDEX IF NOT EXISTS idx_entities_relations_blobs_version ON entities_relations_blobs(version);
+
+-- Social & Interaction Tables
+CREATE INDEX IF NOT EXISTS idx_worlds_likes_user_id ON worlds_likes(user_id);
+CREATE INDEX IF NOT EXISTS idx_worlds_collaborators_user_id ON worlds_collaborators(user_id);
+CREATE INDEX IF NOT EXISTS idx_worlds_viewers_user_id ON worlds_viewers(user_id);
+CREATE INDEX IF NOT EXISTS idx_worlds_comments_world_id ON worlds_comments(world_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(parent_comment);
+CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_id);

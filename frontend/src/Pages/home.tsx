@@ -20,7 +20,7 @@ export interface WorldItem {
   imageUrl?: string;
   createdAt: string;
   updatedAt: string;
-  relevance?: number;
+  relevance: number;
 }
 
 interface ApiWorldData {
@@ -29,17 +29,19 @@ interface ApiWorldData {
   creator_id: number;
   username: string;
   genre: string;
-  is_private?: boolean;
+  is_private: boolean;
   description: string;
-  tags?: string[];
-  likes?: number | string;
-  is_liked?: boolean;
-  views?: number;
+  tags: string[];
+  likes: number;
+  is_liked: boolean;
+  views: number;
+  image_hash?: string | null;
   image_url?: string;
-  version_name?: string;
-  created_at?: string;
-  updated_at?: string;
-  relevance?: number;
+  version: number;
+  version_name: string;
+  created_at: string;
+  updated_at: string;
+  relevance: number;
 }
 
 const SORT_PRESETS = [
@@ -78,16 +80,16 @@ const formatWorld = (world: ApiWorldData): WorldItem => ({
   creatorId: world.creator_id,
   owner: world.username,
   category: world.genre,
-  isPrivate: Boolean(world.is_private),
+  isPrivate: world.is_private,
   description: world.description,
-  tags: world.tags || [],
-  likes: Number(world.likes || 0),
-  isLiked: Boolean(world.is_liked),
+  tags: world.tags,
+  likes: world.likes,
+  isLiked: world.is_liked,
   views: formatViewCount(world.views || 0),
   imageUrl: world.image_url,
-  version: world.version_name || "v1.0",
-  createdAt: world.created_at || "",
-  updatedAt: world.updated_at || "",
+  version: world.version_name,
+  createdAt: world.created_at,
+  updatedAt: world.updated_at,
   relevance: world.relevance,
 });
 

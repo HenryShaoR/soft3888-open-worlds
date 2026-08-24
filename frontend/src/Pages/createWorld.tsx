@@ -14,11 +14,14 @@ import {
   Check,
   Save,
   Clock,
+  GitBranch,
+  ChevronDown,
 } from "lucide-react";
 
 import { useToast, useAuth } from "../Context";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
+import { Badge } from "../Components/UI/Badge";
 import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
 import { ImagePicker } from "../Components/Form/ImagePicker";
@@ -56,11 +59,21 @@ export default function CreateWorldPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [description, setDescription] = useState(DEFAULT_LORE);
   const [isPrivate, setIsPrivate] = useState(false);
+  const [newVersionName, setNewVersionName] = useState("");
+  const [versionNotes, setVersionNotes] = useState("");
+  const [isVersioningOpen, setIsVersioningOpen] = useState(true);
 
   // UI / Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [hasDraft, setHasDraft] = useState(false);
+  const [hasDraft, setHasDraft] = useState<boolean>(() => {
+    if (isEditMode) return false;
+    try {
+      return Boolean(localStorage.getItem(DRAFT_STORAGE_KEY));
+    } catch {
+      return false;
+    }
+  });
   const [lastSaved, setLastSaved] = useState<string | null>(null);
 
   const creatorUsername = useMemo(() => {
@@ -120,6 +133,7 @@ export default function CreateWorldPage() {
         setImageUrl(loaded.image_url || "");
         setDescription(loaded.description || "");
         setIsPrivate(Boolean(loaded.is_private));
+        setVersionNotes(loaded.version_notes || "");
       } catch (err) {
         if (unmounted) return;
         console.error("Failed to load world for editing:", err);
@@ -137,19 +151,6 @@ export default function CreateWorldPage() {
       unmounted = true;
     };
   }, [isEditMode, worldId, API_URL, user?.user_id, navigate, showToast]);
-
-  // Load draft on mount if available (Create Mode only)
-  useEffect(() => {
-    if (isEditMode) return;
-    try {
-      const savedDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (savedDraft) {
-        setHasDraft(true);
-      }
-    } catch {
-      // ignore localStorage error
-    }
-  }, [isEditMode]);
 
   // Auto-save draft changes after 1.5 seconds of inactivity (Create Mode only)
   useEffect(() => {
@@ -219,8 +220,8 @@ export default function CreateWorldPage() {
     }
   };
 
-  // Change detection for Edit mode
-  const hasChanges = useMemo(() => {
+  // Content change detection for Edit mode
+  const hasContentChanges = useMemo(() => {
     if (!isEditMode || !originalWorld) return true;
     if (selectedFile) return true;
     if (name.trim() !== (originalWorld.name || "").trim()) return true;
@@ -238,6 +239,22 @@ export default function CreateWorldPage() {
 
     return false;
   }, [isEditMode, originalWorld, selectedFile, name, category, description, imageUrl, isPrivate, tags]);
+
+  const isVersionNameChanged = useMemo(() => {
+    if (!hasContentChanges) return false;
+    const trimmed = newVersionName.trim();
+    if (!trimmed) return false;
+    if (originalWorld?.version_name && trimmed === originalWorld.version_name.trim()) {
+      return false;
+    }
+    return true;
+  }, [hasContentChanges, newVersionName, originalWorld]);
+
+  // Overall change detection for Edit mode
+  const hasChanges = useMemo(() => {
+    if (!isEditMode || !originalWorld) return true;
+    return hasContentChanges;
+  }, [isEditMode, originalWorld, hasContentChanges]);
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -338,6 +355,14 @@ export default function CreateWorldPage() {
 
       if (isPrivate !== Boolean(originalWorld?.is_private)) {
         patchPayload.is_private = isPrivate;
+      }
+
+      if (isVersionNameChanged) {
+        patchPayload.version_name = newVersionName.trim();
+      }
+
+      if (versionNotes.trim() !== (originalWorld?.version_notes || "").trim()) {
+        patchPayload.notes = versionNotes.trim();
       }
 
       // If no fields changed at all
@@ -812,12 +837,128 @@ export default function CreateWorldPage() {
                     creatorName={creatorUsername}
                     likes={isEditMode ? (originalWorld?.likes ?? 0) : 0}
                     views={isEditMode ? (originalWorld?.views ?? 0) : 0}
-                    version={isEditMode ? (originalWorld?.version_name || "v1.0") : "Fresh"}
+                    version={
+                      isEditMode
+                        ? isVersionNameChanged
+                          ? newVersionName.trim()
+                          : originalWorld?.version_name || "Initial"
+                        : "Initial"
+                    }
                     isLiked={false}
                     onToggleLike={() => {}}
                     isLiking={false}
                   />
                 </div>
+
+                {/* Version Management (Edit Mode Only - Right Sidebar Above Save - Collapsible) */}
+                {isEditMode && (
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/90 p-5 shadow-lg backdrop-blur-xl transition-all duration-200 space-y-4">
+                    <div
+                      onClick={() => setIsVersioningOpen((prev) => !prev)}
+                      className="flex items-center justify-between border-b border-white/[0.08] pb-3 cursor-pointer select-none group"
+                      title={isVersioningOpen ? "Click to collapse" : "Click to expand"}
+                    >
+                      <div className="flex items-center gap-2">
+                        <GitBranch className="h-4 w-4 text-[#8d74ff]" />
+                        <h3 className="text-sm font-bold text-white group-hover:text-[#c7abff] transition-colors">
+                          Version Control
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-[#787c8d]">Current:</span>
+                          <Badge variant="purple" size="sm">
+                            {originalWorld?.version_name || "v1.0"}
+                          </Badge>
+                          {isVersionNameChanged && (
+                            <span className="text-[10px] text-emerald-400 font-bold">
+                              → {newVersionName.trim()}
+                            </span>
+                          )}
+                        </div>
+                        <div className="rounded-lg p-1 text-[#8b90a0] hover:bg-white/[0.06] hover:text-white transition-colors">
+                          <ChevronDown
+                            className={`h-4 w-4 text-[#8d74ff] transition-transform duration-200 ${
+                              isVersioningOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {isVersioningOpen ? (
+                      <>
+                        {!hasContentChanges && (
+                          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs text-[#8e93a4] flex items-center gap-2">
+                            <AlertCircle className="h-4 w-4 text-[#8d74ff] shrink-0" />
+                            <span>Modify world lore, details, cover, or settings to unlock versioning.</span>
+                          </div>
+                        )}
+
+                        <FormField
+                          id="newVersionName"
+                          label="New Version Name (Optional)"
+                          description={
+                            hasContentChanges
+                              ? "Leave empty to append to the current version."
+                              : "Disabled: no changes made to world content."
+                          }
+                        >
+                          <input
+                            id="newVersionName"
+                            type="text"
+                            value={newVersionName}
+                            onChange={(e) => setNewVersionName(e.target.value)}
+                            disabled={!hasContentChanges}
+                            placeholder={
+                              hasContentChanges
+                                ? "e.g. v1.5.2 or beta-13.2.7"
+                                : "Make changes to world content to enable"
+                            }
+                            className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/[0.04]"
+                          />
+                        </FormField>
+
+                        <FormField
+                          id="versionNotes"
+                          label={
+                            isVersionNameChanged
+                              ? `New Changelog for ${newVersionName.trim()}`
+                              : `Changelog for ${originalWorld?.version_name || "v1.0"}`
+                          }
+                          description={
+                            hasContentChanges
+                              ? isVersionNameChanged
+                                ? "Write release notes for this new version checkpoint."
+                                : "Update the changelog notes for this active version."
+                              : "Disabled: no changes made to world content."
+                          }
+                        >
+                          <div className={!hasContentChanges ? "opacity-40 pointer-events-none cursor-not-allowed select-none transition-opacity duration-200" : ""}>
+                            <RichMarkdownEditor
+                              value={versionNotes}
+                              onChange={(newMd) => setVersionNotes(newMd)}
+                              disabled={!hasContentChanges}
+                              showTemplates={false}
+                              placeholder="List key updates, lore additions, or balance changes..."
+                              minHeight="120px"
+                            />
+                          </div>
+                        </FormField>
+                      </>
+                    ) : (
+                      <div className="pt-1 text-xs text-[#808494] flex items-center justify-between">
+                        <span>
+                          {!hasContentChanges
+                            ? "No changes made yet"
+                            : isVersionNameChanged
+                              ? `Will checkpoint as "${newVersionName.trim()}"`
+                              : `Updating in-place (${originalWorld?.version_name || "v1.0"})`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">

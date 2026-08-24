@@ -39,6 +39,7 @@ export interface ApiWorldDetails {
   description: string;
   genre: string;
   tags: string[];
+  image_hash?: string | null;
   image_url?: string | null;
   is_private: boolean;
   creator_id: number;
@@ -46,7 +47,11 @@ export interface ApiWorldDetails {
   views: number;
   likes: number;
   is_liked: boolean;
+  version: number;
   version_name: string;
+  version_notes: string | null;
+  version_edited_at: string;
+  version_edited_by: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -633,11 +638,7 @@ export default function ViewWorldPage() {
           <div className="mx-auto max-w-[1500px] px-6 lg:px-10 flex overflow-x-auto custom-scrollbar gap-2 sm:gap-4 py-2">
             {[
               { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
-              {
-                id: "entities",
-                label: `Entities & Articles (${entities.length})`,
-                icon: <Layers className="h-4 w-4" />,
-              },
+              { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
               { id: "versions", label: "Versions", icon: <GitBranch className="h-4 w-4" /> },
             ].map((tab) => {
               const isActive = activeTab === tab.id;
@@ -780,9 +781,9 @@ export default function ViewWorldPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-[#848796]">Version</span>
                     <button
-                      type="button"
-                      onClick={() => setActiveTab("versions")}
-                      className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
+                        type="button"
+                        onClick={() => setActiveTab("versions")}
+                        className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
                     >
                       {world.version_name || "Initial"}
                     </button>
@@ -790,7 +791,13 @@ export default function ViewWorldPage() {
 
                   <div className="flex items-center justify-between">
                     <span className="text-[#848796]">Entities</span>
-                    <span className="font-semibold text-white">{entities.length} Enties</span>
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab("entities")}
+                        className="font-semibold text-white hover:underline cursor-pointer"
+                    >
+                      {entities.length} Entities
+                    </button>
                   </div>
 
                   <div className="flex items-center justify-between">
@@ -801,7 +808,6 @@ export default function ViewWorldPage() {
                     </span>
                   </div>
 
-
                   <div className="flex items-center justify-between">
                     <span className="text-[#848796]">Likes</span>
                     <button
@@ -810,7 +816,7 @@ export default function ViewWorldPage() {
                       className="inline-flex items-center gap-1 font-mono font-semibold cursor-pointer"
                     >
                       <Heart className={`h-3 w-3 ${isLiked ? "fill-rose-400 text-rose-400" : "text-rose-400"}`} />
-                      <span>{likeCount}</span>
+                      <span className="text-rose-400">{likeCount}</span>
                     </button>
                   </div>
 
@@ -849,7 +855,7 @@ export default function ViewWorldPage() {
         )}
 
         {/* ======================================================================= */}
-        {/* TAB 2: ENTITIES & CODEX ARTICLES                                       */}
+        {/* TAB 2: ENTITIES                                                         */}
         {/* ======================================================================= */}
         {activeTab === "entities" && (
           <div className="space-y-6">

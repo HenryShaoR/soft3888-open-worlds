@@ -30,6 +30,7 @@ export interface EditorToolbarProps {
   onToggleFullscreen: () => void;
   isRawMode: boolean;
   onToggleRawMode: () => void;
+  showTemplates?: boolean;
 }
 
 export function EditorToolbar({
@@ -41,6 +42,7 @@ export function EditorToolbar({
   onToggleFullscreen,
   isRawMode,
   onToggleRawMode,
+  showTemplates = true,
 }: EditorToolbarProps) {
   if (!editor) return null;
 
@@ -64,10 +66,9 @@ export function EditorToolbar({
   };
 
   const buttonClass = (isActive: boolean = false, isDisabled: boolean = false) =>
-    `flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer select-none ${
-      isDisabled
-        ? "opacity-30 cursor-not-allowed pointer-events-none text-[#717684]"
-        : isActive
+    `flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer select-none ${isDisabled
+      ? "opacity-30 cursor-not-allowed pointer-events-none text-[#717684]"
+      : isActive
         ? "bg-[#8d74ff]/25 text-[#d8cbff] border border-[#8d74ff]/40 shadow-sm"
         : "text-[#a2a6b5] hover:bg-white/[0.08] hover:text-white border border-transparent"
     }`;
@@ -256,16 +257,18 @@ export function EditorToolbar({
         </button>
 
         {/* World Lore Template Helper */}
-        <button
-          type="button"
-          onClick={onOpenTemplateModal}
-          disabled={isRawMode}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 text-xs font-semibold text-[#cbbfff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
-          title="Choose Lore Starter Template"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
-          <span>Lore Templates</span>
-        </button>
+        {showTemplates && (
+          <button
+            type="button"
+            onClick={onOpenTemplateModal}
+            disabled={isRawMode}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 text-xs font-semibold text-[#cbbfff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
+            title="Choose Lore Starter Template"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
+            <span>Lore Templates</span>
+          </button>
+        )}
       </div>
 
       {/* Right Controls: History & View Modes */}

@@ -23,6 +23,7 @@ export interface RichMarkdownEditorProps {
   placeholder?: string;
   minHeight?: string;
   disabled?: boolean;
+  showTemplates?: boolean;
 }
 
 export function RichMarkdownEditor({
@@ -31,6 +32,7 @@ export function RichMarkdownEditor({
   placeholder = "Write your world overview, history, magic rules, or faction lore...",
   minHeight = "280px",
   disabled = false,
+  showTemplates = true,
 }: RichMarkdownEditorProps) {
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
@@ -109,6 +111,13 @@ export function RichMarkdownEditor({
     }
     isInternalChangeRef.current = false;
   }, [value, editor, rawText]);
+
+  // Synchronize editable state when disabled changes
+  useEffect(() => {
+    if (editor) {
+      editor.setEditable(!disabled);
+    }
+  }, [editor, disabled]);
 
   // Handle Raw Mode toggle
   const handleToggleRawMode = () => {
@@ -194,11 +203,10 @@ export function RichMarkdownEditor({
   return (
     <div
       ref={containerRef}
-      className={`relative flex flex-col rounded-2xl border transition-all duration-200 bg-[#0b0e16] ${
-        isFullscreen
+      className={`relative flex flex-col rounded-2xl border transition-all duration-200 bg-[#0b0e16] ${isFullscreen
           ? "fixed inset-4 z-50 shadow-[0_0_100px_rgba(0,0,0,0.85)] border-[#8d74ff]/50 ring-4 ring-[#8d74ff]/20"
           : "border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:ring-2 focus-within:ring-[#8d74ff]/20"
-      }`}
+        }`}
     >
       {/* Editor GUI Formatting Toolbar */}
       <EditorToolbar
@@ -210,6 +218,7 @@ export function RichMarkdownEditor({
         onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
         isRawMode={isRawMode}
         onToggleRawMode={handleToggleRawMode}
+        showTemplates={showTemplates}
       />
 
       {/* Editor Content Area */}
@@ -247,16 +256,18 @@ export function RichMarkdownEditor({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsTemplateModalOpen(true)}
-            className="flex items-center gap-1 text-[#b59cff] hover:text-white cursor-pointer transition-colors"
-          >
-            <BookOpen className="h-3 w-3" />
-            <span>Need inspiration? Insert a Template</span>
-          </button>
-        </div>
+        {showTemplates && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsTemplateModalOpen(true)}
+              className="flex items-center gap-1 text-[#b59cff] hover:text-white cursor-pointer transition-colors"
+            >
+              <BookOpen className="h-3 w-3" />
+              <span>Need inspiration? Insert a Template</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Link Insertion Modal */}
