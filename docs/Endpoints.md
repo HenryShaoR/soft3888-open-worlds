@@ -10,6 +10,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [Base URLs](#base-urls)
   - [Authentication & Sessions](#authentication--sessions)
   - [Global Conventions](#global-conventions)
+  - [Rate Limiting](#rate-limiting)
   - [Common Data Models](#common-data-models)
 - [Quick Reference](#quick-reference)
 - [System & Health](#system--health)
@@ -30,6 +31,8 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
+  - [`enforce_ip_rate_limit`](#enforce_ip_rate_limit)
+  - [`consume_email_rate_limit`](#consume_email_rate_limit)
   - [`require_session`](#require_session)
   - [`log_endpoint`](#log_endpoint)
 
@@ -58,6 +61,32 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
 - **Request Body**: JSON (`Content-Type: application/json`) unless specified otherwise (e.g. `multipart/form-data` for image uploads).
 - **Date & Time**: Formatted as ISO 8601 strings (`YYYY-MM-DDTHH:MM:SS.mmmmmmZ`) in UTC.
 - **Error Responses**: Return standardized JSON objects with appropriate HTTP status codes (4xx/5xx).
+
+### Rate Limiting
+
+Rate-limit counters are stored in Redis using fixed expiry windows. Configuration is read from backend environment variables when the application starts.
+
+| Scope | Environment Variables | Default | Behaviour |
+| :--- | :--- | :--- | :--- |
+| **Client IP** | `IP_RATE_LIMIT_REQUESTS`, `IP_RATE_LIMIT_WINDOW_SECONDS` | 100 requests per 60 seconds | Requests from the same IP share one counter across all registered API endpoints. |
+| **Verification email** | `EMAIL_RATE_LIMIT_REQUESTS`, `EMAIL_RATE_LIMIT_WINDOW_SECONDS` | 5 requests per 3600 seconds | Eligible `/send-code` requests to the same normalized email address share one counter, including requests from different IP addresses and for different code purposes. |
+
+The IP limit applies before endpoint logic runs. When it is exceeded, any endpoint can return:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 37
+RateLimit-Limit: 100
+RateLimit-Remaining: 0
+```
+
+```typescript
+{
+  detail: "Too many requests from this IP address"
+}
+```
+
+`Retry-After` is the number of seconds remaining in the current Redis window. Counters reset automatically when that window expires.
 
 ---
 
@@ -162,10 +191,12 @@ Checks the connectivity of all core backend dependencies (PostgreSQL database & 
 
 ### `POST /send-code`
 
-Generates and sends a 6-digit OTP verification code to the specified email address. Implements a 60-second cooldown per email and purpose. Codes expire in 5 minutes (300s).
+Generates and sends a 6-digit OTP verification code to the specified email address. Implements both a short resend cooldown and a longer fixed-window email request limit. Codes expire in 5 minutes (300s).
 
 - **Authentication**: None
-- **Rate Limit / Cooldown**: 60 seconds per email & purpose.
+- **Resend Cooldown**: 60 seconds per email and purpose (`register` or `reset`).
+- **Email Rate Limit**: Configured by `EMAIL_RATE_LIMIT_REQUESTS` and `EMAIL_RATE_LIMIT_WINDOW_SECONDS`; defaults to 5 eligible requests per email per 3600 seconds. This counter is shared across source IPs and code purposes.
+- **Global IP Rate Limit**: The endpoint is also covered by the application-wide IP limit.
 
 #### Request Body
 
@@ -206,11 +237,11 @@ Generates and sends a 6-digit OTP verification code to the specified email addre
   }
   ```
 
-- **`429 Too Many Requests`**: Cooldown is still active for this email.
+- **`429 Too Many Requests`**: The 60-second cooldown is active or the longer email request limit has been exhausted. Both cases use the same response schema.
   ```typescript
   {
     sent: false,
-    retry_after: 45, // Seconds remaining before another code can be requested
+    retry_after: 45, // Seconds remaining in the applicable limit window
     message: "Please wait 45s before requesting another code"
   }
   ```
@@ -714,6 +745,31 @@ Uploads an image file, strips all EXIF and non-image metadata for security, appl
 ---
 
 ## Middleware & Decorators
+
+### `enforce_ip_rate_limit`
+
+FastAPI global dependency enforcing the shared per-IP request limit before endpoint logic executes.
+
+- **Location**: `backend/utils/rate_limiter.py`
+- **Registration**: Added to the application with `FastAPI(dependencies=[Depends(enforce_ip_rate_limit)])`.
+- **Mechanism**:
+  1. Reads the source address from `request.client.host`.
+  2. Hashes the address before using it in the Redis key.
+  3. Atomically increments the fixed-window counter.
+  4. Raises `HTTPException(429)` with retry and limit headers when the configured request count is exceeded.
+- **Configuration**: `IP_RATE_LIMIT_REQUESTS` and `IP_RATE_LIMIT_WINDOW_SECONDS`.
+
+### `consume_email_rate_limit`
+
+Endpoint-specific helper used by `POST /send-code` to prevent repeated verification-code requests to one email address, even when requests originate from different IP addresses.
+
+- **Location**: `backend/utils/rate_limiter.py`
+- **Mechanism**:
+  1. Trims and lowercases the email address, then hashes it for the Redis key.
+  2. Atomically increments a fixed-window counter scoped only to that email address.
+  3. Returns the limit decision, remaining request count, and retry time to `/send-code`.
+- **Configuration**: `EMAIL_RATE_LIMIT_REQUESTS` and `EMAIL_RATE_LIMIT_WINDOW_SECONDS`.
+- **Interaction with Cooldown**: The existing per-email-and-purpose 60-second cooldown runs first, so requests rejected by the short cooldown do not consume the longer email quota.
 
 ### `require_session`
 
