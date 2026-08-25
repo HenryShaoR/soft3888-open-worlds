@@ -313,14 +313,17 @@ async def get_world(request: Request):
                 (world_id, ),
             )
 
-            # One row per viewer, not per visit: this is what tag affinity is
-            # built from, so re-opening a favourite must not drown out the rest.
+            # Browsing history, not the viewer role: worlds_viewers grants access
+            # to private worlds, so reading one must never write to it. One row
+            # per viewer rather than per visit, so re-opening a favourite cannot
+            # drown out everything else in their tag affinity.
             if user_id:
                 cursor.execute(
                     """
-                    INSERT INTO worlds_viewers (world_id, user_id)
+                    INSERT INTO worlds_view_history (world_id, user_id)
                     VALUES (%s, %s)
-                    ON CONFLICT (world_id, user_id) DO NOTHING;
+                    ON CONFLICT (world_id, user_id)
+                    DO UPDATE SET last_viewed_at = CURRENT_TIMESTAMP;
                     """,
                     (world_id, user_id),
                 )
@@ -823,68 +826,20 @@ async def get_worlds(request: Request):
             content={"error": "order_by 'similarity' needs a similar_to world"},
         )
 
-    # Ranking modes are opt-in: each one costs an extra scan, so a plain listing
-    # should not pay for scores nobody asked for.
-    TRENDING_SCORE = sql.SQL("""
-        , (
-            LN(1 + w.views) * 1
-            + COUNT(wl.user_id) * 3
-            + (SELECT COUNT(*) FROM worlds_comments wc WHERE wc.world_id = w.world_id) * 5
-          ) / POWER(
-            EXTRACT(EPOCH FROM (NOW() - w.created_at)) / 3600 + 2,
-            1.5
-          ) AS trending
-    """)
+    # Scoring lives in SQL functions (see database/schema.sql) so the query
+    # builder only has to say which ones it wants. Each is opt-in: a plain
+    # listing should not pay for a scan nobody asked for.
+    TRENDING_SCORE = sql.SQL(", world_trending_score(w.world_id) AS trending")
 
-    SIMILARITY_SCORE = sql.SQL("""
-        , (
-            CASE WHEN %s <> '' AND wb.genre = %s THEN 2 ELSE 0 END
-            + (
-                SELECT COUNT(*)
-                FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS st(tag)
-                WHERE st.tag IN (SELECT jsonb_array_elements_text(%s::jsonb))
-              )
-          ) AS similarity_score
-    """)
+    SIMILARITY_SCORE = sql.SQL(
+        ", world_similarity(w.world_id, %s, %s::jsonb) AS similarity_score"
+    )
 
-    # Tag affinity is derived from what the viewer has opened rather than kept in
-    # a counter, so it follows along when a world is retagged or removed.
-    AFFINITY_CTE = sql.SQL("""
-        WITH viewer_tags AS (
-            SELECT vt.tag, COUNT(*)::float AS weight
-            FROM worlds_viewers wv
-                     LEFT JOIN LATERAL (
-                SELECT b.tags
-                FROM worlds_blobs b
-                WHERE b.world_id = wv.world_id
-                ORDER BY b.version DESC
-                LIMIT 1
-                ) vb ON TRUE
-                     CROSS JOIN LATERAL jsonb_array_elements_text(
-                COALESCE(vb.tags, '[]'::jsonb)) AS vt(tag)
-            WHERE wv.user_id = %s
-            GROUP BY vt.tag
-        )
-    """)
-
-    AFFINITY_SCORE = sql.SQL("""
-        , COALESCE((
-            SELECT SUM(vtg.weight)
-            FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS at(tag)
-                     INNER JOIN viewer_tags vtg ON vtg.tag = at.tag
-          ), 0) AS affinity
-    """)
+    AFFINITY_SCORE = sql.SQL(", user_tag_affinity(%s, w.world_id) AS affinity")
 
     SIMILARITY_FILTER = sql.SQL("""
           AND w.world_id <> %s
-          AND (
-            CASE WHEN %s <> '' AND wb.genre = %s THEN 2 ELSE 0 END
-            + (
-                SELECT COUNT(*)
-                FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS ft(tag)
-                WHERE ft.tag IN (SELECT jsonb_array_elements_text(%s::jsonb))
-              )
-          ) > 0
+          AND world_similarity(w.world_id, %s, %s::jsonb) > 0
     """)
 
     source_genre = ""
@@ -1036,22 +991,18 @@ async def get_worlds(request: Request):
         ),
     )
 
-    query = (AFFINITY_CTE + body) if wants_affinity else body
+    query = body
 
     source_tags_json = json.dumps(source_tags)
 
     params = (
+        user_id,
+        keyword,
+        keyword,
+        keyword,
+        *((source_genre, source_tags_json) if wants_similarity else ()),
         *((user_id,) if wants_affinity else ()),
         user_id,
-        keyword,
-        keyword,
-        keyword,
-        *(
-            (source_genre, source_genre, source_tags_json)
-            if wants_similarity
-            else ()
-        ),
-        user_id,
         creator_id,
         creator_id,
         keyword,
@@ -1063,7 +1014,7 @@ async def get_worlds(request: Request):
         json.dumps(tags),
         json.dumps(tags),
         *(
-            (similar_to, source_genre, source_genre, source_tags_json)
+            (similar_to, source_genre, source_tags_json)
             if similar_to is not None
             else ()
         ),

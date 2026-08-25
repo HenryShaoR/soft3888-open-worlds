@@ -232,11 +232,12 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("SET views = views + 1", update_query)
         self.assertEqual(update_params, (42,))
 
-        # Opening a world is what tag affinity is built from
-        viewer_query, viewer_params = cursor.queries[2]
-        self.assertIn("INSERT INTO worlds_viewers", viewer_query)
-        self.assertIn("ON CONFLICT (world_id, user_id) DO NOTHING", viewer_query)
-        self.assertEqual(viewer_params, (42, 1))
+        # Browsing history feeds tag affinity; worlds_viewers grants access to
+        # private worlds and must never be written by simply reading one.
+        history_query, history_params = cursor.queries[2]
+        self.assertIn("INSERT INTO worlds_view_history", history_query)
+        self.assertNotIn("worlds_viewers", history_query)
+        self.assertEqual(history_params, (42, 1))
 
         self.assertEqual(connection.commit_count, 1)
 
