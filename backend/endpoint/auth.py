@@ -7,6 +7,7 @@ from database import database
 from utils.email import send_email
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
+from utils.rate_limiter import consume_email_rate_limit
 
 from utils.session import (
     GUEST_EMAIL,
@@ -118,6 +119,19 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
                 "retry_after": retry_after,
                 "message": f"Please wait {retry_after}s before requesting another code",
             },
+        )
+
+    email_limit = consume_email_rate_limit(email)
+    if not email_limit.allowed:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "sent": False,
+                "retry_after": email_limit.retry_after,
+                "message": (
+                    f"Please wait {email_limit.retry_after}s before requesting another code"
+                )
+            }
         )
 
     accepted = {
