@@ -23,7 +23,8 @@ const inputClassName =
   "w-full rounded-xl border border-white/10 bg-[#121622] px-4 py-2.5 text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]";
 
 export default function CreateEntityPage() {
-  const { worldId } = useParams<{ worldId: string }>();
+  const { worldId, entityId } = useParams<{ worldId: string; entityId?: string }>();
+  const isEditMode = Boolean(entityId);
   const navigate = useNavigate();
   const { showToast } = useToast();
 
@@ -76,6 +77,41 @@ export default function CreateEntityPage() {
     [worldTypes],
   );
 
+  const [isLoadingEntity, setIsLoadingEntity] = useState(isEditMode);
+
+  useEffect(() => {
+    let ignore = false;
+
+    if (!isEditMode || !worldId || !entityId) return;
+
+    fetch(`${API_URL}/worlds/${worldId}/entities/${entityId}`, {
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (ignore) return;
+        const entity = data.entity as ApiEntity;
+        setName(entity.name);
+        setEntityType(entity.entity_type);
+        setDescription(entity.description ?? "");
+        setTags(entity.tags ?? []);
+        setImages((entity.images ?? []).map((image) => image.image_url));
+      })
+      .catch((err) => {
+        if (ignore) return;
+        console.error("Failed to load entity:", err);
+        showToast("Could not load that entry.", "error");
+        navigate(`/worlds/${worldId}?tab=entities`);
+      })
+      .finally(() => {
+        if (!ignore) setIsLoadingEntity(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, isEditMode, worldId, entityId, navigate, showToast]);
+
   const addImage = () => {
     const url = imageDraft.trim();
 
@@ -122,9 +158,13 @@ export default function CreateEntityPage() {
     setTypeError("");
     setIsSaving(true);
 
+    const url = isEditMode
+      ? `${API_URL}/worlds/${worldId}/entities/${entityId}`
+      : `${API_URL}/worlds/${worldId}/entities`;
+
     try {
-      const response = await fetch(`${API_URL}/worlds/${worldId}/entities`, {
-        method: "POST",
+      const response = await fetch(url, {
+        method: isEditMode ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
@@ -139,34 +179,62 @@ export default function CreateEntityPage() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        showToast(data.error || "Failed to create the entry.", "error");
+        showToast(
+          data.error || `Failed to ${isEditMode ? "save" : "create"} the entry.`,
+          "error",
+        );
         return;
       }
 
-      showToast(`${trimmedName} added to the codex`, "success");
-      navigate(`/worlds/${worldId}?tab=entities`);
+      if (isEditMode) {
+        showToast(`${trimmedName} updated`, "success");
+        navigate(`/worlds/${worldId}/entities/${entityId}`);
+      } else {
+        showToast(`${trimmedName} added to the codex`, "success");
+        navigate(`/worlds/${worldId}?tab=entities`);
+      }
     } catch (error) {
-      console.error("Create entity error:", error);
+      console.error("Save entity error:", error);
       showToast("Network error while saving. Please check your connection.", "error");
     } finally {
       setIsSaving(false);
     }
   };
 
+  if (isLoadingEntity) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        <div className="animate-pulse space-y-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-6">
+          <div className="h-5 w-48 rounded bg-white/10" />
+          <div className="h-3 w-full rounded bg-white/5" />
+          <div className="h-3 w-2/3 rounded bg-white/5" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <Link
-        to={`/worlds/${worldId}?tab=entities`}
+        to={
+          isEditMode
+            ? `/worlds/${worldId}/entities/${entityId}`
+            : `/worlds/${worldId}?tab=entities`
+        }
         className="mb-6 inline-flex items-center gap-2 text-xs font-semibold text-[#8c909f] transition hover:text-white"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to realm
+        {isEditMode ? "Back to entry" : "Back to realm"}
       </Link>
 
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">New codex entry</h1>
+        <h1 className="text-2xl font-bold text-white">
+          {isEditMode ? "Edit codex entry" : "New codex entry"}
+        </h1>
         <p className="mt-1 text-sm text-[#8c909f]">
-          Entries are attached to the realm's current version.
+          {isEditMode
+            ? "Changes are recorded against the realm's current version."
+            : "Entries are attached to the realm's current version."}
         </p>
       </div>
 
@@ -345,12 +413,18 @@ export default function CreateEntityPage() {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => navigate(`/worlds/${worldId}?tab=entities`)}
+              onClick={() =>
+                navigate(
+                  isEditMode
+                    ? `/worlds/${worldId}/entities/${entityId}`
+                    : `/worlds/${worldId}?tab=entities`,
+                )
+              }
             >
               Cancel
             </Button>
             <Button type="submit" variant="primary" isLoading={isSaving}>
-              Create entry
+              {isEditMode ? "Save changes" : "Create entry"}
             </Button>
           </div>
         </form>

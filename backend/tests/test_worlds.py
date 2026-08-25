@@ -221,14 +221,19 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response["world"]["views"], 11)
         self.assertEqual(response["world"]["creator_username"], "alice")
-        self.assertEqual(len(cursor.queries), 2)
         sql_query, params = cursor.queries[0]
         self.assertIn("creator_username", sql_query)
         self.assertIn("LEFT JOIN users", sql_query)
         self.assertIn("INNER JOIN LATERAL", sql_query)
         self.assertEqual(params, (1, 1, 42))
 
-        update_query, update_params = cursor.queries[1]
+        # The client needs this to offer editing to collaborators, not just the creator
+        permission_query, permission_params = cursor.queries[1]
+        self.assertIn("can_edit(%s, %s)", permission_query)
+        self.assertEqual(permission_params, (42, 1))
+        self.assertIs(response["world"]["can_edit"], True)
+
+        update_query, update_params = cursor.queries[2]
         self.assertIn("UPDATE worlds", update_query)
         self.assertIn("SET views = views + 1", update_query)
         self.assertEqual(update_params, (42,))

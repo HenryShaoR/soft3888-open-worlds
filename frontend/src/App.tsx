@@ -12,6 +12,7 @@ import CreateWorldPage from './Pages/createWorld';
 import ProfilePage from './Pages/profile';
 import ViewWorldPage from './Pages/viewWorld';
 import CreateEntityPage from './Pages/createEntity';
+import ViewEntityPage from './Pages/viewEntity';
 
 function RequireLogIn({
   children,
@@ -59,6 +60,18 @@ function App() {
               path="/worlds/:worldId/entities/new"
               element={
                 <RequireLogIn message="Log in to add a codex entry.">
+                  <CreateEntityPage />
+                </RequireLogIn>
+              }
+            />
+            <Route
+              path="/worlds/:worldId/entities/:entityId"
+              element={<ViewEntityPage />}
+            />
+            <Route
+              path="/worlds/:worldId/entities/:entityId/edit"
+              element={
+                <RequireLogIn message="Log in to edit a codex entry.">
                   <CreateEntityPage />
                 </RequireLogIn>
               }

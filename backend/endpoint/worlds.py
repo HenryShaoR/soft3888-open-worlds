@@ -304,6 +304,11 @@ async def get_world(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
+            # Told to the client so collaborators, not just the creator, are
+            # offered the editing controls.
+            cursor.execute("SELECT can_edit(%s, %s) AS can_edit;", (world_id, user_id))
+            world["can_edit"] = bool((cursor.fetchone() or {}).get("can_edit"))
+
             cursor.execute(
                 """
                 UPDATE worlds

@@ -390,3 +390,207 @@ class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+EXISTING_ENTITY = {
+    "entity_id": 42,
+    "world_id": 1,
+    "created_at": "2026-08-25T00:00:00Z",
+    "updated_at": "2026-08-25T00:00:00Z",
+    "name": "Alcazar",
+    "description": "A citadel",
+    "tags": ["stone"],
+    "entity_type": "location",
+    "is_active": True,
+    "blob_version": 3,
+}
+
+
+class GetEntityTest(unittest.IsolatedAsyncioTestCase):
+    async def _call(self, results=None, world_id="1", entity_id="42", user_id=1,
+                    query_params=None):
+        cursor = FakeCursor(results if results is not None else [])
+        connection = FakeConnection(cursor)
+        entities.database.get_db = lambda: connection
+
+        response = await entities.get_entity(
+            request=FakeRequest(
+                user_id=user_id,
+                query_params=query_params or {},
+                path_params={"world_id": world_id, "entity_id": entity_id},
+            )
+        )
+        return SimpleNamespace(response=response, cursor=cursor)
+
+    async def test_returns_the_entity_with_its_images(self):
+        images = [{"image_hash": "h", "image_url": "u", "caption": None, "alt": None}]
+        result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, images])
+
+        self.assertEqual(result.response["entity"]["name"], "Alcazar")
+        self.assertEqual(result.response["entity"]["images"], images)
+        self.assertEqual(result.response["version"], 3)
+
+    async def test_reading_only_needs_view_rights(self):
+        result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
+
+        self.assertIn("can_view", result.cursor.queries[0][0])
+
+    async def test_an_unauthorised_reader_gets_403(self):
+        result = await self._call(results=[DENIED])
+
+        self.assertEqual(result.response.status_code, 403)
+        self.assertEqual(len(result.cursor.queries), 1)
+
+    async def test_a_missing_entity_is_404(self):
+        result = await self._call(results=[ALLOWED, VERSION_3, None])
+
+        self.assertEqual(result.response.status_code, 404)
+
+    async def test_a_soft_deleted_entity_is_404(self):
+        removed = {**EXISTING_ENTITY, "is_active": False}
+        result = await self._call(results=[ALLOWED, VERSION_3, removed, []])
+
+        self.assertEqual(result.response.status_code, 404)
+
+    async def test_the_entity_must_belong_to_the_world_in_the_path(self):
+        result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
+
+        lookup, params = result.cursor.queries[-2]
+        self.assertIn("AND e.world_id = %s", lookup)
+        self.assertEqual(params, (3, 42, 1))
+
+    async def test_invalid_ids_are_rejected(self):
+        for world_id, entity_id in (("abc", "42"), ("1", "abc")):
+            with self.subTest(world_id=world_id, entity_id=entity_id):
+                result = await self._call(world_id=world_id, entity_id=entity_id)
+                self.assertEqual(result.response.status_code, 400)
+                self.assertEqual(result.cursor.queries, [])
+
+
+class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
+    async def _call(self, payload=None, results=None, world_id="1", entity_id="42",
+                    user_id=1):
+        if results is None:
+            results = [ALLOWED, VERSION_3, EXISTING_ENTITY, [], None, EXISTING_ENTITY, []]
+
+        cursor = FakeCursor(results)
+        connection = FakeConnection(cursor)
+        entities.database.get_db = lambda: connection
+
+        response = await entities.update_entity(
+            request=FakeRequest(
+                payload=payload if payload is not None else {"name": "Alcazar Prime"},
+                user_id=user_id,
+                path_params={"world_id": world_id, "entity_id": entity_id},
+            )
+        )
+        return SimpleNamespace(
+            response=response, cursor=cursor, connection=connection
+        )
+
+    async def test_editing_requires_edit_rights_on_the_world(self):
+        result = await self._call(results=[DENIED])
+
+        self.assertEqual(result.response.status_code, 403)
+        self.assertEqual(len(result.cursor.queries), 1)
+        self.assertIn("can_edit(%s, %s)", result.cursor.queries[0][0])
+
+    async def test_permission_ignores_who_created_the_entity(self):
+        """A former collaborator is refused even on an entity they authored:
+        can_edit only knows the world's current creator and collaborators."""
+        result = await self._call(results=[DENIED], user_id=99)
+
+        self.assertEqual(result.response.status_code, 403)
+        _, params = result.cursor.queries[0]
+        self.assertEqual(params, (1, 99))
+        for query, _ in result.cursor.queries:
+            self.assertNotIn("entities_blobs", query)
+
+    async def test_a_partial_body_only_moves_the_named_fields(self):
+        result = await self._call(payload={"name": "Alcazar Prime"})
+
+        upsert = next(
+            q for q in result.cursor.queries if "INSERT INTO entities_blobs" in q[0]
+        )
+        _, params = upsert
+        self.assertEqual(params[2], "Alcazar Prime")
+        self.assertEqual(params[3], EXISTING_ENTITY["description"])
+        self.assertEqual(params[5], EXISTING_ENTITY["entity_type"])
+
+    async def test_the_edit_lands_in_the_worlds_current_version(self):
+        result = await self._call()
+
+        upsert = next(
+            q for q in result.cursor.queries if "INSERT INTO entities_blobs" in q[0]
+        )
+        self.assertEqual(upsert[1][1], 3)
+        self.assertIn("ON CONFLICT (entity_id, version) DO UPDATE", upsert[0])
+
+    async def test_no_new_world_version_is_created(self):
+        result = await self._call()
+
+        for query, _ in result.cursor.queries:
+            self.assertNotIn("INSERT INTO versions", query)
+
+    async def test_a_custom_type_can_be_set(self):
+        result = await self._call(payload={"entity_type": "  Star Ship "})
+
+        upsert = next(
+            q for q in result.cursor.queries if "INSERT INTO entities_blobs" in q[0]
+        )
+        self.assertEqual(upsert[1][5], "star ship")
+
+    async def test_an_invalid_field_is_rejected_before_writing(self):
+        result = await self._call(payload={"name": "   "})
+
+        self.assertEqual(result.response.status_code, 400)
+        for query, _ in result.cursor.queries:
+            self.assertNotIn("INSERT INTO entities_blobs", query)
+
+    async def test_images_are_left_alone_when_not_mentioned(self):
+        result = await self._call(payload={"name": "Alcazar Prime"})
+
+        for query, _ in result.cursor.queries:
+            self.assertNotIn("DELETE FROM entities_images", query)
+
+    async def test_supplying_images_replaces_the_set_for_this_version(self):
+        result = await self._call(
+            payload={"images": ["http://example.com/a.png"]}
+        )
+
+        deletes = [q for q, _ in result.cursor.queries if "DELETE FROM entities_images" in q]
+        inserts = [q for q, _ in result.cursor.queries if "INSERT INTO entities_images" in q]
+        self.assertEqual(len(deletes), 1)
+        self.assertEqual(len(inserts), 1)
+
+    async def test_clearing_images_removes_them(self):
+        result = await self._call(payload={"images": []})
+
+        deletes = [q for q, _ in result.cursor.queries if "DELETE FROM entities_images" in q]
+        inserts = [q for q, _ in result.cursor.queries if "INSERT INTO entities_images" in q]
+        self.assertEqual(len(deletes), 1)
+        self.assertEqual(inserts, [])
+
+    async def test_a_missing_entity_is_404(self):
+        result = await self._call(results=[ALLOWED, VERSION_3, None])
+
+        self.assertEqual(result.response.status_code, 404)
+
+    async def test_a_world_without_a_version_is_a_conflict(self):
+        result = await self._call(results=[ALLOWED, None])
+
+        self.assertEqual(result.response.status_code, 409)
+
+    async def test_a_non_object_body_is_rejected(self):
+        result = await self._call(payload=["nope"])
+
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(result.cursor.queries, [])
+
+    async def test_both_timestamps_are_refreshed(self):
+        result = await self._call()
+
+        queries = [q for q, _ in result.cursor.queries]
+        self.assertTrue(any("UPDATE entities" in q for q in queries))
+        self.assertTrue(any("UPDATE worlds" in q for q in queries))
+        self.assertEqual(result.connection.commit_count, 1)

@@ -60,6 +60,7 @@ export interface ApiWorldDetails {
   version: number;
   version_name: string;
   version_notes: string | null;
+  can_edit?: boolean;
   version_edited_at: string;
   version_edited_by: number | null;
   created_at: string;
@@ -261,6 +262,10 @@ export default function ViewWorldPage() {
     if (!user?.user_id || !world) return false;
     return Number(user.user_id) === Number(world.creator_id);
   }, [user?.user_id, world]);
+
+  // Comes from can_edit on the API, so collaborators get the same controls the
+  // creator does, and a removed collaborator loses them.
+  const canEditWorld = Boolean(world?.can_edit);
 
   // Creator display name
   const creatorDisplayName = useMemo(() => {
@@ -1118,7 +1123,7 @@ export default function ViewWorldPage() {
                   </button>
                 ))}
 
-                {isCreator && (
+                {canEditWorld && (
                   <Button
                     variant="primary"
                     size="sm"
@@ -1251,7 +1256,7 @@ export default function ViewWorldPage() {
               </div>
 
               {/* Working version panel */}
-              {isCreator && workingVersion && (
+              {canEditWorld && workingVersion && (
                 <div className="mt-5 flex flex-col gap-4 rounded-xl border border-[#8d74ff]/20 bg-[#8d74ff]/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

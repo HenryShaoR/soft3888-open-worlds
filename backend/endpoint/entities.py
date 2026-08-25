@@ -339,3 +339,233 @@ async def list_entities(request: Request):
                 entity["images"] = entity_images(cursor, entity["entity_id"], version)
 
     return {"entities": entities, "version": version}
+
+
+def load_entity(cursor, world_id: int, entity_id: int, version: int) -> dict | None:
+    """Reads an entity as it stands at a version, or None if it is not there."""
+    cursor.execute(
+        f"""
+        SELECT e.entity_id,
+               e.world_id,
+               e.created_at,
+               e.updated_at,
+               eb.name,
+               eb.description,
+               eb.tags,
+               eb.entity_type,
+               eb.is_active,
+               eb.version AS blob_version
+
+        FROM entities e
+
+        {LATEST_ENTITY_BLOB}
+
+        WHERE e.entity_id = %s
+          AND e.world_id = %s
+        """,
+        (version, entity_id, world_id),
+    )
+    entity = cursor.fetchone()
+
+    if not entity or entity["name"] is None:
+        return None
+
+    entity["images"] = entity_images(cursor, entity_id, version)
+    return entity
+
+
+@router.get("/worlds/{world_id}/entities/{entity_id}")
+@log_endpoint
+@require_session
+async def get_entity(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+        entity_id = int(request.path_params["entity_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world or entity ID"},
+        )
+
+    try:
+        requested_version = request.query_params.get("version")
+        requested_version = int(requested_version) if requested_version else None
+    except (ValueError, TypeError):
+        return JSONResponse(status_code=400, content={"error": "Invalid version"})
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_view(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            version = requested_version
+            if version is None:
+                version = latest_world_version(cursor, world_id)
+            if version is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the entity"},
+                )
+
+            entity = load_entity(cursor, world_id, entity_id, version)
+
+    if not entity or not entity["is_active"]:
+        return JSONResponse(
+            status_code=404,
+            content={"error": "Unable to find the entity"},
+        )
+
+    return {"entity": entity, "version": version}
+
+
+@router.patch("/worlds/{world_id}/entities/{entity_id}")
+@log_endpoint
+@require_session
+async def update_entity(request: Request):
+    """Edits an entity in the world's current version.
+
+    Permission follows the world, not the entity: whoever wrote it originally
+    has no standing here once they are no longer a creator or collaborator.
+    """
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+        entity_id = int(request.path_params["entity_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world or entity ID"},
+        )
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_edit(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to edit this world"},
+                )
+
+            version = latest_world_version(cursor, world_id)
+            if version is None:
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": "This world has no version to edit"},
+                )
+
+            current = load_entity(cursor, world_id, entity_id, version)
+            if not current or not current["is_active"]:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the entity"},
+                )
+
+            # Merge onto what is already there so a partial body only moves the
+            # fields it names, then validate the whole thing as one entity.
+            merged = {
+                "name": payload.get("name", current["name"]),
+                "entity_type": payload.get("entity_type", current["entity_type"]),
+                "description": payload.get("description", current["description"]),
+                "tags": payload.get("tags", current["tags"]),
+                "images": payload.get(
+                    "images", [image["image_url"] for image in current["images"]]
+                ),
+            }
+
+            entity, error = read_entity_payload(merged)
+            if error:
+                return JSONResponse(status_code=400, content={"error": error})
+
+            cursor.execute(
+                """
+                INSERT INTO entities_blobs (entity_id, version, name, description,
+                                            tags, entity_type, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+                ON CONFLICT (entity_id, version) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    description = EXCLUDED.description,
+                    tags = EXCLUDED.tags,
+                    entity_type = EXCLUDED.entity_type,
+                    is_active = EXCLUDED.is_active
+                RETURNING name, description, tags, entity_type, is_active;
+                """,
+                (
+                    entity_id,
+                    version,
+                    entity["name"],
+                    entity["description"],
+                    database.to_jsonb(entity["tags"]),
+                    entity["entity_type"],
+                ),
+            )
+
+            if "images" in payload:
+                # The row set for this version is replaced wholesale; earlier
+                # versions keep the pictures they were saved with.
+                cursor.execute(
+                    """
+                    DELETE FROM entities_images
+                    WHERE entity_id = %s
+                      AND version = %s;
+                    """,
+                    (entity_id, version),
+                )
+                for image_url in entity["images"]:
+                    image_hash = get_or_create_image_hash(cursor, image_url, user_id)
+                    if not image_hash:
+                        continue
+                    cursor.execute(
+                        """
+                        INSERT INTO entities_images (entity_id, version, image_hash)
+                        VALUES (%s, %s, %s)
+                        ON CONFLICT (entity_id, version, image_hash) DO NOTHING;
+                        """,
+                        (entity_id, version, image_hash),
+                    )
+
+            cursor.execute(
+                """
+                UPDATE entities
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE entity_id = %s;
+                """,
+                (entity_id,),
+            )
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s;
+                """,
+                (world_id,),
+            )
+
+            updated = load_entity(cursor, world_id, entity_id, version)
+            conn.commit()
+
+    return {"entity": updated, "version": version}
