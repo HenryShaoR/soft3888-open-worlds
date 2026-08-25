@@ -4,7 +4,7 @@ import { AuthProvider, ToastProvider, useAuth, useToast } from './Context';
 import './index.css';
 import { MainLayout } from './Components/Layout';
 import Homepage from './Pages/home';
-import LandingPage from './Pages/landing';
+import LandingPage from './Pages/landing.tsx';
 import LoginPage from './Pages/login';
 import RegisterPage from './Pages/register';
 import ForgotPasswordPage from './Pages/forgotPassword';
