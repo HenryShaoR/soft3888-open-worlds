@@ -5,10 +5,21 @@ from fastapi.responses import JSONResponse
 
 from database import database
 from utils.email import send_email
+from utils.email_templates import (
+    INLINE_IMAGES,
+    password_changed_email,
+    verification_code_email,
+    welcome_email,
+)
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
 
-from utils.session import create_session, require_session, invalidate_session
+from utils.session import (
+    GUEST_EMAIL,
+    GUEST_USERNAME,
+    create_session,
+    invalidate_session,
+)
 from utils.email_verifier import (
     CODE_EXPIRATION,
     PURPOSE_REGISTER,
@@ -25,25 +36,6 @@ from utils.email_verifier import (
 router = APIRouter()
 
 PASSWORD_MIN_LENGTH = 8
-
-CODE_EMAIL_COPY = {
-    PURPOSE_REGISTER: (
-        "Your OpenWorld verification code",
-        "Your verification code is",
-    ),
-    PURPOSE_RESET: (
-        "Reset your OpenWorld password",
-        "Your password reset code is",
-    ),
-}
-
-PASSWORD_CHANGED_SUBJECT = "Your OpenWorld password was changed"
-PASSWORD_CHANGED_BODY = (
-    "Your OpenWorld password was just changed.\n\n"
-    "If this wasn't you, someone else may have access to your account. "
-    "Reset your password again straight away, and check your email account as well.\n\n"
-    "You can ignore this message if you made the change yourself."
-)
 
 
 def https_enabled() -> bool:
@@ -126,13 +118,15 @@ async def send_code(request: Request, background_tasks: BackgroundTasks):
         return accepted
 
     code = create_code(email, purpose)
-    subject, intro = CODE_EMAIL_COPY[purpose]
+    subject, text, html = verification_code_email(code, purpose)
 
     background_tasks.add_task(
         send_email,
         email,
         subject,
-        f"{intro} {code}. It expires in 5 minutes.",
+        text,
+        html_body=html,
+        inline_images=INLINE_IMAGES,
     )
 
     return accepted
@@ -285,11 +279,14 @@ async def register(request: Request, background_tasks: BackgroundTasks):
     # The account now exists, so the code has done its job
     consume_code(email, PURPOSE_REGISTER)
 
+    subject, text, html = welcome_email(user["username"])
     background_tasks.add_task(
         send_email,
         user["email"],
-        "Welcome to OpenWorld",
-        f"Hi {user['username']}, your OpenWorld account is ready.",
+        subject,
+        text,
+        html_body=html,
+        inline_images=INLINE_IMAGES,
     )
 
     # Return to frontend
@@ -356,6 +353,36 @@ async def login(request: Request, background_tasks: BackgroundTasks):
                                     "email": user["email"],
                                 },
                             })
+    response.set_cookie(
+        key="access_token",
+        value=session_id,
+        httponly=True,
+        secure=https_enabled(),
+        samesite="lax",
+        path="/"
+    )
+
+    return response
+
+
+@router.post("/login/guest")
+@log_endpoint
+async def login_guest(request: Request, background_tasks: BackgroundTasks):
+    session_id = create_session(None, GUEST_USERNAME, is_guest=True)
+
+    response = JSONResponse(
+        status_code=200,
+        content={
+            "authenticated": True,
+            "guest": True,
+            "user": {
+                "user_id": None,
+                "username": GUEST_USERNAME,
+                "email": GUEST_EMAIL,
+                "is_guest": True,
+            },
+        },
+    )
     response.set_cookie(
         key="access_token",
         value=session_id,
@@ -444,11 +471,14 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
 
     consume_code(email, PURPOSE_RESET)
 
+    subject, text, html = password_changed_email()
     background_tasks.add_task(
         send_email,
         email,
-        PASSWORD_CHANGED_SUBJECT,
-        PASSWORD_CHANGED_BODY,
+        subject,
+        text,
+        html_body=html,
+        inline_images=INLINE_IMAGES,
     )
 
     return {

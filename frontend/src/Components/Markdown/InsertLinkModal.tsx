@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Modal } from "../UI/Modal";
 import { Button } from "../UI/Button";
 import { Link2, ExternalLink } from "lucide-react";
@@ -6,7 +6,7 @@ import { Link2, ExternalLink } from "lucide-react";
 export interface InsertLinkModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onInsert: (url: string, text?: string) => void;
+  onInsert: (url: string, text: string) => void;
   initialText?: string;
   initialUrl?: string;
 }
@@ -22,11 +22,16 @@ export function InsertLinkModal({
   const [text, setText] = useState(initialText);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const resetForm = () => {
     setUrl(initialUrl);
     setText(initialText);
     setError("");
-  }, [isOpen, initialUrl, initialText]);
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,13 +48,14 @@ export function InsertLinkModal({
     }
 
     onInsert(formattedUrl, text.trim() || formattedUrl);
+    resetForm();
     onClose();
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title={
         <div className="flex items-center gap-2">
           <Link2 className="h-5 w-5 text-[#8d74ff]" />

@@ -1,5 +1,6 @@
 import hashlib
 import importlib
+import importlib.util
 import os
 import sys
 import types
@@ -19,7 +20,9 @@ fake_utils_logger.log_endpoint = fake_logger.log_endpoint
 fake_utils_logger.truncate_long_fields = lambda data, *args, **kwargs: data
 fake_utils.logger = fake_utils_logger
 fake_utils_session = types.ModuleType("utils.session")
-fake_utils_session.create_session = lambda user_id, username=None: "fake-session-id"
+fake_utils_session.GUEST_USERNAME = "Guest"
+fake_utils_session.GUEST_EMAIL = "guest@openworld.local"
+fake_utils_session.create_session = lambda user_id, username=None, is_guest=False: "fake-session-id"
 fake_utils_session.require_session = lambda func: func
 fake_utils_session.invalidate_session = lambda key: True
 fake_utils_session.extend_session = lambda key: True
@@ -58,6 +61,17 @@ fake_utils_hashing.hash_long_string = lambda val, preview_length=100: (
     f"{str(val)[:preview_length]}...{str(val)[-preview_length:]}"
 )
 fake_utils.hashing = fake_utils_hashing
+
+
+# Pure string building with no I/O either, so the fake tree loads the genuine
+# templates straight from disk rather than restating their copy.
+_templates_spec = importlib.util.spec_from_file_location(
+    "utils.email_templates",
+    os.path.join(BACKEND_DIR, "utils", "email_templates.py"),
+)
+fake_utils_email_templates = importlib.util.module_from_spec(_templates_spec)
+_templates_spec.loader.exec_module(fake_utils_email_templates)
+fake_utils.email_templates = fake_utils_email_templates
 
 
 # --- email verification fakes -------------------------------------------------
@@ -206,6 +220,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils.logger": sys.modules.get("utils.logger"),
         "utils.session": sys.modules.get("utils.session"),
         "utils.email": sys.modules.get("utils.email"),
+        "utils.email_templates": sys.modules.get("utils.email_templates"),
         "utils.hashing": sys.modules.get("utils.hashing"),
         "utils.email_verifier": sys.modules.get("utils.email_verifier"),
         "database": sys.modules.get("database"),
@@ -223,6 +238,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils.logger"] = fake_utils_logger
     sys.modules["utils.session"] = fake_utils_session
     sys.modules["utils.email"] = fake_utils_email
+    sys.modules["utils.email_templates"] = fake_utils_email_templates
     sys.modules["utils.hashing"] = fake_utils_hashing
     sys.modules["utils.email_verifier"] = fake_utils_email_verifier
     sys.modules["database"] = fake_database_package
@@ -257,6 +273,7 @@ def import_real_logger():
 EMAIL_FAKE_MODULES = {
     "utils": fake_utils,
     "utils.email": fake_utils_email,
+    "utils.email_templates": fake_utils_email_templates,
     "utils.email_verifier": fake_utils_email_verifier,
     "database": fake_database_package,
     "database.redis": fake_database_redis,

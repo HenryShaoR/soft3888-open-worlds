@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 from fastapi import APIRouter, Request
@@ -11,23 +12,45 @@ from utils.session import require_session
 router = APIRouter()
 
 
+def get_or_create_image_hash(cursor, image_url: str | None, user_id: int | None) -> str | None:
+    if not image_url or not image_url.strip():
+        return None
+    image_hash = hashlib.sha256(image_url.encode("utf-8")).hexdigest()
+    cursor.execute(
+        """
+        INSERT INTO images (image_hash, image_url, uploaded_by)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (image_hash) DO NOTHING;
+        """,
+        (image_hash, image_url, user_id),
+    )
+    return image_hash
+
+
 @router.post("/worlds/new")
 @log_endpoint
 @require_session
 async def create_world(request: Request):
     user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
     payload = await request.json()
 
     try:
-        world_data = (
-            payload["name"],
-            payload["description"],
-            payload["genre"],
-            database.to_jsonb(payload["tags"]),
-            payload["image_url"],
-            payload["is_private"],
-            user_id,
-        )
+        name = payload["name"]
+        description = payload["description"]
+        genre = payload["genre"]
+        tags = database.to_jsonb(payload["tags"])
+        is_private = payload["is_private"]
+        image_url = payload.get("image_url")
+        image_hash = payload.get("image_hash")
+        version_name = payload.get("version_name", "v1.0")
+        notes = payload.get("notes", "Initial version")
     except KeyError:
         return JSONResponse(
             status_code=400,
@@ -36,30 +59,74 @@ async def create_world(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
+            # 1. Handle image hash registration
+            if not image_hash and image_url:
+                image_hash = get_or_create_image_hash(cursor, image_url, user_id)
+
+            # 2. Create world metadata
             cursor.execute(
                 """
-                INSERT INTO worlds (name,
-                                    description,
-                                    genre,
-                                    tags,
-                                    image_url,
-                                    is_private,
-                                    creator_id)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                RETURNING *;
+                INSERT INTO worlds (creator_id)
+                VALUES (%s)
+                RETURNING world_id, creator_id, views, created_at, updated_at;
                 """,
-                world_data,
+                (user_id,),
             )
-            world = cursor.fetchone()
+            world_meta = cursor.fetchone()
+            if not world_meta:
+                return JSONResponse(
+                    status_code=500,
+                    content={"error": "Unable to create the world"},
+                )
+            world_id = world_meta["world_id"]
+
+            # 3. Create initial version in versions
+            cursor.execute(
+                """
+                INSERT INTO versions (world_id, version_name, notes, edited_by)
+                VALUES (%s, %s, %s, %s)
+                RETURNING version, version_name, notes, edited_at, edited_by;
+                """,
+                (world_id, version_name, notes, user_id),
+            )
+            version_meta = cursor.fetchone()
+            if not version_meta:
+                return JSONResponse(
+                    status_code=500,
+                    content={"error": "Unable to create version"},
+                )
+            version_id = version_meta["version"]
+
+            # 4. Insert initial blob in worlds_blobs
+            cursor.execute(
+                """
+                INSERT INTO worlds_blobs (world_id, version, name, image_hash, description, genre, tags, is_private)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING name, image_hash, description, genre, tags, is_private;
+                """,
+                (world_id, version_id, name, image_hash, description, genre, tags, is_private),
+            )
+            world_blob = cursor.fetchone()
             conn.commit()
 
-    if not world:
-        return JSONResponse(
-            status_code=500,
-            content={"error": "Unable to create the world"},
-        )
+    combined_world = {
+        "world_id": world_meta["world_id"],
+        "creator_id": world_meta["creator_id"],
+        "views": world_meta["views"],
+        "created_at": world_meta["created_at"],
+        "updated_at": world_meta["updated_at"],
+        "version": version_meta["version"],
+        "version_name": version_meta["version_name"],
+        "name": world_blob["name"],
+        "description": world_blob["description"],
+        "genre": world_blob["genre"],
+        "tags": world_blob["tags"],
+        "image_hash": world_blob["image_hash"],
+        "image_url": image_url,
+        "is_private": world_blob["is_private"],
+    }
 
-    return {"world": world}
+    return {"world": combined_world}
 
 
 @router.get("/worlds/{world_id}")
@@ -76,32 +143,590 @@ async def get_world(request: Request):
             content={"error": "Missing/invalid world ID"},
         )
 
+    target_version_param = request.query_params.get("version")
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            if target_version_param is not None and target_version_param.strip():
+                target_version_str = target_version_param.strip()
+                try:
+                    target_version_num = int(target_version_str)
+                    query = """
+                        SELECT w.world_id,
+                               w.creator_id,
+                               w.views,
+                               w.created_at,
+                               w.updated_at,
+                               v.version,
+                               v.version_name,
+                               v.notes AS version_notes,
+                               v.edited_at AS version_edited_at,
+                               v.edited_by AS version_edited_by,
+                               wb.name,
+                               wb.description,
+                               wb.genre,
+                               wb.tags,
+                               wb.image_hash,
+                               wb.is_private,
+                               img.image_url,
+                               u.username AS creator_username,
+                               COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
+                               EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
+                               can_view(w.world_id, %s) AS can_view
+                        FROM worlds w
+                        LEFT JOIN users u ON u.user_id = w.creator_id
+                        INNER JOIN LATERAL (
+                            SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
+                            FROM versions v
+                            WHERE v.world_id = w.world_id
+                              AND v.version <= %s
+                            ORDER BY v.version DESC
+                            LIMIT 1
+                        ) v ON TRUE
+                        INNER JOIN LATERAL (
+                            SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
+                            FROM worlds_blobs wb
+                            WHERE wb.world_id = w.world_id
+                              AND wb.version <= v.version
+                            ORDER BY wb.version DESC
+                            LIMIT 1
+                        ) wb ON TRUE
+                        LEFT JOIN images img ON img.image_hash = wb.image_hash
+                        WHERE w.world_id = %s;
+                    """
+                    params = (user_id, user_id, target_version_num, world_id)
+                except ValueError:
+                    query = """
+                        SELECT w.world_id,
+                               w.creator_id,
+                               w.views,
+                               w.created_at,
+                               w.updated_at,
+                               v.version,
+                               v.version_name,
+                               v.notes AS version_notes,
+                               v.edited_at AS version_edited_at,
+                               v.edited_by AS version_edited_by,
+                               wb.name,
+                               wb.description,
+                               wb.genre,
+                               wb.tags,
+                               wb.image_hash,
+                               wb.is_private,
+                               img.image_url,
+                               u.username AS creator_username,
+                               COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
+                               EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
+                               can_view(w.world_id, %s) AS can_view
+                        FROM worlds w
+                        LEFT JOIN users u ON u.user_id = w.creator_id
+                        INNER JOIN LATERAL (
+                            SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
+                            FROM versions v
+                            WHERE v.world_id = w.world_id
+                              AND v.version_name = %s
+                            ORDER BY v.version DESC
+                            LIMIT 1
+                        ) v ON TRUE
+                        INNER JOIN LATERAL (
+                            SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
+                            FROM worlds_blobs wb
+                            WHERE wb.world_id = w.world_id
+                              AND wb.version <= v.version
+                            ORDER BY wb.version DESC
+                            LIMIT 1
+                        ) wb ON TRUE
+                        LEFT JOIN images img ON img.image_hash = wb.image_hash
+                        WHERE w.world_id = %s;
+                    """
+                    params = (user_id, user_id, target_version_str, world_id)
+            else:
+                query = """
+                    SELECT 
+                        w.world_id,
+                        w.creator_id,
+                        w.views,
+                        w.created_at,
+                        w.updated_at,
+                        v.version,
+                        v.version_name,
+                        v.notes AS version_notes,
+                        v.edited_at AS version_edited_at,
+                        v.edited_by AS version_edited_by,
+                        wb.name,
+                        wb.description,
+                        wb.genre,
+                        wb.tags,
+                        wb.image_hash,
+                        wb.is_private,
+                        img.image_url,
+                        u.username AS creator_username,
+                        COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
+                        EXISTS (
+                            SELECT 1 FROM worlds_likes wl 
+                            WHERE wl.world_id = w.world_id AND wl.user_id = %s
+                        ) AS is_liked,
+                        can_view(w.world_id, %s) AS can_view
+                    FROM worlds w
+                    LEFT JOIN users u ON u.user_id = w.creator_id
+                    INNER JOIN LATERAL (
+                        SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
+                        FROM versions v
+                        WHERE v.world_id = w.world_id
+                        ORDER BY v.version DESC
+                        LIMIT 1
+                    ) v ON TRUE
+                    INNER JOIN LATERAL (
+                        SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
+                        FROM worlds_blobs wb
+                        WHERE wb.world_id = w.world_id
+                          AND wb.version <= v.version
+                        ORDER BY wb.version DESC
+                        LIMIT 1
+                    ) wb ON TRUE
+                    LEFT JOIN images img ON img.image_hash = wb.image_hash
+                    WHERE w.world_id = %s;
+                """
+                params = (user_id, user_id, world_id)
+
+            cursor.execute(query, params)
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if not world.pop("can_view", False):
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET views = views + 1
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
+            conn.commit()
+            world["views"] += 1
+
+    return {"world": world}
+
+
+@router.get("/worlds/{world_id}/versions")
+@log_endpoint
+@require_session
+async def get_world_versions(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT *
+                SELECT can_view(w.world_id, %s) AS can_view
+                FROM worlds w
+                WHERE w.world_id = %s;
+                """,
+                (user_id, world_id),
+            )
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if not world.get("can_view"):
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            cursor.execute(
+                """
+                SELECT 
+                    v.version,
+                    v.version_name,
+                    v.notes,
+                    v.edited_at,
+                    v.edited_by,
+                    u.username AS edited_by_username,
+                    wb.name AS snapshot_name,
+                    wb.description AS snapshot_description,
+                    wb.genre AS snapshot_genre,
+                    wb.tags AS snapshot_tags,
+                    wb.image_hash,
+                    img.image_url
+                FROM versions v
+                LEFT JOIN users u ON u.user_id = v.edited_by
+                LEFT JOIN LATERAL (
+                    SELECT wb2.name, wb2.description, wb2.genre, wb2.tags, wb2.image_hash
+                    FROM worlds_blobs wb2
+                    WHERE wb2.world_id = v.world_id AND wb2.version <= v.version
+                    ORDER BY wb2.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                LEFT JOIN images img ON img.image_hash = wb.image_hash
+                WHERE v.world_id = %s
+                ORDER BY v.version DESC;
+                """,
+                (world_id,),
+            )
+            versions = cursor.fetchall()
+
+    return {"versions": versions}
+
+
+@router.delete("/worlds/{world_id}")
+@log_endpoint
+@require_session
+async def delete_world(request: Request):
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT creator_id
                 FROM worlds
                 WHERE world_id = %s;
                 """,
                 (world_id, ),
             )
             world = cursor.fetchone()
+
+            if world is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to delete this world"},
+                )
+
+            cursor.execute(
+                """
+                DELETE FROM worlds
+                WHERE world_id = %s;
+                """,
+                (world_id, ),
+            )
             conn.commit()
 
-    if not world:
+    return {"success": True}
+
+
+@router.patch("/worlds/{world_id}")
+@log_endpoint
+@require_session
+async def patch_world(request: Request):
+    user_id = request.state.user_id
+
+    if not user_id:
         return JSONResponse(
-            status_code=404,
-            content={"error": "Unable to find the world"},
+            status_code=401,
+            content={"error": "You are not logged in"},
         )
 
-    if world["creator_id"] != user_id:
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
         return JSONResponse(
-            status_code=403,
-            content={"error": "You are not authorized to access this world"},
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
         )
 
-    return {"world": world}
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Invalid request payload format"},
+            )
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    allowed_fields = {"name", "description", "genre", "tags", "image_url", "image_hash", "is_private", "version_name", "notes"}
+    update_data = {}
+
+    for key, value in payload.items():
+        if key in allowed_fields:
+            if key == "tags":
+                if not isinstance(value, list):
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "Tags must be a list"},
+                    )
+                update_data["tags"] = database.to_jsonb(value)
+            elif key == "is_private":
+                if not isinstance(value, bool):
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "is_private must be a boolean"},
+                    )
+                update_data["is_private"] = value
+            elif key in ("name", "description", "genre"):
+                if not isinstance(value, str) or not value.strip():
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": f"{key} cannot be empty"},
+                    )
+                update_data[key] = value.strip()
+            elif key == "image_url":
+                if value is not None and not isinstance(value, str):
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "image_url must be a string or null"},
+                    )
+                update_data["image_url"] = value
+            elif key in ("version_name", "notes", "image_hash"):
+                update_data[key] = value
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT w.creator_id, w.created_at, w.views,
+                       can_edit(w.world_id, %s) AS can_edit
+                FROM worlds w
+                WHERE w.world_id = %s;
+                """,
+                (user_id, world_id),
+            )
+            world = cursor.fetchone()
+
+            if world is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the world"},
+                )
+
+            if not world.pop("can_edit", False):
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to edit this world"},
+                )
+
+            cursor.execute(
+                """
+                SELECT v.version, v.version_name, wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private, img.image_url
+                FROM versions v
+                JOIN worlds_blobs wb ON wb.world_id = v.world_id AND wb.version = v.version
+                LEFT JOIN images img ON img.image_hash = wb.image_hash
+                WHERE v.world_id = %s
+                ORDER BY v.version DESC
+                LIMIT 1;
+                """,
+                (world_id,),
+            )
+            current_state = cursor.fetchone()
+
+            if not update_data:
+                cursor.execute(
+                    """
+                    SELECT w.*, u.username AS creator_username
+                    FROM worlds w
+                    LEFT JOIN users u ON u.user_id = w.creator_id
+                    WHERE w.world_id = %s;
+                    """,
+                    (world_id, ),
+                )
+                current_meta = cursor.fetchone()
+                return {"world": {**current_meta, **(current_state or {})}}
+
+            # Handle image_url if provided
+            if "image_url" in update_data:
+                img_url = update_data.pop("image_url")
+                if img_url:
+                    update_data["image_hash"] = get_or_create_image_hash(cursor, img_url, user_id)
+                else:
+                    update_data["image_hash"] = None
+
+            new_version_name = update_data.pop("version_name", None)
+            new_notes = update_data.pop("notes", None)
+
+            if new_version_name and str(new_version_name).strip():
+                clean_ver_name = str(new_version_name).strip()
+                cursor.execute(
+                    """
+                    SELECT version, version_name, notes, edited_at, edited_by
+                    FROM versions
+                    WHERE world_id = %s AND version_name = %s;
+                    """,
+                    (world_id, clean_ver_name),
+                )
+                existing_ver = cursor.fetchone()
+
+                if existing_ver:
+                    if current_state and existing_ver["version"] == current_state.get("version"):
+                        target_ver_id = existing_ver["version"]
+                        if new_notes is not None and new_notes != existing_ver.get("notes"):
+                            cursor.execute(
+                                """
+                                UPDATE versions
+                                SET notes = %s, edited_at = CURRENT_TIMESTAMP, edited_by = %s
+                                WHERE world_id = %s AND version = %s
+                                RETURNING version, version_name, notes, edited_at, edited_by;
+                                """,
+                                (new_notes, user_id, world_id, target_ver_id),
+                            )
+                            active_ver = cursor.fetchone() or {
+                                "version": target_ver_id,
+                                "version_name": clean_ver_name,
+                                "notes": new_notes,
+                                "edited_at": existing_ver.get("edited_at"),
+                                "edited_by": user_id,
+                            }
+                        else:
+                            active_ver = existing_ver
+                    else:
+                        return JSONResponse(
+                            status_code=409,
+                            content={
+                                "error": f"Version name '{clean_ver_name}' already exists for this world",
+                                "field": "version_name",
+                            },
+                        )
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO versions (world_id, version_name, notes, edited_by)
+                        VALUES (%s, %s, %s, %s)
+                        RETURNING version, version_name, notes, edited_at, edited_by;
+                        """,
+                        (world_id, clean_ver_name, new_notes or "Updated world", user_id),
+                    )
+                    active_ver = cursor.fetchone()
+                    target_ver_id = active_ver["version"] if active_ver else 1
+            else:
+                if current_state and "version" in current_state and current_state["version"] is not None:
+                    target_ver_id = current_state["version"]
+                    if new_notes is not None and new_notes != current_state.get("notes"):
+                        cursor.execute(
+                            """
+                            UPDATE versions
+                            SET notes = %s, edited_at = CURRENT_TIMESTAMP, edited_by = %s
+                            WHERE world_id = %s AND version = %s
+                            RETURNING version, version_name, notes, edited_at, edited_by;
+                            """,
+                            (new_notes, user_id, world_id, target_ver_id),
+                        )
+                        active_ver = cursor.fetchone() or {
+                            "version": target_ver_id,
+                            "version_name": current_state.get("version_name", "v1.0"),
+                            "notes": new_notes,
+                            "edited_at": current_state.get("edited_at"),
+                            "edited_by": user_id,
+                        }
+                    else:
+                        active_ver = {
+                            "version": current_state["version"],
+                            "version_name": current_state.get("version_name", "v1.0"),
+                            "notes": current_state.get("notes"),
+                            "edited_at": current_state.get("edited_at"),
+                            "edited_by": current_state.get("edited_by", user_id),
+                        }
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO versions (world_id, version_name, notes, edited_by)
+                        VALUES (%s, %s, %s, %s)
+                        RETURNING version, version_name, notes, edited_at, edited_by;
+                        """,
+                        (world_id, "v1.0", new_notes or "Initial version", user_id),
+                    )
+                    active_ver = cursor.fetchone()
+                    target_ver_id = active_ver["version"] if active_ver else 1
+
+            merged_name = update_data.get("name", current_state["name"] if current_state else "")
+            merged_desc = update_data.get("description", current_state["description"] if current_state else "")
+            merged_genre = update_data.get("genre", current_state["genre"] if current_state else "")
+            merged_tags = update_data.get("tags", database.to_jsonb(current_state["tags"]) if current_state and "tags" in current_state else database.to_jsonb([]))
+            merged_img_hash = update_data.get("image_hash", current_state["image_hash"] if current_state else None)
+            merged_is_private = update_data.get("is_private", current_state["is_private"] if current_state else False)
+
+            cursor.execute(
+                """
+                INSERT INTO worlds_blobs (world_id, version, name, image_hash, description, genre, tags, is_private)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (world_id, version) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    image_hash = EXCLUDED.image_hash,
+                    description = EXCLUDED.description,
+                    genre = EXCLUDED.genre,
+                    tags = EXCLUDED.tags,
+                    is_private = EXCLUDED.is_private
+                RETURNING *;
+                """,
+                (world_id, target_ver_id, merged_name, merged_img_hash, merged_desc, merged_genre, merged_tags, merged_is_private),
+            )
+            new_blob = cursor.fetchone()
+
+            # Resolve image_url for response
+            resolved_image_url = None
+            if new_blob and new_blob.get("image_hash"):
+                cursor.execute(
+                    "SELECT image_url FROM images WHERE image_hash = %s LIMIT 1;",
+                    (new_blob["image_hash"],),
+                )
+                img_row = cursor.fetchone()
+                if img_row:
+                    resolved_image_url = img_row.get("image_url")
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s
+                RETURNING *;
+                """,
+                (world_id,),
+            )
+            updated_world_meta = cursor.fetchone()
+            conn.commit()
+
+    return {
+        "world": {
+            **(updated_world_meta or {}),
+            **(active_ver or {}),
+            **(new_blob or {}),
+            "image_url": resolved_image_url,
+        }
+    }
 
 
 @router.get("/worlds/")
@@ -116,7 +741,7 @@ async def get_worlds(request: Request):
         "views": sql.SQL("w.views"),
         "created_at": sql.SQL("w.created_at"),
         "updated_at": sql.SQL("w.updated_at"),
-        "name": sql.SQL("w.name"),
+        "name": sql.SQL("wb.name"),
         "relevance": sql.SQL("relevance"),
     }
 
@@ -170,27 +795,30 @@ async def get_worlds(request: Request):
         SELECT w.creator_id,
                u.username,
                w.world_id,
-               w.name,
-               w.description,
-               w.tags,
-               w.genre,
-               w.image_url,
-               w.is_private,
+               wb.name,
+               wb.description,
+               wb.tags,
+               wb.genre,
+               wb.image_hash,
+               img.image_url,
+               wb.is_private,
                w.created_at,
                w.updated_at,
                w.views,
                COUNT(wl.user_id) AS likes,
+               COALESCE(BOOL_OR(wl.user_id = %s), false) AS is_liked,
+               v.version,
                v.version_name,
 
                CASE
                    WHEN %s = '' THEN 0
                    ELSE GREATEST(
-                       similarity(w.name, %s),
+                       similarity(wb.name, %s),
                        similarity(
                            COALESCE(
                                (
                                    SELECT string_agg(tag, ' ')
-                                   FROM jsonb_array_elements_text(w.tags) AS t(tag)
+                                   FROM jsonb_array_elements_text(wb.tags) AS t(tag)
                                ),
                                ''
                            ),
@@ -208,40 +836,53 @@ async def get_worlds(request: Request):
                            ON wl.world_id = w.world_id
 
                  LEFT JOIN LATERAL (
-            SELECT version_name
-            FROM versions
-            WHERE versions.world_id = w.world_id
-            ORDER BY version DESC
-            LIMIT 1
-            ) v ON TRUE
+                    SELECT v.version, v.version_name
+                    FROM versions v
+                    WHERE v.world_id = w.world_id
+                    ORDER BY v.version DESC
+                    LIMIT 1
+                 ) v ON TRUE
 
-        WHERE (
-            NOT w.is_private
-                OR w.creator_id = %s
-                OR EXISTS (SELECT 1
-                           FROM worlds_collaborators wc
-                           WHERE wc.world_id = w.world_id
-                             AND wc.user_id = %s)
-            )
+                 LEFT JOIN LATERAL (
+                    SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
+                    FROM worlds_blobs wb
+                    WHERE wb.world_id = w.world_id
+                      AND wb.version <= v.version
+                    ORDER BY wb.version DESC
+                    LIMIT 1
+                 ) wb ON TRUE
+
+                 LEFT JOIN images img
+                           ON img.image_hash = wb.image_hash
+
+        WHERE can_view(w.world_id, %s)
           AND (%s = -1 OR w.creator_id = %s)
           AND (
             %s = ''
-                OR w.name ILIKE '%%' || %s || '%%'
+                OR wb.name ILIKE '%%' || %s || '%%'
                 OR EXISTS (SELECT 1
-                           FROM jsonb_array_elements_text(w.tags) tag
+                           FROM jsonb_array_elements_text(wb.tags) tag
                            WHERE tag ILIKE '%%' || %s || '%%')
             )
-          AND (%s = '' OR w.genre = %s)
+          AND (%s = '' OR wb.genre = %s)
           AND (
             %s::jsonb = '[]'::jsonb
-                OR w.tags ?| ARRAY(
+                OR wb.tags ?| ARRAY(
                     SELECT jsonb_array_elements_text(%s::jsonb)
                              )
             )
 
         GROUP BY w.world_id,
                  u.username,
-                 v.version_name
+                 v.version,
+                 v.version_name,
+                 wb.name,
+                 wb.description,
+                 wb.tags,
+                 wb.genre,
+                 wb.image_hash,
+                 img.image_url,
+                 wb.is_private
 
         ORDER BY {} {}
 
@@ -252,10 +893,10 @@ async def get_worlds(request: Request):
     )
 
     params = (
-        keyword,
-        keyword,
-        keyword,
         user_id,
+        keyword,
+        keyword,
+        keyword,
         user_id,
         creator_id,
         creator_id,
@@ -276,3 +917,80 @@ async def get_worlds(request: Request):
             worlds = cursor.fetchall()
 
     return {"worlds": worlds}
+
+
+@router.post("/worlds/{world_id}/like")
+@log_endpoint
+@require_session
+async def toggle_like_world(request: Request):
+    user_id = request.state.user_id
+    if not user_id:
+        return JSONResponse(
+            status_code=401, 
+            content={"error": "You are not logged in"}
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400, 
+            content={"error": "Missing/invalid world ID"}
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT can_view(w.world_id, %s) AS can_view
+                FROM worlds w
+                WHERE w.world_id = %s;""",
+                (user_id, world_id)
+            )
+            world = cursor.fetchone()
+            if not world:
+                return JSONResponse(
+                    status_code=404, 
+                    content={"error": "World not found"}
+                )
+
+            if not world.get("can_view"):
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "Unauthorized"}
+                )
+
+            cursor.execute("""
+                SELECT 1 
+                FROM worlds_likes 
+                WHERE world_id = %s 
+                AND user_id = %s;""",
+                (world_id, user_id),
+            )
+            already_liked = cursor.fetchone() is not None
+
+            if already_liked:
+                cursor.execute("""
+                    DELETE FROM worlds_likes 
+                    WHERE world_id = %s 
+                    AND user_id = %s;""",
+                    (world_id, user_id),
+                )
+                is_liked = False
+            else:
+                cursor.execute("""
+                    INSERT INTO worlds_likes (world_id, user_id) 
+                    VALUES (%s, %s) 
+                    ON CONFLICT DO NOTHING;""",
+                    (world_id, user_id),
+                )
+                is_liked = True
+
+            cursor.execute("""
+                SELECT COUNT(*) AS count 
+                FROM worlds_likes 
+                WHERE world_id = %s;""", 
+                (world_id,))
+            like_count = cursor.fetchone()["count"]
+            conn.commit()
+
+    return {"liked": is_liked, "likes": like_count}

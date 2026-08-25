@@ -3,40 +3,39 @@ import { Badge } from "../UI/Badge";
 
 export interface WorldCardProps {
   name: string;
-  category?: string;
-  tags?: string[];
-  description?: string;
+  category: string;
+  tags: string[];
+  description: string;
   imageUrl?: string;
-  isPrivate?: boolean;
-  visibility?: "Public" | "Private";
-  creatorName?: string;
-  likes?: number | string;
-  views?: number | string;
-  version?: string;
+  isPrivate: boolean;
+  creatorName: string;
+  likes: number | string;
+  views: number | string;
+  version: string;
+  isLiked: boolean;
+  onToggleLike: (e: React.MouseEvent) => void;
+  isLiking: boolean;
   onClick?: () => void;
   className?: string;
 }
 
 export function WorldCard({
   name,
-  category = "Custom",
-  tags = [],
-  description = "",
+  category,
+  tags,
+  description,
   imageUrl,
   isPrivate,
-  visibility,
-  creatorName = "You",
-  likes = 0,
-  views = 0,
-  version = "v1.0",
+  creatorName,
+  likes,
+  views,
+  version,
+  isLiked,
+  onToggleLike,
+  isLiking,
   onClick,
   className = "",
 }: WorldCardProps) {
-  const privateState =
-    isPrivate !== undefined
-      ? isPrivate
-      : visibility === "Private";
-
   // Clean and strip markdown for a clean description snippet
   const cleanSummary = description
     ? description
@@ -91,12 +90,12 @@ export function WorldCard({
       <div className="absolute right-3.5 top-3.5 z-10">
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md shadow-md border ${
-            privateState
+            isPrivate
               ? "bg-amber-500/20 text-amber-200 border-amber-500/30"
               : "bg-emerald-500/20 text-emerald-200 border-emerald-500/30"
           }`}
         >
-          {privateState ? (
+          {isPrivate ? (
             <>
               <Lock className="h-3 w-3" />
               <span>Private</span>
@@ -151,13 +150,30 @@ export function WorldCard({
 
             {/* Likes & Views (Anchored to Bottom Right Corner) */}
             <div className="flex items-center gap-2 shrink-0">
-              <span
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2.5 py-0.5 text-[11px] font-medium text-rose-300 backdrop-blur-sm shadow-sm"
-                title={`${likes} likes`}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleLike(e);
+                }}
+                disabled={isLiking}
+                className={`group/like inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-sm shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                  isLiked
+                    ? "border-rose-500/40 bg-rose-500/25 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.3)] hover:bg-rose-500/35 hover:border-rose-500/60"
+                    : "border-white/10 bg-black/40 text-rose-300 hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-200 hover:scale-105 active:scale-95"
+                }`}
+                title={isLiked ? `Liked (${likes} likes) • Click to unlike` : `Like realm (${likes} likes)`}
+                aria-label={isLiked ? "Unlike realm" : "Like realm"}
               >
-                <Heart className="h-3 w-3 text-rose-400 fill-rose-400/20" />
+                <Heart
+                  className={`h-3 w-3 transition-transform duration-200 group-hover/like:scale-110 active:scale-125 ${
+                    isLiked
+                      ? "fill-rose-400 text-rose-400"
+                      : "fill-transparent text-rose-400 group-hover/like:fill-rose-400/30"
+                  }`}
+                />
                 <span>{likes}</span>
-              </span>
+              </button>
 
               <span
                 className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2.5 py-0.5 text-[11px] font-medium text-[#72e5ff] backdrop-blur-sm shadow-sm"
@@ -175,7 +191,7 @@ export function WorldCard({
               <div className="space-y-2.5 pt-3">
                 {/* Tags List */}
                 <div className="flex flex-wrap gap-1.5">
-                  {tags && tags.length > 0 ? (
+                  {tags.length > 0 ? (
                     tags.slice(0, 3).map((tag, idx) => (
                       <Badge key={idx} variant="purple" size="sm">
                         #{tag}
@@ -186,7 +202,7 @@ export function WorldCard({
                       No tags selected
                     </span>
                   )}
-                  {tags && tags.length > 3 && (
+                  {tags.length > 3 && (
                     <span className="text-[11px] font-semibold text-[#8b8f9e] self-center">
                       +{tags.length - 3} more
                     </span>

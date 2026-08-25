@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { useAuth } from "../../Context";
+import { useAuth, useToast } from "../../Context";
 
 export interface MainLayoutUser {
   userId: number | string | null;
@@ -23,6 +23,7 @@ export default function MainLayout({
   const [searchTerm, setSearchTerm] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user: authUser, logout } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const user: MainLayoutUser | null =
@@ -34,6 +35,8 @@ export default function MainLayout({
             username: authUser.username,
           }
         : null;
+  const isGuest = authUser?.is_guest === true;
+  const isAuthenticatedUser = Boolean(user?.userId) && !isGuest;
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -45,6 +48,22 @@ export default function MainLayout({
   const handleLogout = async () => {
     await logout();
     navigate("/login");
+  };
+
+  const handleCreateWorld = () => {
+    if (!isAuthenticatedUser) {
+      showToast("You are not logged in", "warning", 6000, {
+        label: "Login",
+        onClick: () => navigate("/login"),
+      });
+      return;
+    }
+
+    if (onCreateWorld) {
+      onCreateWorld();
+    } else {
+      navigate("/worlds/new");
+    }
   };
 
   const navItems = [
@@ -142,64 +161,83 @@ export default function MainLayout({
 
           {/* Right Actions */}
           <div className="flex items-center gap-3">
-            {/* Create World Button */}
-            <button
-              type="button"
-              onClick={onCreateWorld ?? (() => navigate("/worlds/new"))}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98] cursor-pointer"
-            >
-              <span>+</span>
-              <span>Create World</span>
-            </button>
+            {isAuthenticatedUser ? (
+              <>
+                {/* Create World Button */}
+                <button
+                  type="button"
+                  onClick={handleCreateWorld}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98] cursor-pointer"
+                >
+                  <span>+</span>
+                  <span>Create World</span>
+                </button>
 
-            {/* User Profile Avatar with Hover Dropdown */}
-            <div className="relative group py-2">
-              <button
-                type="button"
-                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#4e89ff]/50 bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-sm font-bold text-white shadow-inner transition hover:border-[#7ca7ff] focus:outline-none focus:ring-2 focus:ring-[#4e89ff]/50"
-                title={user?.username ?? "User profile"}
-                aria-label="User profile menu"
-              >
-                {userInitial}
-              </button>
+                {/* User Profile Avatar with Hover Dropdown */}
+                <div className="relative group py-2">
+                  <button
+                    type="button"
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#4e89ff]/50 bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-sm font-bold text-white shadow-inner transition hover:border-[#7ca7ff] focus:outline-none focus:ring-2 focus:ring-[#4e89ff]/50"
+                    title={user?.username ?? "User profile"}
+                    aria-label="User profile menu"
+                  >
+                    {userInitial}
+                  </button>
 
-              {/* User Dropdown Menu (reveals on hover/focus) */}
-              <div className="invisible absolute right-0 top-full z-50 w-56 pt-1.5 opacity-0 pointer-events-none transition-all duration-200 ease-out group-hover:visible group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-focus-within:pointer-events-auto">
-                <div className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151e] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
-                  <div className="border-b border-white/[0.07] px-3.5 py-3">
-                    <p className="text-xs font-semibold text-[#8e93a0]">Signed in as</p>
-                    <p className="truncate text-sm font-bold text-[#f0eef5]">
-                      {user?.username ?? `User #${user?.userId ?? "Guest"}`}
-                    </p>
-                  </div>
+                  {/* User Dropdown Menu (reveals on hover/focus) */}
+                  <div className="invisible absolute right-0 top-full z-50 w-56 pt-1.5 opacity-0 pointer-events-none transition-all duration-200 ease-out group-hover:visible group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-focus-within:pointer-events-auto">
+                    <div className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151e] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
+                      <div className="border-b border-white/[0.07] px-3.5 py-3">
+                        <p className="text-xs font-semibold text-[#8e93a0]">Signed in as</p>
+                        <p className="truncate text-sm font-bold text-[#f0eef5]">
+                          {user?.username ?? `User #${user?.userId ?? "Guest"}`}
+                        </p>
+                      </div>
 
-                  <div className="py-1">
-                    <Link
-                      to="/home"
-                      className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
-                    >
-                      Dashboard
-                    </Link>
-                    <Link
-                      to="/worlds/mine"
-                      className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
-                    >
-                      My Worlds
-                    </Link>
-                  </div>
+                      <div className="py-1">
+                        <Link
+                          to="/profile"
+                          className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
+                        >
+                          My Profile
+                        </Link>
+                        <Link
+                          to="/worlds/mine"
+                          className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
+                        >
+                          My Worlds
+                        </Link>
+                      </div>
 
-                  <div className="border-t border-white/[0.07] pt-1">
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-[#ff8080] transition hover:bg-red-500/10 hover:text-[#ff9999]"
-                    >
-                      Log out
-                    </button>
+                      <div className="border-t border-white/[0.07] pt-1">
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-[#ff8080] transition hover:bg-red-500/10 hover:text-[#ff9999]"
+                        >
+                          Log out
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              </>
+            ) : (
+              <nav className="hidden items-center gap-3 sm:flex">
+                <Link
+                  to="/login"
+                  className="rounded-lg border border-white/[0.10] px-4 py-2 text-sm font-semibold text-[#d8d5e6] transition hover:border-[#7f77ff]/50 hover:bg-white/[0.06] hover:text-white"
+                >
+                  Login
+                </Link>
+                <Link
+                  to="/register"
+                  className="rounded-lg bg-gradient-to-r from-[#7d38e8] to-[#31b9c8] px-4 py-2 text-sm font-bold text-white shadow-[0_10px_28px_rgba(49,185,200,0.20)] transition hover:brightness-110"
+                >
+                  Register
+                </Link>
+              </nav>
+            )}
 
             {/* Mobile Menu Toggle Button */}
             <button
@@ -256,22 +294,36 @@ export default function MainLayout({
               ))}
             </div>
 
-            {/* Mobile Create World Button */}
-            <div className="mt-4 pt-3 border-t border-white/[0.07] sm:hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  if (onCreateWorld) {
-                    onCreateWorld();
-                  } else {
-                    navigate("/worlds/new");
-                  }
-                }}
-                className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
-              >
-                + Create World
-              </button>
+            <div className="mt-4 border-t border-white/[0.07] pt-3 sm:hidden">
+              {isAuthenticatedUser ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleCreateWorld();
+                  }}
+                  className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
+                >
+                  + Create World
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <Link
+                    to="/login"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="rounded-lg border border-white/[0.10] px-4 py-2.5 text-center text-sm font-semibold text-[#d8d5e6] transition hover:border-[#7f77ff]/50 hover:bg-white/[0.06] hover:text-white"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/register"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="rounded-lg bg-gradient-to-r from-[#7d38e8] to-[#31b9c8] px-4 py-2.5 text-center text-sm font-bold text-white shadow-[0_10px_28px_rgba(49,185,200,0.20)] transition hover:brightness-110"
+                  >
+                    Register
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         )}

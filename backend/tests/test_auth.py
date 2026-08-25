@@ -176,6 +176,37 @@ class AuthLoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cursor.queries[0][1], ("missing@example.com", sha256("wrong")))
         mock_create_session.assert_not_called()
 
+    async def test_guest_login_creates_guest_session_and_returns_user(self):
+        request = FakeRequest({})
+
+        with patch.object(
+            auth,
+            "create_session",
+            return_value="guest-session-123",
+        ) as mock_create_session:
+            response = await auth.login_guest(
+                request=request,
+                background_tasks=BackgroundTasks(),
+            )
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "authenticated": True,
+                "guest": True,
+                "user": {
+                    "user_id": None,
+                    "username": "Guest",
+                    "email": "guest@openworld.local",
+                    "is_guest": True,
+                },
+            },
+        )
+        self.assertIn("access_token=guest-session-123", response.headers["set-cookie"])
+        mock_create_session.assert_called_once_with(None, "Guest", is_guest=True)
+
 
 class AuthRegisterTest(unittest.IsolatedAsyncioTestCase):
     async def test_register_creates_user_when_email_is_not_registered(self):
