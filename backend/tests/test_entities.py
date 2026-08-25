@@ -131,22 +131,40 @@ class PayloadValidationTest(unittest.TestCase):
                 )
                 self.assertIn("name", error)
 
-    def test_entity_type_must_be_one_of_the_allowed_values(self):
-        _, error = entities.read_entity_payload(
+    def test_a_type_outside_the_presets_is_accepted(self):
+        entity, error = entities.read_entity_payload(
             {"name": "Alcazar", "entity_type": "spaceship"}
         )
 
-        self.assertIn("entity_type", error)
-        for allowed in entities.ENTITY_TYPES:
-            self.assertIn(allowed, error)
+        self.assertIsNone(error)
+        self.assertEqual(entity["entity_type"], "spaceship")
 
     def test_entity_type_is_normalised(self):
+        """Case and spacing are folded so one type cannot split into several."""
+        for raw in ("  LOCATION  ", "Location", "location"):
+            with self.subTest(raw=raw):
+                entity, error = entities.read_entity_payload(
+                    {"name": "Alcazar", "entity_type": raw}
+                )
+                self.assertIsNone(error)
+                self.assertEqual(entity["entity_type"], "location")
+
+    def test_inner_whitespace_in_a_custom_type_is_collapsed(self):
         entity, error = entities.read_entity_payload(
-            {"name": "Alcazar", "entity_type": "  LOCATION  "}
+            {"name": "Alcazar", "entity_type": "  Star   Ship "}
         )
 
         self.assertIsNone(error)
-        self.assertEqual(entity["entity_type"], "location")
+        self.assertEqual(entity["entity_type"], "star ship")
+
+    def test_a_blank_or_oversized_type_is_rejected(self):
+        oversized = "x" * (entities.MAX_ENTITY_TYPE_LENGTH + 1)
+        for value in (None, "", "   ", 7, oversized):
+            with self.subTest(value=value):
+                _, error = entities.read_entity_payload(
+                    {"name": "Alcazar", "entity_type": value}
+                )
+                self.assertIn("entity_type", error)
 
     def test_tags_must_be_a_list(self):
         _, error = entities.read_entity_payload(
@@ -334,8 +352,16 @@ class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("(%s = '' OR eb.entity_type = %s)", listing)
         self.assertIn("location", params)
 
-    async def test_an_unknown_entity_type_filter_is_rejected(self):
-        result = await self._call(query_params={"entity_type": "spaceship"})
+    async def test_a_custom_type_can_be_filtered_on(self):
+        result = await self._call(query_params={"entity_type": "  Star Ship "})
+
+        _, params = result.cursor.queries[-1]
+        self.assertIn("star ship", params)
+
+    async def test_an_oversized_entity_type_filter_is_rejected(self):
+        result = await self._call(
+            query_params={"entity_type": "x" * (entities.MAX_ENTITY_TYPE_LENGTH + 1)}
+        )
 
         self.assertEqual(result.response.status_code, 400)
         self.assertEqual(result.cursor.queries, [])

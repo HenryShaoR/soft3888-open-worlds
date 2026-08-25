@@ -1,5 +1,6 @@
-// Mirrors ENTITY_TYPES in backend/endpoint/entities.py. The API stores and
-// filters on the lowercase value; the label is only ever for display.
+// Mirrors ENTITY_TYPES in backend/endpoint/entities.py. These are the types the
+// picker offers; a world can define its own beyond them. The API stores and
+// filters on the folded value, and the label is only ever for display.
 export const ENTITY_TYPES = [
   "character",
   "location",
@@ -9,9 +10,9 @@ export const ENTITY_TYPES = [
   "concept",
 ] as const;
 
-export type EntityType = (typeof ENTITY_TYPES)[number];
+export type PresetEntityType = (typeof ENTITY_TYPES)[number];
 
-export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
+export const ENTITY_TYPE_LABELS: Record<PresetEntityType, string> = {
   character: "Character",
   location: "Location",
   faction: "Faction",
@@ -21,9 +22,19 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 };
 
 export const MAX_ENTITY_IMAGES = 10;
+export const MAX_ENTITY_TYPE_LENGTH = 40;
+
+// Matches normalise_entity_type in the backend, so what the picker highlights
+// as already-selected is what the API will store.
+export function normaliseEntityType(value: string): string {
+  return value.trim().split(/\s+/).join(" ").toLowerCase();
+}
 
 export function entityTypeLabel(value: string): string {
-  return ENTITY_TYPE_LABELS[value as EntityType] ?? value;
+  const preset = ENTITY_TYPE_LABELS[value as PresetEntityType];
+  if (preset) return preset;
+
+  return value.replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 export interface ApiEntityImage {
@@ -38,7 +49,7 @@ export interface ApiEntity {
   name: string;
   description: string;
   tags: string[];
-  entity_type: EntityType;
+  entity_type: string;
   images: ApiEntityImage[];
   created_at?: string;
   updated_at?: string;

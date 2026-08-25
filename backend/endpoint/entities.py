@@ -9,6 +9,7 @@ from utils.session import require_session
 
 router = APIRouter()
 
+# Offered in the picker, but a world can invent whatever it needs beyond these.
 ENTITY_TYPES = (
     "character",
     "location",
@@ -18,7 +19,25 @@ ENTITY_TYPES = (
     "concept",
 )
 
+MAX_ENTITY_TYPE_LENGTH = 40
+
 MAX_IMAGES = 10
+
+
+def normalise_entity_type(value: object) -> str | None:
+    """Fold a type down to its stored form, or None if it is unusable.
+
+    Case and surrounding space are dropped so "Spaceship", "spaceship " and
+    "SPACESHIP" cannot become three types that filters treat as unrelated.
+    """
+    if not isinstance(value, str):
+        return None
+
+    folded = " ".join(value.split()).lower()
+    if not folded or len(folded) > MAX_ENTITY_TYPE_LENGTH:
+        return None
+
+    return folded
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
@@ -75,9 +94,12 @@ def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
     if not isinstance(name, str) or not name.strip():
         return None, "name cannot be empty"
 
-    entity_type = payload.get("entity_type")
-    if not isinstance(entity_type, str) or entity_type.strip().lower() not in ENTITY_TYPES:
-        return None, f"entity_type must be one of: {', '.join(ENTITY_TYPES)}"
+    entity_type = normalise_entity_type(payload.get("entity_type"))
+    if not entity_type:
+        return None, (
+            "entity_type cannot be empty and must be at most "
+            f"{MAX_ENTITY_TYPE_LENGTH} characters"
+        )
 
     description = payload.get("description", "")
     if not isinstance(description, str):
@@ -98,7 +120,7 @@ def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
 
     return {
         "name": name.strip(),
-        "entity_type": entity_type.strip().lower(),
+        "entity_type": entity_type,
         "description": description,
         "tags": tags,
         "images": [image.strip() for image in images],
@@ -244,11 +266,17 @@ async def list_entities(request: Request):
             content={"error": "Missing/invalid world ID"},
         )
 
-    entity_type = (request.query_params.get("entity_type") or "").strip().lower()
-    if entity_type and entity_type not in ENTITY_TYPES:
+    requested_type = request.query_params.get("entity_type") or ""
+    entity_type = normalise_entity_type(requested_type) or "" if requested_type.strip() else ""
+    if requested_type.strip() and not entity_type:
         return JSONResponse(
             status_code=400,
-            content={"error": f"entity_type must be one of: {', '.join(ENTITY_TYPES)}"},
+            content={
+                "error": (
+                    "entity_type must be at most "
+                    f"{MAX_ENTITY_TYPE_LENGTH} characters"
+                )
+            },
         )
 
     try:

@@ -39,7 +39,6 @@ import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
 import {
   ENTITY_TYPES,
-  ENTITY_TYPE_LABELS,
   entityTypeLabel,
   type ApiEntity,
 } from "../Components/World/entityConstants";
@@ -506,6 +505,14 @@ export default function ViewWorldPage() {
       setIsSavingVersion(false);
     }
   };
+
+  // Presets first, then whatever custom types this world actually uses, so a
+  // one-off type is still reachable from the filter bar.
+  const entityTypeFilters = useMemo(() => {
+    const used = new Set(entities.map((entity) => entity.entity_type));
+    ENTITY_TYPES.forEach((type) => used.delete(type));
+    return ["All", ...ENTITY_TYPES, ...Array.from(used).sort()];
+  }, [entities]);
 
   // Filtered Entities
   const filteredEntities = useMemo(() => {
@@ -1098,7 +1105,7 @@ export default function ViewWorldPage() {
 
               {/* Entity Type Filter Tabs + Add Button */}
               <div className="flex flex-wrap items-center gap-2">
-                {(["All", ...ENTITY_TYPES] as const).map((type) => (
+                {entityTypeFilters.map((type) => (
                   <button
                     key={type}
                     onClick={() => setSelectedEntityType(type)}
@@ -1107,7 +1114,7 @@ export default function ViewWorldPage() {
                       : "bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white border border-white/[0.08]"
                       }`}
                   >
-                    {type === "All" ? "All" : ENTITY_TYPE_LABELS[type]}
+                    {type === "All" ? "All" : entityTypeLabel(type)}
                   </button>
                 ))}
 

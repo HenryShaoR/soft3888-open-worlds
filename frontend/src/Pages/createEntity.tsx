@@ -1,4 +1,4 @@
-import { useState, type SubmitEventHandler } from "react";
+import { useEffect, useMemo, useState, type SubmitEventHandler } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { ArrowLeft, ImagePlus, Plus, Trash2 } from "lucide-react";
 
@@ -9,9 +9,11 @@ import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
 import {
   ENTITY_TYPES,
-  ENTITY_TYPE_LABELS,
   MAX_ENTITY_IMAGES,
-  type EntityType,
+  MAX_ENTITY_TYPE_LENGTH,
+  entityTypeLabel,
+  normaliseEntityType,
+  type ApiEntity,
 } from "../Components/World/entityConstants";
 
 const NAME_MAX = 120;
@@ -28,15 +30,51 @@ export default function CreateEntityPage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
   const [name, setName] = useState("");
-  const [entityType, setEntityType] = useState<EntityType>("character");
+  const [entityType, setEntityType] = useState<string>("character");
+  const [customType, setCustomType] = useState("");
+  const [isCustomOpen, setIsCustomOpen] = useState(false);
+  const [worldTypes, setWorldTypes] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
   const [imageDraft, setImageDraft] = useState("");
 
   const [nameError, setNameError] = useState("");
+  const [typeError, setTypeError] = useState("");
   const [imageError, setImageError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+
+  // Surface the types this world already uses so a second "starship" does not
+  // get invented alongside the existing "spaceship".
+  useEffect(() => {
+    let ignore = false;
+
+    if (!worldId) return;
+
+    fetch(`${API_URL}/worlds/${worldId}/entities`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (ignore) return;
+        const used = ((data.entities as ApiEntity[]) ?? []).map((e) => e.entity_type);
+        setWorldTypes(
+          Array.from(new Set(used)).filter(
+            (type) => !ENTITY_TYPES.includes(type as (typeof ENTITY_TYPES)[number]),
+          ),
+        );
+      })
+      .catch(() => {
+        // The picker still works without them, so a failure here stays quiet
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId]);
+
+  const typeOptions = useMemo(
+    () => [...ENTITY_TYPES, ...worldTypes] as string[],
+    [worldTypes],
+  );
 
   const addImage = () => {
     const url = imageDraft.trim();
@@ -74,7 +112,14 @@ export default function CreateEntityPage() {
       return;
     }
 
+    const chosenType = isCustomOpen ? normaliseEntityType(customType) : entityType;
+    if (!chosenType) {
+      setTypeError("Name the type, or pick one above.");
+      return;
+    }
+
     setNameError("");
+    setTypeError("");
     setIsSaving(true);
 
     try {
@@ -84,7 +129,7 @@ export default function CreateEntityPage() {
         credentials: "include",
         body: JSON.stringify({
           name: trimmedName,
-          entity_type: entityType,
+          entity_type: chosenType,
           description: description.trim(),
           tags,
           images,
@@ -147,22 +192,63 @@ export default function CreateEntityPage() {
             />
           </FormField>
 
-          <FormField id="entity-type" label="Type" required>
-            <div className="flex flex-wrap gap-2">
-              {ENTITY_TYPES.map((type) => (
+          <FormField
+            id="entity-type"
+            label="Type"
+            description="Pick one, or name your own."
+            required
+            error={typeError}
+          >
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {typeOptions.map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      setEntityType(type);
+                      setIsCustomOpen(false);
+                      setTypeError("");
+                    }}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      !isCustomOpen && entityType === type
+                        ? "border border-[#8d74ff]/40 bg-[#8d74ff]/20 text-[#cbb8ff]"
+                        : "border border-white/[0.08] bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white"
+                    }`}
+                  >
+                    {entityTypeLabel(type)}
+                  </button>
+                ))}
+
                 <button
-                  key={type}
                   type="button"
-                  onClick={() => setEntityType(type)}
+                  onClick={() => {
+                    setIsCustomOpen(true);
+                    setTypeError("");
+                  }}
                   className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    entityType === type
+                    isCustomOpen
                       ? "border border-[#8d74ff]/40 bg-[#8d74ff]/20 text-[#cbb8ff]"
-                      : "border border-white/[0.08] bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white"
+                      : "border border-dashed border-white/[0.14] bg-transparent text-[#8c909f] hover:border-white/[0.25] hover:text-white"
                   }`}
                 >
-                  {ENTITY_TYPE_LABELS[type]}
+                  + Custom
                 </button>
-              ))}
+              </div>
+
+              {isCustomOpen && (
+                <input
+                  value={customType}
+                  autoFocus
+                  maxLength={MAX_ENTITY_TYPE_LENGTH}
+                  onChange={(event) => {
+                    setCustomType(event.target.value);
+                    setTypeError("");
+                  }}
+                  placeholder="starship, deity, language…"
+                  className={inputClassName}
+                />
+              )}
             </div>
           </FormField>
 
