@@ -1,6 +1,6 @@
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from redis import Redis
 
@@ -10,9 +10,12 @@ from endpoint.worlds import router as worlds_router
 from endpoint.images import router as images_router
 from database import database, redis
 from utils.logger import log_endpoint
+from utils.rate_limiter import enforce_ip_rate_limit
 
 
-app = FastAPI()
+app = FastAPI(
+    dependencies=[Depends(enforce_ip_rate_limit)]
+)
 
 app.add_middleware(
     CORSMiddleware,
