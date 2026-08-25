@@ -312,6 +312,19 @@ async def get_world(request: Request):
                 """,
                 (world_id, ),
             )
+
+            # One row per viewer, not per visit: this is what tag affinity is
+            # built from, so re-opening a favourite must not drown out the rest.
+            if user_id:
+                cursor.execute(
+                    """
+                    INSERT INTO worlds_viewers (world_id, user_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT (world_id, user_id) DO NOTHING;
+                    """,
+                    (world_id, user_id),
+                )
+
             conn.commit()
             world["views"] += 1
 
@@ -743,6 +756,9 @@ async def get_worlds(request: Request):
         "updated_at": sql.SQL("w.updated_at"),
         "name": sql.SQL("wb.name"),
         "relevance": sql.SQL("relevance"),
+        "trending": sql.SQL("trending"),
+        "similarity": sql.SQL("similarity_score"),
+        "affinity": sql.SQL("affinity"),
     }
 
     creator_id = request.query_params.get("creator_id") or "-1"
@@ -750,6 +766,7 @@ async def get_worlds(request: Request):
     keyword = request.query_params.get("name") or ""
     genre = request.query_params.get("genre") or ""
     tags = request.query_params.get("tags") or "[]"
+    similar_to = request.query_params.get("similar_to") or ""
 
     order_by_raw = request.query_params.get("order_by") or "[]"
     order = request.query_params.get("order") or "desc"
@@ -764,6 +781,8 @@ async def get_worlds(request: Request):
         if not isinstance(tags, list):
             raise ValueError("Invalid tags format")
 
+        similar_to = int(similar_to) if similar_to else None
+
         order_by_raw = json.loads(order_by_raw)
         if not isinstance(order_by_raw, list):
             raise ValueError("Invalid order_by format")
@@ -775,10 +794,12 @@ async def get_worlds(request: Request):
             order_by.append(allowed_order_by[field])
 
         if not order_by:
-            order_by = [
-                sql.SQL("relevance"),
-                sql.SQL("likes"),
-            ]
+            # Asking for lookalikes without saying how to sort means by likeness
+            order_by = (
+                [sql.SQL("similarity_score"), sql.SQL("likes")]
+                if similar_to is not None
+                else [sql.SQL("relevance"), sql.SQL("likes")]
+            )
 
         if order not in ("asc", "desc"):
             raise ValueError("Invalid order value")
@@ -791,7 +812,118 @@ async def get_worlds(request: Request):
             content={"error": str(e)},
         )
 
-    query = sql.SQL("""
+    requested = {field for field in order_by_raw}
+    wants_similarity = similar_to is not None or "similarity" in requested
+    wants_trending = "trending" in requested
+    wants_affinity = "affinity" in requested
+
+    if "similarity" in requested and similar_to is None:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "order_by 'similarity' needs a similar_to world"},
+        )
+
+    # Ranking modes are opt-in: each one costs an extra scan, so a plain listing
+    # should not pay for scores nobody asked for.
+    TRENDING_SCORE = sql.SQL("""
+        , (
+            LN(1 + w.views) * 1
+            + COUNT(wl.user_id) * 3
+            + (SELECT COUNT(*) FROM worlds_comments wc WHERE wc.world_id = w.world_id) * 5
+          ) / POWER(
+            EXTRACT(EPOCH FROM (NOW() - w.created_at)) / 3600 + 2,
+            1.5
+          ) AS trending
+    """)
+
+    SIMILARITY_SCORE = sql.SQL("""
+        , (
+            CASE WHEN %s <> '' AND wb.genre = %s THEN 2 ELSE 0 END
+            + (
+                SELECT COUNT(*)
+                FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS st(tag)
+                WHERE st.tag IN (SELECT jsonb_array_elements_text(%s::jsonb))
+              )
+          ) AS similarity_score
+    """)
+
+    # Tag affinity is derived from what the viewer has opened rather than kept in
+    # a counter, so it follows along when a world is retagged or removed.
+    AFFINITY_CTE = sql.SQL("""
+        WITH viewer_tags AS (
+            SELECT vt.tag, COUNT(*)::float AS weight
+            FROM worlds_viewers wv
+                     LEFT JOIN LATERAL (
+                SELECT b.tags
+                FROM worlds_blobs b
+                WHERE b.world_id = wv.world_id
+                ORDER BY b.version DESC
+                LIMIT 1
+                ) vb ON TRUE
+                     CROSS JOIN LATERAL jsonb_array_elements_text(
+                COALESCE(vb.tags, '[]'::jsonb)) AS vt(tag)
+            WHERE wv.user_id = %s
+            GROUP BY vt.tag
+        )
+    """)
+
+    AFFINITY_SCORE = sql.SQL("""
+        , COALESCE((
+            SELECT SUM(vtg.weight)
+            FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS at(tag)
+                     INNER JOIN viewer_tags vtg ON vtg.tag = at.tag
+          ), 0) AS affinity
+    """)
+
+    SIMILARITY_FILTER = sql.SQL("""
+          AND w.world_id <> %s
+          AND (
+            CASE WHEN %s <> '' AND wb.genre = %s THEN 2 ELSE 0 END
+            + (
+                SELECT COUNT(*)
+                FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS ft(tag)
+                WHERE ft.tag IN (SELECT jsonb_array_elements_text(%s::jsonb))
+              )
+          ) > 0
+    """)
+
+    source_genre = ""
+    source_tags: list = []
+
+    if similar_to is not None:
+        with database.get_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT wb.genre, wb.tags
+                    FROM worlds w
+                             LEFT JOIN LATERAL (
+                        SELECT b.genre, b.tags
+                        FROM worlds_blobs b
+                        WHERE b.world_id = w.world_id
+                        ORDER BY b.version DESC
+                        LIMIT 1
+                        ) wb ON TRUE
+                    WHERE w.world_id = %s
+                      AND can_view(w.world_id, %s);
+                    """,
+                    (similar_to, user_id),
+                )
+                source = cursor.fetchone()
+
+        if not source:
+            return JSONResponse(
+                status_code=404,
+                content={"error": "Unable to find the world"},
+            )
+
+        source_genre = source["genre"] or ""
+        source_tags = source["tags"]
+        if isinstance(source_tags, str):
+            source_tags = json.loads(source_tags)
+        source_tags = source_tags or []
+
+    body = sql.SQL("""
         SELECT w.creator_id,
                u.username,
                w.world_id,
@@ -826,6 +958,7 @@ async def get_worlds(request: Request):
                        )
                    )
                END AS relevance
+        {}{}{}
 
         FROM worlds w
 
@@ -871,6 +1004,7 @@ async def get_worlds(request: Request):
                     SELECT jsonb_array_elements_text(%s::jsonb)
                              )
             )
+        {}
 
         GROUP BY w.world_id,
                  u.username,
@@ -884,19 +1018,38 @@ async def get_worlds(request: Request):
                  img.image_url,
                  wb.is_private
 
-        ORDER BY {} {}
+        ORDER BY {}
 
         LIMIT %s OFFSET %s
     """).format(
-        sql.SQL(", ").join(order_by),
-        sql.SQL("ASC" if order == "asc" else "DESC"),
+        TRENDING_SCORE if wants_trending else sql.SQL(""),
+        SIMILARITY_SCORE if wants_similarity else sql.SQL(""),
+        AFFINITY_SCORE if wants_affinity else sql.SQL(""),
+        SIMILARITY_FILTER if similar_to is not None else sql.SQL(""),
+        # The direction has to repeat per column: "a, b DESC" would sort a ascending
+        sql.SQL(", ").join(
+            sql.SQL("{} {}").format(
+                column, sql.SQL("ASC" if order == "asc" else "DESC")
+            )
+            for column in order_by
+        ),
     )
 
+    query = (AFFINITY_CTE + body) if wants_affinity else body
+
+    source_tags_json = json.dumps(source_tags)
+
     params = (
+        *((user_id,) if wants_affinity else ()),
         user_id,
         keyword,
         keyword,
         keyword,
+        *(
+            (source_genre, source_genre, source_tags_json)
+            if wants_similarity
+            else ()
+        ),
         user_id,
         creator_id,
         creator_id,
@@ -907,6 +1060,11 @@ async def get_worlds(request: Request):
         genre,
         json.dumps(tags),
         json.dumps(tags),
+        *(
+            (similar_to, source_genre, source_genre, source_tags_json)
+            if similar_to is not None
+            else ()
+        ),
         max_results,
         offset,
     )
