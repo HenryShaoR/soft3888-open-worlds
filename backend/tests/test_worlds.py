@@ -240,7 +240,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         # Browsing history feeds tag affinity; worlds_viewers grants access to
         # private worlds and must never be written by simply reading one.
-        history_query, history_params = cursor.queries[2]
+        history_query, history_params = cursor.queries[3]
         self.assertIn("INSERT INTO worlds_view_history", history_query)
         self.assertNotIn("worlds_viewers", history_query)
         self.assertEqual(history_params, (42, 1))
