@@ -51,7 +51,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (
       message: string,
       type: ToastType = "success",
-      duration: number = 4000,
+      duration: number = 3000,
       action?: Toast["action"],
     ) => {
       const id = crypto.randomUUID();
@@ -75,7 +75,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       <div
         role="region"
         aria-label="Notifications"
-        className="pointer-events-none fixed top-6 left-1/2 z-50 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2.5 px-4"
+        className="pointer-events-none fixed bottom-12 right-12 z-50 flex w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2.5"
       >
         {toasts.map((toast) => (
           <ToastItem
