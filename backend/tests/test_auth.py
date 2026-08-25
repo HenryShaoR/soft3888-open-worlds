@@ -630,6 +630,8 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
         *,
         cooldown_free: bool = True,
         remaining: int = 0,
+        email_limit_free: bool = True,
+        email_retry_after: int = 3600,
     ):
         connection = FakeConnection(cursor)
         background_tasks = BackgroundTasks()
@@ -642,7 +644,16 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
             auth, "start_cooldown", return_value=cooldown_free
         ), patch.object(
             auth, "cooldown_remaining", return_value=remaining
-        ):
+        ), patch.object(
+            auth,
+            "consume_email_rate_limit",
+            return_value=SimpleNamespace(
+                allowed=email_limit_free,
+                limit=5,
+                remaining=4 if email_limit_free else 0,
+                retry_after=email_retry_after,
+            ),
+        ) as mock_email_rate_limit:
             response = await auth.send_code(
                 request=FakeRequest(payload),
                 background_tasks=background_tasks,
@@ -653,6 +664,7 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
             background_tasks=background_tasks,
             send_email=mock_send_email,
             create_code=mock_create_code,
+            email_rate_limit=mock_email_rate_limit,
         )
 
     async def test_send_code_queues_email_containing_the_code(self):
@@ -666,6 +678,7 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
             {"sent": True, "purpose": "register", "expires_in": 300, "cooldown": 60},
         )
         result.create_code.assert_called_once_with("alice@example.com", "register")
+        result.email_rate_limit.assert_called_once_with("alice@example.com")
 
         self.assertEqual(len(result.background_tasks.tasks), 1)
         task = result.background_tasks.tasks[0]
@@ -681,6 +694,7 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
         )
 
         result.create_code.assert_called_once_with("alice@example.com", "register")
+        result.email_rate_limit.assert_called_once_with("alice@example.com")
 
     async def test_send_code_returns_409_for_registered_email(self):
         result = await self.call_send_code(
@@ -698,6 +712,29 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
             },
         )
         result.create_code.assert_not_called()
+        result.email_rate_limit.assert_not_called()
+        self.assertEqual(result.background_tasks.tasks, [])
+
+    async def test_send_code_returns_429_when_email_limit_is_exhausted(self):
+        result = await self.call_send_code(
+            {"email": "alice@example.com"},
+            FakeCursor(rows=[None]),
+            email_limit_free=False,
+            email_retry_after=2714,
+        )
+
+        self.assertEqual(result.response.status_code, 429)
+        self.assertEqual(
+            json.loads(result.response.body),
+            {
+                "sent": False,
+                "retry_after": 2714,
+                "message": "Please wait 2714s before requesting another code",
+            },
+        )
+        result.email_rate_limit.assert_called_once_with("alice@example.com")
+        result.create_code.assert_not_called()
+        result.send_email.assert_not_called()
         self.assertEqual(result.background_tasks.tasks, [])
 
     async def test_send_code_returns_429_while_cooling_down(self):
@@ -718,6 +755,7 @@ class AuthSendCodeTest(unittest.IsolatedAsyncioTestCase):
             },
         )
         result.create_code.assert_not_called()
+        result.email_rate_limit.assert_not_called()
         self.assertEqual(result.background_tasks.tasks, [])
 
 

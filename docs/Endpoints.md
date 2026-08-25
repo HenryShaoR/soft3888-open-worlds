@@ -10,6 +10,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [Base URLs](#base-urls)
   - [Authentication & Sessions](#authentication--sessions)
   - [Global Conventions](#global-conventions)
+  - [Rate Limiting](#rate-limiting)
   - [Common Data Models](#common-data-models)
 - [Quick Reference](#quick-reference)
 - [System & Health](#system--health)
@@ -32,9 +33,17 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`PATCH /worlds/{world_id}`](#patch-worldsworld_id)
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
   - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
+  - [`PATCH /worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent)
+- [Entities](#entities)
+  - [`POST /worlds/{world_id}/entities`](#post-worldsworld_identities)
+  - [`GET /worlds/{world_id}/entities`](#get-worldsworld_identities)
+  - [`GET /worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id)
+  - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
+  - [`enforce_ip_rate_limit`](#enforce_ip_rate_limit)
+  - [`consume_email_rate_limit`](#consume_email_rate_limit)
   - [`require_session`](#require_session)
   - [`log_endpoint`](#log_endpoint)
 
@@ -63,6 +72,32 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
 - **Request Body**: JSON (`Content-Type: application/json`) unless specified otherwise (e.g. `multipart/form-data` for image uploads).
 - **Date & Time**: Formatted as ISO 8601 strings (`YYYY-MM-DDTHH:MM:SS.mmmmmmZ`) in UTC.
 - **Error Responses**: Return standardized JSON objects with appropriate HTTP status codes (4xx/5xx).
+
+### Rate Limiting
+
+Rate-limit counters are stored in Redis using fixed expiry windows. Configuration is read from backend environment variables when the application starts.
+
+| Scope | Environment Variables | Default | Behaviour |
+| :--- | :--- | :--- | :--- |
+| **Client IP** | `IP_RATE_LIMIT_REQUESTS`, `IP_RATE_LIMIT_WINDOW_SECONDS` | 100 requests per 60 seconds | Requests from the same IP share one counter across all registered API endpoints. |
+| **Verification email** | `EMAIL_RATE_LIMIT_REQUESTS`, `EMAIL_RATE_LIMIT_WINDOW_SECONDS` | 5 requests per 3600 seconds | Eligible `/send-code` requests to the same normalized email address share one counter, including requests from different IP addresses and for different code purposes. |
+
+The IP limit applies before endpoint logic runs. When it is exceeded, any endpoint can return:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 37
+RateLimit-Limit: 100
+RateLimit-Remaining: 0
+```
+
+```typescript
+{
+  detail: "Too many requests from this IP address"
+}
+```
+
+`Retry-After` is the number of seconds remaining in the current Redis window. Counters reset automatically when that window expires.
 
 ---
 
@@ -158,6 +193,11 @@ type CodePurpose = "register" | "reset";
 | **Worlds** | `PATCH` | [`/worlds/{world_id}`](#patch-worldsworld_id) | **Yes** | Partially update an existing world (creator only) |
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
+| **Worlds** | `PATCH` | [`/worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent) | **Yes** | Name the version being worked on and open the next one |
+| **Entities** | `POST` | [`/worlds/{world_id}/entities`](#post-worldsworld_identities) | **Yes** | Add a codex entry to a world |
+| **Entities** | `GET` | [`/worlds/{world_id}/entities`](#get-worldsworld_identities) | **Yes** | List a world's entries, filterable by type |
+| **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
+| **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
 ---
@@ -188,10 +228,12 @@ Checks the connectivity of all core backend dependencies (PostgreSQL database & 
 
 ### `POST /send-code`
 
-Generates and sends a 6-digit OTP verification code to the specified email address. Implements a 60-second cooldown per email and purpose. Codes expire in 5 minutes (300s).
+Generates and sends a 6-digit OTP verification code to the specified email address. Implements both a short resend cooldown and a longer fixed-window email request limit. Codes expire in 5 minutes (300s).
 
 - **Authentication**: None
-- **Rate Limit / Cooldown**: 60 seconds per email & purpose.
+- **Resend Cooldown**: 60 seconds per email and purpose (`register` or `reset`).
+- **Email Rate Limit**: Configured by `EMAIL_RATE_LIMIT_REQUESTS` and `EMAIL_RATE_LIMIT_WINDOW_SECONDS`; defaults to 5 eligible requests per email per 3600 seconds. This counter is shared across source IPs and code purposes.
+- **Global IP Rate Limit**: The endpoint is also covered by the application-wide IP limit.
 
 #### Request Body
 
@@ -232,11 +274,11 @@ Generates and sends a 6-digit OTP verification code to the specified email addre
   }
   ```
 
-- **`429 Too Many Requests`**: Cooldown is still active for this email.
+- **`429 Too Many Requests`**: The 60-second cooldown is active or the longer email request limit has been exhausted. Both cases use the same response schema.
   ```typescript
   {
     sent: false,
-    retry_after: 45, // Seconds remaining before another code can be requested
+    retry_after: 45, // Seconds remaining in the applicable limit window
     message: "Please wait 45s before requesting another code"
   }
   ```
@@ -706,6 +748,8 @@ Searches, filters, sorts, and paginates worlds using the latest version snapshot
 
 Fetches details and lore content for a specific world. Supports retrieving historical state snapshots via the `version` query parameter.
 
+Also returns `can_edit` so clients can offer the editing controls to collaborators rather than the creator alone, and records the visit in `worlds_view_history` — browsing history that feeds tag affinity, kept separate from `worlds_viewers`, which grants the viewer role on private worlds.
+
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
 - **Path Parameters**:
@@ -725,6 +769,7 @@ Fetches details and lore content for a specific world. Supports retrieving histo
       views: 11,
       likes: 5,
       is_liked: true,
+      can_edit: true,          // Creator or collaborator; gates the editing controls
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z",
       version: 1,
@@ -1036,6 +1081,201 @@ Toggles the like/favorite status of a world for the currently authenticated user
 
 ---
 
+### `PATCH /worlds/{world_id}/versions/current`
+
+Names the version that edits have been landing in, turning the work just done into a checkpoint, and opens a fresh `Working draft` version to catch whatever comes next.
+
+Edits — to world metadata, entities, or images — always write into a world's newest version, so that version acts as the working copy. Naming it is therefore the "commit": the changes are already there, and this gives them a label. The new working version inherits the current content, so nothing is lost and later edits cannot overwrite the checkpoint.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit` — the world's creator or a current collaborator.
+
+#### Request Body
+
+```typescript
+{
+  version_name: string;  // 1-40 chars, unique within the world, not "Working draft"
+  notes?: string;        // Markdown; omitted leaves the existing notes untouched
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Checkpoint saved and the next working version opened.
+  ```typescript
+  {
+    saved:   { version: 17, version_name: "v1.1", notes: "Added the founding cast", edited_at: "...", edited_by: 1 },
+    working: { version: 18, version_name: "Working draft", notes: null, edited_at: "...", edited_by: 1 }
+  }
+  ```
+
+- **`400 Bad Request`**: `version_name` blank, over 40 characters, or the reserved `Working draft`.
+- **`403 Forbidden`**: Not the creator or a collaborator.
+- **`409 Conflict`**: Another version of this world already uses that name.
+  ```typescript
+  { error: "Version name 'v1.0' already exists for this world", field: "version_name" }
+  ```
+
+---
+
+## Entities
+
+Entities are the codex entries inside a world: characters, locations, factions and anything else a world needs. Their content is versioned the same way world metadata is — the row lives in `entities`, and each version's text lives in `entities_blobs`, so past versions keep the entries they had.
+
+**Permission model.** Reading follows `can_view`; writing follows `can_edit`. Both are evaluated against the world's *current* creator and collaborator list, never against who authored the entry. A contributor removed from the world is refused even on entries they wrote themselves.
+
+**Entity types.** Six are offered as presets — `character`, `location`, `faction`, `item`, `event`, `concept` — but a world may define its own. Any value is accepted, folded to lowercase with runs of whitespace collapsed (`"  Star   Ship "` is stored as `star ship`) so one type cannot split into several that filters treat as unrelated. Maximum 40 characters.
+
+### `POST /worlds/{world_id}/entities`
+
+Creates an entry in the world's current version.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit`
+
+#### Request Body
+
+```typescript
+{
+  name: string;          // Required, non-blank
+  entity_type: string;   // Required; preset or custom, max 40 chars
+  description?: string;  // Markdown, defaults to ""
+  tags?: string[];       // Defaults to []
+  images?: string[];     // Image URLs, max 10; each registered in `images` by SHA-256 hash
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Entry created.
+  ```typescript
+  {
+    entity: {
+      entity_id: 42,
+      world_id: 1,
+      version: 17,
+      name: "The Obsidian Citadel",
+      description: "An ancient floating fortress...",
+      tags: ["Capital", "Fortress"],
+      entity_type: "location",
+      is_active: true,
+      images: [{ image_hash: "3a7b9c...", image_url: "https://...", caption: null, alt: null }],
+      created_at: "2026-08-25T02:53:05.223186Z",
+      updated_at: "2026-08-25T02:53:05.223186Z"
+    }
+  }
+  ```
+
+- **`400 Bad Request`**: Blank name, unusable `entity_type`, non-list `tags`/`images`, or more than 10 images.
+- **`403 Forbidden`**: Not the creator or a collaborator.
+- **`409 Conflict`**: The world has no version to attach the entry to.
+
+---
+
+### `GET /worlds/{world_id}/entities`
+
+Lists a world's entries as they stand at a version. Soft-deleted entries (`is_active = false`) are omitted.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view`
+
+#### Query Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity_type` | string | — | Filter by type; normalised the same way as on write |
+| `version` | integer | latest | Read the world as of this version |
+| `limit` | integer | `50` | Capped at 200 |
+| `offset` | integer | `0` | Pagination offset |
+
+Filtering happens in SQL rather than after `LIMIT`, so a filtered page is not silently short.
+
+#### Responses
+
+- **`200 OK`**
+  ```typescript
+  {
+    entities: [
+      {
+        entity_id: 42,
+        name: "The Obsidian Citadel",
+        description: "...",
+        tags: ["Capital"],
+        entity_type: "location",
+        blob_version: 17,
+        images: [ ... ],
+        created_at: "...",
+        updated_at: "..."
+      }
+    ],
+    version: 17   // null when the world has no versions yet
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid `entity_type`, `limit`, `offset`, or `version`.
+- **`403 Forbidden`**: The world is private and not shared with you.
+
+---
+
+### `GET /worlds/{world_id}/entities/{entity_id}`
+
+Fetches a single entry, optionally as it stood at an earlier version.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view`
+
+#### Query Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `version` | integer | latest | Read the entry as of this version |
+
+#### Responses
+
+- **`200 OK`**
+  ```typescript
+  { entity: { entity_id: 42, name: "...", entity_type: "location", images: [ ... ], ... }, version: 17 }
+  ```
+
+- **`400 Bad Request`**: Invalid world or entity ID.
+- **`403 Forbidden`**: The world is private and not shared with you.
+- **`404 Not Found`**: No such entry in this world, or it has been removed.
+
+---
+
+### `PATCH /worlds/{world_id}/entities/{entity_id}`
+
+Edits an entry in the world's current version. Fields left out of the body keep their existing values.
+
+If the current version already holds a blob for this entry it is updated in place; if the entry was last written in an earlier version, a new blob is inserted at the current one and the earlier version keeps what it had.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit` — evaluated against the world, not the entry's author.
+
+#### Request Body
+
+```typescript
+{
+  name?: string;
+  entity_type?: string;
+  description?: string;
+  tags?: string[];
+  images?: string[];   // Omitted leaves images untouched; [] clears them
+}
+```
+
+The distinction on `images` matters: without it, any partial edit would drop an entry's pictures.
+
+#### Responses
+
+- **`200 OK`**: Returns the entry as it now stands, in the same shape as `GET`.
+- **`400 Bad Request`**: The merged entry fails validation (blank name, unusable type, and so on). Nothing is written.
+- **`403 Forbidden`**: Not the creator or a current collaborator.
+- **`404 Not Found`**: No such entry in this world, or it has been removed.
+- **`409 Conflict`**: The world has no version to edit.
+
+---
+
 ## Images & Media
 
 ### `POST /images/upload`
@@ -1096,6 +1336,31 @@ Uploads an image file, strips all EXIF and non-image metadata for security, appl
 ---
 
 ## Middleware & Decorators
+
+### `enforce_ip_rate_limit`
+
+FastAPI global dependency enforcing the shared per-IP request limit before endpoint logic executes.
+
+- **Location**: `backend/utils/rate_limiter.py`
+- **Registration**: Added to the application with `FastAPI(dependencies=[Depends(enforce_ip_rate_limit)])`.
+- **Mechanism**:
+  1. Reads the source address from `request.client.host`.
+  2. Hashes the address before using it in the Redis key.
+  3. Atomically increments the fixed-window counter.
+  4. Raises `HTTPException(429)` with retry and limit headers when the configured request count is exceeded.
+- **Configuration**: `IP_RATE_LIMIT_REQUESTS` and `IP_RATE_LIMIT_WINDOW_SECONDS`.
+
+### `consume_email_rate_limit`
+
+Endpoint-specific helper used by `POST /send-code` to prevent repeated verification-code requests to one email address, even when requests originate from different IP addresses.
+
+- **Location**: `backend/utils/rate_limiter.py`
+- **Mechanism**:
+  1. Trims and lowercases the email address, then hashes it for the Redis key.
+  2. Atomically increments a fixed-window counter scoped only to that email address.
+  3. Returns the limit decision, remaining request count, and retry time to `/send-code`.
+- **Configuration**: `EMAIL_RATE_LIMIT_REQUESTS` and `EMAIL_RATE_LIMIT_WINDOW_SECONDS`.
+- **Interaction with Cooldown**: The existing per-email-and-purpose 60-second cooldown runs first, so requests rejected by the short cooldown do not consume the longer email quota.
 
 ### `require_session`
 

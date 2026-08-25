@@ -157,6 +157,15 @@ CREATE TABLE IF NOT EXISTS worlds_viewers (
     PRIMARY KEY (world_id, user_id)
 );
 
+-- Browsing history, kept apart from worlds_viewers so that reading a world can
+-- never be mistaken for being granted the viewer role on it.
+CREATE TABLE IF NOT EXISTS worlds_view_history (
+    world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id)       ON DELETE CASCADE,
+    last_viewed_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (world_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS worlds_comments (
     comment_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
@@ -210,6 +219,7 @@ CREATE INDEX IF NOT EXISTS idx_entities_relations_blobs_version ON entities_rela
 CREATE INDEX IF NOT EXISTS idx_worlds_likes_user_id ON worlds_likes(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_collaborators_user_id ON worlds_collaborators(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_viewers_user_id ON worlds_viewers(user_id);
+CREATE INDEX IF NOT EXISTS idx_worlds_view_history_user_id ON worlds_view_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_world_id ON worlds_comments(world_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(parent_comment);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_id);
@@ -273,6 +283,89 @@ AS $$
           )
     );
 $$;
+
+-- ============================================================================
+-- RANKING FUNCTIONS
+-- ============================================================================
+-- Scoring lives here rather than in the query builder so the listing endpoint
+-- stays readable and every caller ranks the same way.
+
+-- How hot a world is right now. Views are log-damped because they are cheap and
+-- unbounded, so a high-traffic world with no reaction cannot bury one people
+-- actually engaged with. The divisor decays with age so new worlds can surface.
+CREATE OR REPLACE FUNCTION world_trending_score(p_world_id BIGINT)
+RETURNS DOUBLE PRECISION
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT (
+        LN(1 + w.views)
+        + (SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id) * 3
+        + (SELECT COUNT(*) FROM worlds_comments wc WHERE wc.world_id = w.world_id) * 5
+    ) / POWER(EXTRACT(EPOCH FROM (NOW() - w.created_at)) / 3600 + 2, 1.5)
+    FROM worlds w
+    WHERE w.world_id = p_world_id;
+$$;
+
+-- How alike a world is to a given genre and tag set. A matching genre is worth
+-- two shared tags because it is the coarser, more deliberate signal.
+CREATE OR REPLACE FUNCTION world_similarity(p_world_id BIGINT, p_genre TEXT, p_tags JSONB)
+RETURNS INTEGER
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT COALESCE((
+        SELECT (CASE WHEN p_genre <> '' AND wb.genre = p_genre THEN 2 ELSE 0 END)
+             + (
+                 SELECT COUNT(*)
+                 FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::JSONB)) AS t(tag)
+                 WHERE t.tag IN (SELECT jsonb_array_elements_text(COALESCE(p_tags, '[]'::JSONB)))
+               )
+        FROM worlds_blobs wb
+        WHERE wb.world_id = p_world_id
+        ORDER BY wb.version DESC
+        LIMIT 1
+    ), 0)::INTEGER;
+$$;
+
+-- How well a world matches the tags a viewer keeps opening. Counted from their
+-- history on demand rather than kept in a tally, so retagging or removing a
+-- world is reflected straight away instead of leaving a stale number behind.
+CREATE OR REPLACE FUNCTION user_tag_affinity(p_user_id BIGINT, p_world_id BIGINT)
+RETURNS DOUBLE PRECISION
+LANGUAGE sql
+STABLE
+AS $$
+    WITH viewer_tags AS (
+        SELECT vt.tag, COUNT(*)::DOUBLE PRECISION AS weight
+        FROM worlds_view_history vh
+        LEFT JOIN LATERAL (
+            SELECT b.tags
+            FROM worlds_blobs b
+            WHERE b.world_id = vh.world_id
+            ORDER BY b.version DESC
+            LIMIT 1
+        ) vb ON TRUE
+        CROSS JOIN LATERAL jsonb_array_elements_text(
+            COALESCE(vb.tags, '[]'::JSONB)) AS vt(tag)
+        WHERE vh.user_id = p_user_id
+        GROUP BY vt.tag
+    )
+    SELECT COALESCE((
+        SELECT SUM(vtg.weight)
+        FROM (
+            SELECT wb.tags
+            FROM worlds_blobs wb
+            WHERE wb.world_id = p_world_id
+            ORDER BY wb.version DESC
+            LIMIT 1
+        ) latest
+        CROSS JOIN LATERAL jsonb_array_elements_text(
+            COALESCE(latest.tags, '[]'::JSONB)) AS t(tag)
+        INNER JOIN viewer_tags vtg ON vtg.tag = t.tag
+    ), 0);
+$$;
+
 
 DO $$
 BEGIN

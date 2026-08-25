@@ -70,6 +70,16 @@ export interface ApiWorldDetails {
 // Matches WORKING_VERSION_NAME in backend/endpoint/worlds.py
 const WORKING_VERSION_NAME = "Working draft";
 
+export interface ApiSimilarWorld {
+  world_id: number;
+  name: string;
+  description: string;
+  genre: string;
+  tags: string[];
+  likes: number;
+  similarity_score: number;
+}
+
 export interface ApiWorldVersion {
   version: number;
   version_name: string;
@@ -106,6 +116,11 @@ export default function ViewWorldPage() {
   // Versions state
   const [versionsList, setVersionsList] = useState<ApiWorldVersion[]>([]);
   const [isLoadingVersions, setIsLoadingVersions] = useState<boolean>(false);
+
+  // Similar realms
+  const [similarWorlds, setSimilarWorlds] = useState<ApiSimilarWorld[]>([]);
+  const [loadedSimilarFor, setLoadedSimilarFor] = useState<string | null>(null);
+  const isLoadingSimilar = loadedSimilarFor !== (worldId ?? null);
 
   // Interactive UI states
   const tabQuery = searchParams.get("tab");
@@ -256,6 +271,34 @@ export default function ViewWorldPage() {
       ignore = true;
     };
   }, [API_URL, worldId, versionQuery, refreshTrigger]);
+
+  // Realms sharing this one's genre and tags
+  useEffect(() => {
+    let ignore = false;
+
+    if (!worldId) return;
+
+    fetch(`${API_URL}/worlds/?similar_to=${encodeURIComponent(worldId)}&max_results=6`, {
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (ignore) return;
+        setSimilarWorlds((data.worlds as ApiSimilarWorld[]) ?? []);
+      })
+      .catch((err) => {
+        if (ignore) return;
+        console.error("Failed to load similar worlds:", err);
+        setSimilarWorlds([]);
+      })
+      .finally(() => {
+        if (!ignore) setLoadedSimilarFor(worldId);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId]);
 
   // Is current logged in user the creator
   const isCreator = useMemo(() => {
@@ -1462,6 +1505,71 @@ export default function ViewWorldPage() {
               </div>
             )}
           </div>
+        )}
+
+        {/* ===================================================================== */}
+        {/* SIMILAR REALMS                                                        */}
+        {/* ===================================================================== */}
+        {(isLoadingSimilar || similarWorlds.length > 0) && (
+          <section className="mt-12 border-t border-white/[0.06] pt-8">
+            <div className="mb-5 flex items-center gap-2.5">
+              <Compass className="h-4 w-4 text-[#54d8e4]" />
+              <h2 className="text-base font-bold text-white">Realms like this one</h2>
+            </div>
+
+            {isLoadingSimilar ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="animate-pulse space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5"
+                  >
+                    <div className="h-4 w-40 rounded bg-white/10" />
+                    <div className="h-3 w-full rounded bg-white/5" />
+                    <div className="h-3 w-2/3 rounded bg-white/5" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {similarWorlds.map((item) => (
+                  <div
+                    key={item.world_id}
+                    onClick={() => navigate(`/worlds/${item.world_id}`)}
+                    className="group cursor-pointer rounded-2xl border border-white/[0.08] bg-[#121622]/80 p-5 transition-all hover:-translate-y-0.5 hover:border-[#8d74ff]/40 hover:bg-[#141a29]/90"
+                  >
+                    <div className="mb-2 flex items-start justify-between gap-3">
+                      <h3 className="truncate text-sm font-bold text-white transition-colors group-hover:text-[#c7abff]">
+                        {item.name}
+                      </h3>
+                      <Badge variant="purple" size="sm">
+                        {item.genre}
+                      </Badge>
+                    </div>
+
+                    <p className="line-clamp-2 text-xs leading-relaxed text-[#a5a2b5]">
+                      {item.description}
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
+                      {(item.tags ?? []).slice(0, 3).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#a5a2b5]"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                      <span className="ml-auto flex items-center gap-1 text-[11px] text-[#8e92a2]">
+                        <Heart className="h-3 w-3 text-[#ff6b8b]" />
+                        {item.likes}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         )}
       </main>
 

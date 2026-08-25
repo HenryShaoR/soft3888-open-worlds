@@ -1,6 +1,6 @@
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from redis import Redis
 
@@ -8,13 +8,15 @@ from endpoint.auth import router as auth_router
 from endpoint.users import router as users_router
 from endpoint.worlds import router as worlds_router
 from endpoint.images import router as images_router
-from endpoint.recommendations import router as recommendations_router
 from endpoint.entities import router as entities_router
 from database import database, redis
 from utils.logger import log_endpoint
+from utils.rate_limiter import enforce_ip_rate_limit
 
 
-app = FastAPI()
+app = FastAPI(
+    dependencies=[Depends(enforce_ip_rate_limit)]
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,7 +33,6 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(worlds_router)
 app.include_router(images_router)
-app.include_router(recommendations_router)
 app.include_router(entities_router)
 
 @app.get("/health")

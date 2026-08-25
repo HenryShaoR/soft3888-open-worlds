@@ -160,6 +160,23 @@ class InMemoryRedis:
     def pipeline(self) -> "InMemoryPipeline":
         return InMemoryPipeline(self)
 
+    def eval(
+        self,
+        script: str,
+        numkeys: int,
+        key: str,
+        window_seconds: int,
+    ) -> list[int]:
+        """Emulate the fixed-window Lua script used by the rate limiter."""
+        if numkeys != 1:
+            raise ValueError("InMemoryRedis.eval only supports one key")
+
+        current = self.incr(key)
+        if current == 1:
+            self.expire(key, int(window_seconds))
+
+        return [current, self.ttl(key)]
+
 
 class InMemoryPipeline:
     """Records queued commands and applies them on ``execute``."""
@@ -211,6 +228,16 @@ fake_utils_email_verifier.cooldown_remaining = lambda email, purpose="register":
 fake_utils.email_verifier = fake_utils_email_verifier
 
 
+fake_utils_rate_limiter = types.ModuleType("utils.rate_limiter")
+fake_utils_rate_limiter.consume_email_rate_limit = lambda email: types.SimpleNamespace(
+    allowed=True,
+    limit=5,
+    remaining=4,
+    retry_after=3600,
+)
+fake_utils.rate_limiter = fake_utils_rate_limiter
+
+
 @contextmanager
 def auth_dependency_fakes() -> Iterator[None]:
     original_modules = {
@@ -223,13 +250,13 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils.email_templates": sys.modules.get("utils.email_templates"),
         "utils.hashing": sys.modules.get("utils.hashing"),
         "utils.email_verifier": sys.modules.get("utils.email_verifier"),
+        "utils.rate_limiter": sys.modules.get("utils.rate_limiter"),
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
         "database.redis": sys.modules.get("database.redis"),
         "redis": sys.modules.get("redis"),
         "endpoint.auth": sys.modules.get("endpoint.auth"),
         "endpoint.users": sys.modules.get("endpoint.users"),
-        "endpoint.recommendations": sys.modules.get("endpoint.recommendations"),
         "endpoint.entities": sys.modules.get("endpoint.entities"),
         "endpoint.worlds": sys.modules.get("endpoint.worlds"),
     }
@@ -243,13 +270,13 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils.email_templates"] = fake_utils_email_templates
     sys.modules["utils.hashing"] = fake_utils_hashing
     sys.modules["utils.email_verifier"] = fake_utils_email_verifier
+    sys.modules["utils.rate_limiter"] = fake_utils_rate_limiter
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
     sys.modules["database.redis"] = fake_database_redis
     sys.modules["redis"] = fake_redis
     sys.modules.pop("endpoint.auth", None)
     sys.modules.pop("endpoint.users", None)
-    sys.modules.pop("endpoint.recommendations", None)
     sys.modules.pop("endpoint.entities", None)
     sys.modules.pop("endpoint.worlds", None)
 
@@ -279,6 +306,7 @@ EMAIL_FAKE_MODULES = {
     "utils.email": fake_utils_email,
     "utils.email_templates": fake_utils_email_templates,
     "utils.email_verifier": fake_utils_email_verifier,
+    "utils.rate_limiter": fake_utils_rate_limiter,
     "database": fake_database_package,
     "database.redis": fake_database_redis,
     "redis": fake_redis,
