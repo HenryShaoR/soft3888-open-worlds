@@ -11,6 +11,7 @@ import ForgotPasswordPage from './Pages/forgotPassword';
 import CreateWorldPage from './Pages/createWorld';
 import ProfilePage from './Pages/profile';
 import ViewWorldPage from './Pages/viewWorld';
+import CreateEntityPage from './Pages/createEntity';
 
 function RequireLogIn({
   children,
@@ -54,6 +55,14 @@ function App() {
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
+            <Route
+              path="/worlds/:worldId/entities/new"
+              element={
+                <RequireLogIn message="Log in to add a codex entry.">
+                  <CreateEntityPage />
+                </RequireLogIn>
+              }
+            />
             <Route path="/profile" element={<RequireLogIn message="Log in to view your profile."><ProfilePage /></RequireLogIn>}/>
           </Route>
           <Route path="/login" element={<LoginPage />} />

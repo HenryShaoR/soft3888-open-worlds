@@ -1,0 +1,313 @@
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from database import database
+from endpoint.worlds import get_or_create_image_hash
+from utils.logger import log_endpoint
+from utils.session import require_session
+
+
+router = APIRouter()
+
+ENTITY_TYPES = (
+    "character",
+    "location",
+    "faction",
+    "item",
+    "event",
+    "concept",
+)
+
+MAX_IMAGES = 10
+
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 200
+
+
+LATEST_ENTITY_BLOB = """
+    LEFT JOIN LATERAL (
+        SELECT eb.name, eb.description, eb.tags, eb.entity_type, eb.is_active,
+               eb.version
+        FROM entities_blobs eb
+        WHERE eb.entity_id = e.entity_id
+          AND eb.version <= %s
+        ORDER BY eb.version DESC
+        LIMIT 1
+    ) eb ON TRUE
+"""
+
+
+def latest_world_version(cursor, world_id: int) -> int | None:
+    cursor.execute(
+        """
+        SELECT version
+        FROM versions
+        WHERE world_id = %s
+        ORDER BY version DESC
+        LIMIT 1;
+        """,
+        (world_id,),
+    )
+    row = cursor.fetchone()
+    return row["version"] if row else None
+
+
+def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
+    cursor.execute(
+        """
+        SELECT img.image_hash, img.image_url, img.caption, img.alt
+        FROM entities_images ei
+                 INNER JOIN images img ON img.image_hash = ei.image_hash
+        WHERE ei.entity_id = %s
+          AND ei.version <= %s
+        ORDER BY ei.entity_image_id;
+        """,
+        (entity_id, version),
+    )
+    return cursor.fetchall()
+
+
+def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
+    if not isinstance(payload, dict):
+        return None, "Invalid request payload format"
+
+    name = payload.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return None, "name cannot be empty"
+
+    entity_type = payload.get("entity_type")
+    if not isinstance(entity_type, str) or entity_type.strip().lower() not in ENTITY_TYPES:
+        return None, f"entity_type must be one of: {', '.join(ENTITY_TYPES)}"
+
+    description = payload.get("description", "")
+    if not isinstance(description, str):
+        return None, "description must be a string"
+
+    tags = payload.get("tags", [])
+    if not isinstance(tags, list):
+        return None, "tags must be a list"
+
+    images = payload.get("images", [])
+    if not isinstance(images, list):
+        return None, "images must be a list"
+    if len(images) > MAX_IMAGES:
+        return None, f"at most {MAX_IMAGES} images are allowed"
+    for image in images:
+        if not isinstance(image, str) or not image.strip():
+            return None, "each image must be a non-empty URL"
+
+    return {
+        "name": name.strip(),
+        "entity_type": entity_type.strip().lower(),
+        "description": description,
+        "tags": tags,
+        "images": [image.strip() for image in images],
+    }, None
+
+
+@router.post("/worlds/{world_id}/entities")
+@log_endpoint
+@require_session
+async def create_entity(request: Request):
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    entity, error = read_entity_payload(payload)
+    if error:
+        return JSONResponse(status_code=400, content={"error": error})
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_edit(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to edit this world"},
+                )
+
+            version = latest_world_version(cursor, world_id)
+            if version is None:
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": "This world has no version to attach the entity to"},
+                )
+
+            cursor.execute(
+                """
+                INSERT INTO entities (world_id)
+                VALUES (%s)
+                RETURNING entity_id, world_id, created_at, updated_at;
+                """,
+                (world_id,),
+            )
+            entity_meta = cursor.fetchone()
+            if not entity_meta:
+                return JSONResponse(
+                    status_code=500,
+                    content={"error": "Unable to create the entity"},
+                )
+            entity_id = entity_meta["entity_id"]
+
+            cursor.execute(
+                """
+                INSERT INTO entities_blobs (entity_id, version, name, description,
+                                            tags, entity_type, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+                RETURNING name, description, tags, entity_type, is_active;
+                """,
+                (
+                    entity_id,
+                    version,
+                    entity["name"],
+                    entity["description"],
+                    database.to_jsonb(entity["tags"]),
+                    entity["entity_type"],
+                ),
+            )
+            entity_blob = cursor.fetchone()
+
+            for image_url in entity["images"]:
+                image_hash = get_or_create_image_hash(cursor, image_url, user_id)
+                if not image_hash:
+                    continue
+                cursor.execute(
+                    """
+                    INSERT INTO entities_images (entity_id, version, image_hash)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (entity_id, version, image_hash) DO NOTHING;
+                    """,
+                    (entity_id, version, image_hash),
+                )
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s;
+                """,
+                (world_id,),
+            )
+
+            images = entity_images(cursor, entity_id, version)
+            conn.commit()
+
+    return {
+        "entity": {
+            "entity_id": entity_id,
+            "world_id": entity_meta["world_id"],
+            "version": version,
+            "name": entity_blob["name"],
+            "description": entity_blob["description"],
+            "tags": entity_blob["tags"],
+            "entity_type": entity_blob["entity_type"],
+            "is_active": entity_blob["is_active"],
+            "images": images,
+            "created_at": entity_meta["created_at"],
+            "updated_at": entity_meta["updated_at"],
+        }
+    }
+
+
+@router.get("/worlds/{world_id}/entities")
+@log_endpoint
+@require_session
+async def list_entities(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    entity_type = (request.query_params.get("entity_type") or "").strip().lower()
+    if entity_type and entity_type not in ENTITY_TYPES:
+        return JSONResponse(
+            status_code=400,
+            content={"error": f"entity_type must be one of: {', '.join(ENTITY_TYPES)}"},
+        )
+
+    try:
+        limit = min(int(request.query_params.get("limit") or DEFAULT_LIMIT), MAX_LIMIT)
+        offset = int(request.query_params.get("offset") or 0)
+        if limit < 1 or offset < 0:
+            raise ValueError
+        requested_version = request.query_params.get("version")
+        requested_version = int(requested_version) if requested_version else None
+    except (ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid limit, offset or version"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_view(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            version = requested_version
+            if version is None:
+                version = latest_world_version(cursor, world_id)
+            if version is None:
+                return {"entities": [], "version": None}
+
+            cursor.execute(
+                f"""
+                SELECT e.entity_id,
+                       e.created_at,
+                       e.updated_at,
+                       eb.name,
+                       eb.description,
+                       eb.tags,
+                       eb.entity_type,
+                       eb.version AS blob_version
+
+                FROM entities e
+
+                {LATEST_ENTITY_BLOB}
+
+                WHERE e.world_id = %s
+                  AND eb.is_active
+                  AND (%s = '' OR eb.entity_type = %s)
+
+                ORDER BY eb.entity_type, eb.name, e.entity_id
+
+                LIMIT %s OFFSET %s
+                """,
+                (version, world_id, entity_type, entity_type, limit, offset),
+            )
+            entities = cursor.fetchall()
+
+            for entity in entities:
+                entity["images"] = entity_images(cursor, entity["entity_id"], version)
+
+    return {"entities": entities, "version": version}

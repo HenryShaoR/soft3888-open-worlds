@@ -994,3 +994,167 @@ async def toggle_like_world(request: Request):
             conn.commit()
 
     return {"liked": is_liked, "likes": like_count}
+
+
+WORKING_VERSION_NAME = "Working draft"
+
+
+@router.patch("/worlds/{world_id}/versions/current")
+@log_endpoint
+@require_session
+async def name_current_version(request: Request):
+    """Name the version that edits have been landing in, then open the next one.
+
+    Edits always write into a world's newest version, so that version is the
+    working copy. Naming it turns the work just done into a checkpoint, and the
+    fresh version created here catches whatever comes next.
+    """
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    version_name = payload.get("version_name")
+    if not isinstance(version_name, str) or not version_name.strip():
+        return JSONResponse(
+            status_code=400,
+            content={"error": "version_name cannot be empty", "field": "version_name"},
+        )
+    version_name = version_name.strip()
+
+    if version_name == WORKING_VERSION_NAME:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": f"'{WORKING_VERSION_NAME}' is reserved for the version in progress",
+                "field": "version_name",
+            },
+        )
+
+    notes = payload.get("notes")
+    if notes is not None and not isinstance(notes, str):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "notes must be a string"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_edit(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to edit this world"},
+                )
+
+            cursor.execute(
+                """
+                SELECT version, version_name
+                FROM versions
+                WHERE world_id = %s
+                ORDER BY version DESC
+                LIMIT 1;
+                """,
+                (world_id,),
+            )
+            working = cursor.fetchone()
+            if not working:
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": "This world has no version to name"},
+                )
+
+            cursor.execute(
+                """
+                SELECT version
+                FROM versions
+                WHERE world_id = %s
+                  AND version_name = %s
+                  AND version <> %s;
+                """,
+                (world_id, version_name, working["version"]),
+            )
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "error": f"Version name '{version_name}' already exists for this world",
+                        "field": "version_name",
+                    },
+                )
+
+            cursor.execute(
+                """
+                UPDATE versions
+                SET version_name = %s,
+                    notes = COALESCE(%s, notes),
+                    edited_at = CURRENT_TIMESTAMP,
+                    edited_by = %s
+                WHERE world_id = %s
+                  AND version = %s
+                RETURNING version, version_name, notes, edited_at, edited_by;
+                """,
+                (version_name, notes, user_id, world_id, working["version"]),
+            )
+            named = cursor.fetchone()
+
+            cursor.execute(
+                """
+                INSERT INTO versions (world_id, version_name, notes, edited_by)
+                VALUES (%s, %s, NULL, %s)
+                RETURNING version, version_name, notes, edited_at, edited_by;
+                """,
+                (world_id, WORKING_VERSION_NAME, user_id),
+            )
+            next_working = cursor.fetchone()
+
+            # patch_world resolves the current blob by exact version, so without a
+            # row of its own the next edit would overwrite the checkpoint instead.
+            cursor.execute(
+                """
+                INSERT INTO worlds_blobs (world_id, version, name, image_hash,
+                                          description, genre, tags, is_private)
+                SELECT %s, %s, wb.name, wb.image_hash, wb.description, wb.genre,
+                       wb.tags, wb.is_private
+                FROM worlds_blobs wb
+                WHERE wb.world_id = %s
+                  AND wb.version <= %s
+                ORDER BY wb.version DESC
+                LIMIT 1;
+                """,
+                (world_id, next_working["version"], world_id, working["version"]),
+            )
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s;
+                """,
+                (world_id,),
+            )
+            conn.commit()
+
+    return {"saved": named, "working": next_working}

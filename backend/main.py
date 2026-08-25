@@ -9,6 +9,7 @@ from endpoint.users import router as users_router
 from endpoint.worlds import router as worlds_router
 from endpoint.images import router as images_router
 from endpoint.recommendations import router as recommendations_router
+from endpoint.entities import router as entities_router
 from database import database, redis
 from utils.logger import log_endpoint
 
@@ -31,6 +32,7 @@ app.include_router(users_router)
 app.include_router(worlds_router)
 app.include_router(images_router)
 app.include_router(recommendations_router)
+app.include_router(entities_router)
 
 @app.get("/health")
 @log_endpoint

@@ -28,6 +28,7 @@ import {
   Calendar,
   FileText,
   CheckCircle2,
+  Loader2,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -36,6 +37,12 @@ import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
+import {
+  ENTITY_TYPES,
+  ENTITY_TYPE_LABELS,
+  entityTypeLabel,
+  type ApiEntity,
+} from "../Components/World/entityConstants";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -60,6 +67,9 @@ export interface ApiWorldDetails {
   updated_at: string;
 }
 
+// Matches WORKING_VERSION_NAME in backend/endpoint/worlds.py
+const WORKING_VERSION_NAME = "Working draft";
+
 export interface ApiWorldVersion {
   version: number;
   version_name: string;
@@ -74,58 +84,6 @@ export interface ApiWorldVersion {
   image_hash?: string | null;
   image_url?: string | null;
 }
-
-export interface EntityItem {
-  id: string;
-  name: string;
-  type: "Character" | "Location" | "Faction" | "Relic" | "Concept";
-  description: string;
-  tags: string[];
-  imageUrl?: string;
-}
-
-const SAMPLE_ENTITIES: EntityItem[] = [
-  {
-    id: "e-1",
-    name: "The Obsidian Citadel",
-    type: "Location",
-    description:
-      "An ancient floating fortress forged from volcanic glass, anchored by ethereal leylines above the cloud sea.",
-    tags: ["Capital", "Fortress", "Ancient"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: "e-2",
-    name: "Archon Valen Thorne",
-    type: "Character",
-    description:
-      "The supreme commander of the Astral Fleet and keeper of the Prime Catalyst, burdened with the realm's prophecy.",
-    tags: ["Leader", "Astral Mage", "Archon"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: "e-3",
-    name: "Concordat of Navigators",
-    type: "Faction",
-    description:
-      "A clandestine guild of spacefarers and rift-walkers who control interstellar slipstream pathways.",
-    tags: ["Guild", "Trade", "Diplomacy"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: "e-4",
-    name: "The Aether Crystal Matrix",
-    type: "Relic",
-    description:
-      "A resonant crystalline core capable of bending gravitational tides and powering entire planetary shields.",
-    tags: ["Artifact", "Energy", "Legendary"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=600&q=80",
-  },
-];
 
 export default function ViewWorldPage() {
   const { worldId } = useParams<{ worldId: string }>();
@@ -150,16 +108,29 @@ export default function ViewWorldPage() {
   const [isLoadingVersions, setIsLoadingVersions] = useState<boolean>(false);
 
   // Interactive UI states
-  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">("lore");
+  const tabQuery = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">(
+    tabQuery === "entities" || tabQuery === "versions" ? tabQuery : "lore"
+  );
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
   // Entities state
-  const [entities] = useState<EntityItem[]>(SAMPLE_ENTITIES);
+  const [entities, setEntities] = useState<ApiEntity[]>([]);
+  const [isLoadingEntities, setIsLoadingEntities] = useState(false);
+  const [entitiesError, setEntitiesError] = useState<string | null>(null);
   const [entitySearch, setEntitySearch] = useState("");
   const [selectedEntityType, setSelectedEntityType] = useState<string>("All");
+
+  // Version control
+  const [isNewVersionOpen, setIsNewVersionOpen] = useState(false);
+  const [isEditNotesOpen, setIsEditNotesOpen] = useState(false);
+  const [versionNameDraft, setVersionNameDraft] = useState("");
+  const [versionNotesDraft, setVersionNotesDraft] = useState("");
+  const [versionNameError, setVersionNameError] = useState("");
+  const [isSavingVersion, setIsSavingVersion] = useState(false);
 
   // Modals
   const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
@@ -236,6 +207,51 @@ export default function ViewWorldPage() {
 
     load();
     loadVersions();
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId, versionQuery, refreshTrigger]);
+
+  // Fetch the entities of whichever version is being viewed
+  useEffect(() => {
+    let ignore = false;
+
+    async function loadEntities() {
+      if (!worldId) return;
+
+      setIsLoadingEntities(true);
+      setEntitiesError(null);
+
+      try {
+        const url = versionQuery
+          ? `${API_URL}/worlds/${worldId}/entities?version=${encodeURIComponent(versionQuery)}`
+          : `${API_URL}/worlds/${worldId}/entities`;
+
+        const response = await fetch(url, { credentials: "include" });
+        if (ignore) return;
+
+        const data = await response.json().catch(() => ({}));
+        if (ignore) return;
+
+        if (!response.ok) {
+          setEntities([]);
+          setEntitiesError(data.error || "Failed to load codex entries");
+          return;
+        }
+
+        setEntities(data.entities ?? []);
+      } catch (err) {
+        if (ignore) return;
+        console.error("Fetch entities error:", err);
+        setEntities([]);
+        setEntitiesError("Network error while loading codex entries");
+      } finally {
+        if (!ignore) setIsLoadingEntities(false);
+      }
+    }
+
+    loadEntities();
+
     return () => {
       ignore = true;
     };
@@ -384,6 +400,113 @@ export default function ViewWorldPage() {
   };
 
 
+  // Edits always land in the newest version, so that one is the working copy.
+  const workingVersion = versionsList[0] ?? null;
+  const savedVersions = versionsList.slice(1);
+
+  // Bump the trailing number: v1.1 -> v1.2, chapter-3 -> chapter-4
+  const bumpVersionName = (name: string) => {
+    const match = name.match(/^(.*?)(\d+)(\D*)$/);
+    if (!match) return `${name}.1`;
+    return `${match[1]}${Number(match[2]) + 1}${match[3]}`;
+  };
+
+  // Name the work just done, not the work to come: carry on from the last
+  // checkpoint, or start at v1.0 when nothing has been saved yet.
+  const suggestVersionName = () => {
+    const lastSaved = savedVersions[0]?.version_name;
+    if (lastSaved) return bumpVersionName(lastSaved);
+    const current = workingVersion?.version_name;
+    return current && current !== WORKING_VERSION_NAME ? current : "v1.0";
+  };
+
+  const openSaveVersion = () => {
+    setVersionNameDraft(suggestVersionName());
+    setVersionNotesDraft(workingVersion?.notes ?? "");
+    setVersionNameError("");
+    setIsNewVersionOpen(true);
+  };
+
+  const submitSaveVersion = async () => {
+    const name = versionNameDraft.trim();
+
+    if (!name) {
+      setVersionNameError("Give this version a name.");
+      return;
+    }
+
+    if (!worldId) return;
+
+    setIsSavingVersion(true);
+    setVersionNameError("");
+
+    try {
+      const response = await fetch(`${API_URL}/worlds/${worldId}/versions/current`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ version_name: name, notes: versionNotesDraft.trim() }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        if (data.field === "version_name") {
+          setVersionNameError(data.error || "That version name cannot be used.");
+          return;
+        }
+        showToast(data.error || "Failed to save the version.", "error");
+        return;
+      }
+
+      setRefreshTrigger((prev) => prev + 1);
+      setIsNewVersionOpen(false);
+      showToast(`Saved as ${name}`, "success");
+    } catch (err) {
+      console.error("Save version error:", err);
+      showToast("Network error while saving the version.", "error");
+    } finally {
+      setIsSavingVersion(false);
+    }
+  };
+
+  const openEditNotes = () => {
+    setVersionNotesDraft(workingVersion?.notes ?? "");
+    setVersionNameError("");
+    setIsEditNotesOpen(true);
+  };
+
+  const submitEditNotes = async () => {
+    if (!worldId) return;
+
+    setIsSavingVersion(true);
+
+    try {
+      const response = await fetch(`${API_URL}/worlds/${worldId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ notes: versionNotesDraft.trim() }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        showToast(data.error || "Failed to save the notes.", "error");
+        return;
+      }
+
+      setRefreshTrigger((prev) => prev + 1);
+      setIsEditNotesOpen(false);
+      showToast("Notes updated", "success");
+    } catch (err) {
+      console.error("Save notes error:", err);
+      showToast("Network error while saving the notes.", "error");
+    } finally {
+      setIsSavingVersion(false);
+    }
+  };
+
   // Filtered Entities
   const filteredEntities = useMemo(() => {
     return entities.filter((item) => {
@@ -392,7 +515,8 @@ export default function ViewWorldPage() {
         item.description.toLowerCase().includes(entitySearch.toLowerCase()) ||
         item.tags.some((t) => t.toLowerCase().includes(entitySearch.toLowerCase()));
 
-      const matchesType = selectedEntityType === "All" || item.type === selectedEntityType;
+      const matchesType =
+        selectedEntityType === "All" || item.entity_type === selectedEntityType;
 
       return matchesSearch && matchesType;
     });
@@ -804,8 +928,8 @@ export default function ViewWorldPage() {
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {entities.slice(0, 2).map((entity) => (
                     <div
-                      key={entity.id}
-                      onClick={() => navigate(`/worlds/${worldId}/entities/${entity.id}`)}
+                      key={entity.entity_id}
+                      onClick={() => navigate(`/worlds/${worldId}/entities/${entity.entity_id}`)}
                       className="group rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 hover:border-[#8d74ff]/30 hover:bg-white/[0.04] transition-all cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-2 mb-2">
@@ -813,7 +937,7 @@ export default function ViewWorldPage() {
                           {entity.name}
                         </h4>
                         <Badge variant="purple" size="sm">
-                          {entity.type}
+                          {entityTypeLabel(entity.entity_type)}
                         </Badge>
                       </div>
                       <p className="text-xs text-[#a5a2b5] line-clamp-2 leading-relaxed">
@@ -974,7 +1098,7 @@ export default function ViewWorldPage() {
 
               {/* Entity Type Filter Tabs + Add Button */}
               <div className="flex flex-wrap items-center gap-2">
-                {["All", "Character", "Location", "Faction", "Relic"].map((type) => (
+                {(["All", ...ENTITY_TYPES] as const).map((type) => (
                   <button
                     key={type}
                     onClick={() => setSelectedEntityType(type)}
@@ -983,7 +1107,7 @@ export default function ViewWorldPage() {
                       : "bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white border border-white/[0.08]"
                       }`}
                   >
-                    {type}
+                    {type === "All" ? "All" : ENTITY_TYPE_LABELS[type]}
                   </button>
                 ))}
 
@@ -1001,22 +1125,45 @@ export default function ViewWorldPage() {
             </div>
 
             {/* Entities Grid */}
-            {filteredEntities.length === 0 ? (
+            {isLoadingEntities ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#8d74ff] mb-3" />
+                <p className="text-xs text-[#8c909f]">Loading codex entries…</p>
+              </div>
+            ) : entitiesError ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-red-400/20 bg-red-500/[0.04] py-16 text-center">
+                <Layers className="h-10 w-10 text-red-300/60 mb-3" />
+                <h3 className="text-base font-bold text-white">Could not load entries</h3>
+                <p className="text-xs text-red-200/70 mt-1 max-w-sm">{entitiesError}</p>
+              </div>
+            ) : filteredEntities.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
                 <Layers className="h-10 w-10 text-[#7d8294] mb-3" />
-                <h3 className="text-base font-bold text-white">No Codex Entries Found</h3>
+                <h3 className="text-base font-bold text-white">
+                  {entities.length === 0 ? "No Codex Entries Yet" : "No Codex Entries Found"}
+                </h3>
                 <p className="text-xs text-[#8c909f] mt-1 max-w-sm">
-                  No entities match your search criteria. Try modifying your search term or add a new entry.
+                  {entities.length === 0
+                    ? "This realm has no entities yet. Add the first character, location or faction."
+                    : "No entities match your search criteria. Try modifying your search term or add a new entry."}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {filteredEntities.map((entity) => (
                   <div
-                    key={entity.id}
-                    onClick={() => navigate(`/worlds/${worldId}/entities/${entity.id}`)}
+                    key={entity.entity_id}
+                    onClick={() => navigate(`/worlds/${worldId}/entities/${entity.entity_id}`)}
                     className="group relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#121622]/90 p-5 shadow-lg backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-[#8d74ff]/40 hover:shadow-[0_16px_40px_rgba(141,116,255,0.15)] cursor-pointer"
                   >
+                    {entity.images.length > 0 && (
+                      <img
+                        src={entity.images[0].image_url}
+                        alt={entity.images[0].alt ?? ""}
+                        className="mb-4 h-32 w-full rounded-xl object-cover"
+                      />
+                    )}
+
                     {/* Entity Card Header */}
                     <div className="flex items-start justify-between gap-3 mb-3">
                       <div className="min-w-0 flex-1">
@@ -1025,11 +1172,11 @@ export default function ViewWorldPage() {
                         </h4>
                         <span className="text-[11px] text-[#8e92a2] flex items-center gap-1 mt-0.5">
                           <MapPin className="h-3 w-3 text-[#8d74ff]" />
-                          <span>{entity.type}</span>
+                          <span>{entityTypeLabel(entity.entity_type)}</span>
                         </span>
                       </div>
                       <Badge variant="purple" size="sm">
-                        {entity.type}
+                        {entityTypeLabel(entity.entity_type)}
                       </Badge>
                     </div>
 
@@ -1095,6 +1242,46 @@ export default function ViewWorldPage() {
                   </Button>
                 </div>
               </div>
+
+              {/* Working version panel */}
+              {isCreator && workingVersion && (
+                <div className="mt-5 flex flex-col gap-4 rounded-xl border border-[#8d74ff]/20 bg-[#8d74ff]/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <GitBranch className="h-3.5 w-3.5 text-[#8d74ff]" />
+                      <span className="text-xs font-semibold text-white">
+                        Unsaved changes
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#9c99ad]">
+                      {workingVersion.notes ||
+                        "Edits to lore, metadata and codex entries are collected here."}
+                    </p>
+                    <p className="mt-1.5 text-[11px] text-[#7d8294]">
+                      Save them as a version to turn them into a checkpoint you can return to.
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={openEditNotes}
+                      leftIcon={<FileText className="h-3.5 w-3.5" />}
+                    >
+                      Edit notes
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={openSaveVersion}
+                      leftIcon={<Check className="h-3.5 w-3.5" />}
+                    >
+                      Save as version
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Loading Skeleton */}
@@ -1269,6 +1456,116 @@ export default function ViewWorldPage() {
       {/* ========================================================================= */}
       {/* 3. MODALS (LIGHTBOX, DELETE, ADD ENTITY, ENTITY DETAIL)                   */}
       {/* ========================================================================= */}
+
+      {/* Version Control Modals */}
+      <>
+        <Modal
+          isOpen={isNewVersionOpen}
+          onClose={() => setIsNewVersionOpen(false)}
+          title="Save as version"
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-[#9c99ad]">
+              Everything you have changed so far is recorded under this name. Edits you
+              make afterwards start collecting again, ready for the next version.
+            </p>
+
+            <div>
+              <label
+                htmlFor="new-version-name"
+                className="mb-2 block text-xs font-semibold text-white"
+              >
+                Version name
+              </label>
+              <input
+                id="new-version-name"
+                value={versionNameDraft}
+                onChange={(event) => {
+                  setVersionNameDraft(event.target.value);
+                  setVersionNameError("");
+                }}
+                placeholder="v1.1"
+                className="w-full rounded-xl border border-white/10 bg-[#121622] px-4 py-2.5 text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]"
+              />
+              {versionNameError && (
+                <p className="mt-2 text-xs text-rose-300">{versionNameError}</p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="new-version-notes"
+                className="mb-2 block text-xs font-semibold text-white"
+              >
+                Notes
+              </label>
+              <textarea
+                id="new-version-notes"
+                value={versionNotesDraft}
+                onChange={(event) => setVersionNotesDraft(event.target.value)}
+                rows={4}
+                placeholder="What changed in this version?"
+                className="w-full resize-y rounded-xl border border-white/10 bg-[#121622] px-4 py-2.5 text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-white/[0.06] pt-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsNewVersionOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={submitSaveVersion}
+                isLoading={isSavingVersion}
+              >
+                Save version
+              </Button>
+            </div>
+          </div>
+        </Modal>
+
+        <Modal
+          isOpen={isEditNotesOpen}
+          onClose={() => setIsEditNotesOpen(false)}
+          title="Notes for the unsaved changes"
+          maxWidth="md"
+        >
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-[#9c99ad]">
+              Only the notes change. To turn these changes into a checkpoint, use
+              Save as version instead.
+            </p>
+
+            <textarea
+              value={versionNotesDraft}
+              onChange={(event) => setVersionNotesDraft(event.target.value)}
+              rows={5}
+              placeholder="What changed in this version?"
+              className="w-full resize-y rounded-xl border border-white/10 bg-[#121622] px-4 py-2.5 text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]"
+            />
+
+            <div className="flex justify-end gap-2 border-t border-white/[0.06] pt-4">
+              <Button variant="ghost" size="sm" onClick={() => setIsEditNotesOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={submitEditNotes}
+                isLoading={isSavingVersion}
+              >
+                Save notes
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      </>
 
       {/* Lightbox Cover Art Modal */}
       {isImageLightboxOpen && world.image_url && (
