@@ -46,10 +46,38 @@ interface ApiWorldData {
 
 const SORT_PRESETS = [
   "All",
+  "For You",
   "Trending",
   "Recently Updated",
   "Most Liked",
 ];
+
+// Ranking lives in the API so a preset is just the order_by it maps to.
+const SORT_ORDER_BY: Record<string, string[]> = {
+  "All": [],
+  "For You": ["affinity"],
+  "Trending": ["trending"],
+  "Recently Updated": ["updated_at"],
+  "Most Liked": ["likes"],
+};
+
+const EXPLORE_PAGE_SIZE = 50;
+
+function mergeTags(previous: string[], worlds: WorldItem[]): string[] {
+  const tagSet = new Set(previous);
+  const before = tagSet.size;
+
+  worlds.forEach((w) => {
+    if (w.category) tagSet.add(w.category);
+    if (Array.isArray(w.tags)) {
+      w.tags.forEach((t) => {
+        if (t && t.trim()) tagSet.add(t.trim());
+      });
+    }
+  });
+
+  return tagSet.size === before ? previous : Array.from(tagSet);
+}
 
 const PREDEFINED_TAGS = [
   "Fantasy",
@@ -255,11 +283,48 @@ export default function HomePage() {
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
   const [allWorlds, setAllWorlds] = useState<WorldItem[]>([]);
   const [myWorlds, setMyWorlds] = useState<WorldItem[]>([]);
-  const [isLoadingAllWorlds, setIsLoadingAllWorlds] = useState(true);
+  // Grows as responses arrive and never shrinks: filtering by one tag narrows
+  // the results, and the dropdown must not narrow with them or there would be
+  // no way back to the other tags.
+  const [seenTags, setSeenTags] = useState<string[]>([]);
+  const [loadedExploreQuery, setLoadedExploreQuery] = useState<string | null>(null);
   const [isLoadingMyWorlds, setIsLoadingMyWorlds] = useState(true);
   const [likingWorldIds, setLikingWorldIds] = useState<Set<string>>(new Set());
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+
+  // Affinity is built from what this viewer has opened, so a guest has nothing
+  // to rank by. Derived rather than corrected in an effect, so logging out
+  // cannot leave a preset selected that no longer applies.
+  const canPersonalise = Boolean(user?.user_id) && !user?.is_guest;
+  const visiblePresets = useMemo(
+    () =>
+      canPersonalise
+        ? SORT_PRESETS
+        : SORT_PRESETS.filter((preset) => preset !== "For You"),
+    [canPersonalise],
+  );
+  const activeFilter = visiblePresets.includes(selectedFilter)
+    ? selectedFilter
+    : "All";
+
+  const exploreQuery = useMemo(() => {
+    const params = new URLSearchParams({
+      max_results: String(EXPLORE_PAGE_SIZE),
+    });
+
+    const orderBy = SORT_ORDER_BY[activeFilter] ?? [];
+    if (orderBy.length) {
+      params.set("order_by", JSON.stringify(orderBy));
+    }
+    if (selectedTag !== "All") {
+      params.set("tags", JSON.stringify([selectedTag]));
+    }
+
+    return params.toString();
+  }, [activeFilter, selectedTag]);
+
+  const isLoadingAllWorlds = loadedExploreQuery !== exploreQuery;
 
   // FIXME: use /users/{userId}/world-count
   const activeWorldsCount = useMemo(
@@ -297,21 +362,31 @@ export default function HomePage() {
   }, [navigate, showToast, user?.user_id]);
 
   useEffect(() => {
-    fetch(`${API_URL}/worlds`, {
+    let ignore = false;
+
+    fetch(`${API_URL}/worlds?${exploreQuery}`, {
       credentials: "include",
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => {
-        const worlds = (data["worlds"] as ApiWorldData[]) || [];
-        setAllWorlds(worlds.map(formatWorld));
+        if (ignore) return;
+        const worlds = ((data["worlds"] as ApiWorldData[]) || []).map(formatWorld);
+        setAllWorlds(worlds);
+        setSeenTags((previous) => mergeTags(previous, worlds));
       })
       .catch((err) => {
+        if (ignore) return;
         console.error("Failed to load explore worlds:", err);
+        setAllWorlds([]);
       })
       .finally(() => {
-        setIsLoadingAllWorlds(false);
+        if (!ignore) setLoadedExploreQuery(exploreQuery);
       });
-  }, [API_URL]);
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, exploreQuery]);
 
   useEffect(() => {
     if (!user?.user_id) return;
@@ -335,51 +410,13 @@ export default function HomePage() {
   const isMyWorldsLoading = isLoading || (!!user?.user_id && isLoadingMyWorlds);
 
   // Dynamic available tags extracted from all worlds plus predefined list
-  const availableTags = useMemo(() => {
-    const tagSet = new Set<string>(PREDEFINED_TAGS);
-    allWorlds.forEach((w) => {
-      if (w.category) tagSet.add(w.category);
-      if (Array.isArray(w.tags)) {
-        w.tags.forEach((t) => {
-          if (t && t.trim()) tagSet.add(t.trim());
-        });
-      }
-    });
-    return Array.from(tagSet);
-  }, [allWorlds]);
+  const availableTags = useMemo(
+    () => Array.from(new Set([...PREDEFINED_TAGS, ...seenTags])),
+    [seenTags],
+  );
 
-  // Filtered and sorted worlds for Explore section
-  const exploreWorlds = useMemo(() => {
-    let list = [...allWorlds];
-
-    // 1. Tag / Genre filter from dropdown
-    if (selectedTag !== "All") {
-      list = list.filter(
-        (w) =>
-          w.category.toLowerCase() === selectedTag.toLowerCase() ||
-          w.tags.some((t) => t.toLowerCase() === selectedTag.toLowerCase()),
-      );
-    }
-
-    // 2. Preset sort ordering
-    if (selectedFilter === "Recently Updated") {
-      list.sort((a, b) => {
-        const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime();
-        const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime();
-        return timeB - timeA; // newest to oldest
-      });
-    } else if (selectedFilter === "Most Liked") {
-      list.sort((a, b) => b.likes - a.likes);
-    } else if (selectedFilter === "Trending") {
-      list.sort((a, b) => {
-        const viewsA = parseFloat(a.views) || 0;
-        const viewsB = parseFloat(b.views) || 0;
-        return (b.likes * 2 + viewsB) - (a.likes * 2 + viewsA);
-      });
-    }
-
-    return list;
-  }, [allWorlds, selectedTag, selectedFilter]);
+  // Already filtered and ranked by the API
+  const exploreWorlds = allWorlds;
 
   // Toggle World Like
   const handleToggleLike = useCallback(
@@ -577,8 +614,8 @@ export default function HomePage() {
         <div className="mt-6 flex flex-wrap items-center gap-3">
           {/* Sort Presets */}
           <div className="flex flex-wrap items-center gap-2">
-            {SORT_PRESETS.map((filter) => {
-              const isActive = selectedFilter === filter;
+            {visiblePresets.map((filter) => {
+              const isActive = activeFilter === filter;
               return (
                 <button
                   key={filter}

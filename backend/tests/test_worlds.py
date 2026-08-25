@@ -525,6 +525,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
             "",      # genre default %s
             "[]",    # tags JSON default
             "[]",    # tags JSON default
+            "[]",    # tags JSON matched against genre
             10,      # max_results default
             0,       # offset default
         )
@@ -567,6 +568,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
             "Eldoria",
             "Fantasy",
             "Fantasy",
+            '["Magic", "High Magic"]',
             '["Magic", "High Magic"]',
             '["Magic", "High Magic"]',
             50,

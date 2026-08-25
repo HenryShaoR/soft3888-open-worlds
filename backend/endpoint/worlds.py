@@ -1003,6 +1003,7 @@ async def get_worlds(request: Request):
                 OR wb.tags ?| ARRAY(
                     SELECT jsonb_array_elements_text(%s::jsonb)
                              )
+                OR wb.genre IN (SELECT jsonb_array_elements_text(%s::jsonb))
             )
         {}
 
@@ -1058,6 +1059,7 @@ async def get_worlds(request: Request):
         keyword,
         genre,
         genre,
+        json.dumps(tags),
         json.dumps(tags),
         json.dumps(tags),
         *(
