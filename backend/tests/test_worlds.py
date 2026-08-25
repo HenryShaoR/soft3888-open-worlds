@@ -221,7 +221,6 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response["world"]["views"], 11)
         self.assertEqual(response["world"]["creator_username"], "alice")
-        self.assertEqual(len(cursor.queries), 2)
         sql_query, params = cursor.queries[0]
         self.assertIn("creator_username", sql_query)
         self.assertIn("LEFT JOIN users", sql_query)
@@ -232,6 +231,14 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("UPDATE worlds", update_query)
         self.assertIn("SET views = views + 1", update_query)
         self.assertEqual(update_params, (42,))
+
+        # Browsing history feeds tag affinity; worlds_viewers grants access to
+        # private worlds and must never be written by simply reading one.
+        history_query, history_params = cursor.queries[2]
+        self.assertIn("INSERT INTO worlds_view_history", history_query)
+        self.assertNotIn("worlds_viewers", history_query)
+        self.assertEqual(history_params, (42, 1))
+
         self.assertEqual(connection.commit_count, 1)
 
     async def test_get_world_with_version_query_param_int(self):
@@ -501,7 +508,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("FROM worlds w", sql_query)
         self.assertIn("relevance", sql_query)
         self.assertIn("similarity(wb.name", sql_query)
-        self.assertIn("ORDER BY relevance, likes DESC", sql_query)
+        self.assertIn("ORDER BY relevance DESC, likes DESC", sql_query)
         self.assertIn("LIMIT %s OFFSET %s", sql_query)
 
         expected_params = (
@@ -519,6 +526,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
             "",      # genre default %s
             "[]",    # tags JSON default
             "[]",    # tags JSON default
+            "[]",    # tags JSON matched against genre
             10,      # max_results default
             0,       # offset default
         )
@@ -546,7 +554,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 1)
         sql_query, params = cursor.queries[0]
 
-        self.assertIn("ORDER BY w.views, likes ASC", sql_query)
+        self.assertIn("ORDER BY w.views ASC, likes ASC", sql_query)
 
         expected_params = (
             3,
@@ -561,6 +569,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
             "Eldoria",
             "Fantasy",
             "Fantasy",
+            '["Magic", "High Magic"]',
             '["Magic", "High Magic"]',
             '["Magic", "High Magic"]',
             50,
