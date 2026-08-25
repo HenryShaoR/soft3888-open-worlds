@@ -137,10 +137,8 @@ class TrendingTest(unittest.IsolatedAsyncioTestCase):
         result = await self._call(user_id=42)
 
         query, params = result.cursor.queries[0]
-        self.assertIn("NOT w.is_private", query)
-        self.assertIn("worlds_collaborators", query)
+        self.assertIn("can_view(w.world_id, %s)", query)
         self.assertEqual(params[0], 42)
-        self.assertEqual(params[1], 42)
 
     async def test_ranking_favours_engagement_over_raw_views(self):
         query, _ = (await self._call()).cursor.queries[0]
@@ -170,7 +168,17 @@ class TrendingTest(unittest.IsolatedAsyncioTestCase):
         """A plain join on both likes and comments would multiply the rows."""
         query, _ = (await self._call()).cursor.queries[0]
 
-        self.assertEqual(query.count("LEFT JOIN LATERAL"), 2)
+        self.assertIn("FROM worlds_likes wl WHERE wl.world_id = w.world_id ) likes", query)
+        self.assertIn("FROM worlds_comments wc WHERE wc.world_id = w.world_id ) comments", query)
+
+    async def test_content_comes_from_the_latest_version(self):
+        """Names and tags live in worlds_blobs now, one row per version."""
+        query, _ = (await self._call()).cursor.queries[0]
+
+        self.assertIn("FROM versions v", query)
+        self.assertIn("ORDER BY v.version DESC", query)
+        self.assertIn("FROM worlds_blobs wb", query)
+        self.assertIn("wb.version <= v.version", query)
 
 
 class SimilarTest(unittest.IsolatedAsyncioTestCase):
@@ -204,8 +212,8 @@ class SimilarTest(unittest.IsolatedAsyncioTestCase):
         result = await self._call(results=[None], user_id=9)
 
         query, params = result.cursor.queries[0]
-        self.assertIn("NOT w.is_private", query)
-        self.assertEqual(params, (7, 9, 9))
+        self.assertIn("can_view(w.world_id, %s)", query)
+        self.assertEqual(params, (7, 9))
 
     async def test_returns_matches_for_a_visible_world(self):
         rows = [{"world_id": 2, "name": "Neon", "similarity": 3}]
@@ -254,14 +262,13 @@ class SimilarTest(unittest.IsolatedAsyncioTestCase):
         )
 
         query, _ = result.cursor.queries[1]
-        self.assertIn("HAVING", query)
-        self.assertIn("> 0", query)
+        self.assertIn(") > 0", query)
 
     async def test_an_empty_genre_never_scores_a_match(self):
         result = await self._call(results=[{"genre": "", "tags": []}, []])
 
         query, _ = result.cursor.queries[1]
-        self.assertIn("WHEN %s <> '' AND w.genre = %s", query)
+        self.assertIn("WHEN %s <> '' AND wb.genre = %s", query)
 
     async def test_similar_results_respect_visibility_too(self):
         result = await self._call(
@@ -269,8 +276,8 @@ class SimilarTest(unittest.IsolatedAsyncioTestCase):
         )
 
         query, params = result.cursor.queries[1]
-        self.assertIn("worlds_collaborators", query)
-        self.assertEqual(params.count(9), 2)
+        self.assertIn("can_view(w.world_id, %s)", query)
+        self.assertEqual(params.count(9), 1)
 
     async def test_limit_defaults_and_caps(self):
         default = await self._call(results=[{"genre": "a", "tags": []}, []])

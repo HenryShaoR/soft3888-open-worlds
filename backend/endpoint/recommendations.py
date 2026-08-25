@@ -23,14 +23,33 @@ DEFAULT_SIMILAR_LIMIT = 6
 MAX_LIMIT = 50
 
 
-VISIBLE_TO_USER = """
+LATEST_BLOB = """
+    LEFT JOIN LATERAL (
+        SELECT v.version
+        FROM versions v
+        WHERE v.world_id = w.world_id
+        ORDER BY v.version DESC
+        LIMIT 1
+    ) v ON TRUE
+
+    LEFT JOIN LATERAL (
+        SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash
+        FROM worlds_blobs wb
+        WHERE wb.world_id = w.world_id
+          AND wb.version <= v.version
+        ORDER BY wb.version DESC
+        LIMIT 1
+    ) wb ON TRUE
+
+    LEFT JOIN images img
+              ON img.image_hash = wb.image_hash
+"""
+
+TAG_OVERLAP = """
     (
-        NOT w.is_private
-        OR w.creator_id = %s
-        OR EXISTS (SELECT 1
-                   FROM worlds_collaborators wc
-                   WHERE wc.world_id = w.world_id
-                     AND wc.user_id = %s)
+        SELECT COUNT(*)
+        FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::jsonb)) AS t(tag)
+        WHERE t.tag IN (SELECT jsonb_array_elements_text(%s::jsonb))
     )
 """
 
@@ -63,15 +82,15 @@ async def trending_worlds(request: Request):
 
     query = f"""
         SELECT w.world_id,
-               w.name,
-               w.description,
-               w.genre,
-               w.tags,
-               w.image_url,
                w.creator_id,
                u.username,
                w.views,
                w.created_at,
+               wb.name,
+               wb.description,
+               wb.genre,
+               wb.tags,
+               img.image_url,
                likes.count AS likes,
                comments.count AS comments,
                (
@@ -97,11 +116,13 @@ async def trending_worlds(request: Request):
 
                  LEFT JOIN LATERAL (
             SELECT COUNT(*) AS count
-            FROM worlds_comments wc2
-            WHERE wc2.world_id = w.world_id
+            FROM worlds_comments wc
+            WHERE wc.world_id = w.world_id
             ) comments ON TRUE
 
-        WHERE {VISIBLE_TO_USER}
+        {LATEST_BLOB}
+
+        WHERE can_view(w.world_id, %s)
 
         ORDER BY score DESC, w.created_at DESC
 
@@ -110,7 +131,7 @@ async def trending_worlds(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute(query, (user_id, user_id, limit, offset))
+            cursor.execute(query, (user_id, limit, offset))
             worlds = cursor.fetchall()
 
     return {"worlds": worlds}
@@ -135,12 +156,13 @@ async def similar_worlds(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 f"""
-                SELECT w.genre, w.tags
+                SELECT wb.genre, wb.tags
                 FROM worlds w
+                {LATEST_BLOB}
                 WHERE w.world_id = %s
-                  AND {VISIBLE_TO_USER}
+                  AND can_view(w.world_id, %s)
                 """,
-                (world_id, user_id, user_id),
+                (world_id, user_id),
             )
             source = cursor.fetchone()
 
@@ -156,33 +178,27 @@ async def similar_worlds(request: Request):
                 tags = json.loads(tags)
             tags = json.dumps(tags or [])
 
+            similarity = f"""
+                CASE
+                    WHEN %s <> '' AND wb.genre = %s THEN {GENRE_MATCH_SCORE}
+                    ELSE 0
+                END
+                + {TAG_OVERLAP}
+            """
+
             cursor.execute(
                 f"""
                 SELECT w.world_id,
-                       w.name,
-                       w.description,
-                       w.genre,
-                       w.tags,
-                       w.image_url,
                        w.creator_id,
                        u.username,
                        w.views,
+                       wb.name,
+                       wb.description,
+                       wb.genre,
+                       wb.tags,
+                       img.image_url,
                        likes.count AS likes,
-                       (
-                           CASE
-                               WHEN %s <> '' AND w.genre = %s
-                                   THEN {GENRE_MATCH_SCORE}
-                               ELSE 0
-                           END
-                           + (
-                               SELECT COUNT(*)
-                               FROM jsonb_array_elements_text(
-                                        COALESCE(w.tags, '[]'::jsonb)) AS t(tag)
-                               WHERE t.tag IN (
-                                   SELECT jsonb_array_elements_text(%s::jsonb)
-                               )
-                           )
-                       ) AS similarity
+                       ({similarity}) AS similarity
 
                 FROM worlds w
 
@@ -195,25 +211,11 @@ async def similar_worlds(request: Request):
                     WHERE wl.world_id = w.world_id
                     ) likes ON TRUE
 
+                {LATEST_BLOB}
+
                 WHERE w.world_id <> %s
-                  AND {VISIBLE_TO_USER}
-
-                GROUP BY w.world_id, u.username, likes.count
-
-                HAVING (
-                    CASE
-                        WHEN %s <> '' AND w.genre = %s THEN {GENRE_MATCH_SCORE}
-                        ELSE 0
-                    END
-                    + (
-                        SELECT COUNT(*)
-                        FROM jsonb_array_elements_text(
-                                 COALESCE(w.tags, '[]'::jsonb)) AS t(tag)
-                        WHERE t.tag IN (
-                            SELECT jsonb_array_elements_text(%s::jsonb)
-                        )
-                    )
-                ) > 0
+                  AND can_view(w.world_id, %s)
+                  AND ({similarity}) > 0
 
                 ORDER BY similarity DESC, likes.count DESC, w.views DESC
 
@@ -224,7 +226,6 @@ async def similar_worlds(request: Request):
                     genre,
                     tags,
                     world_id,
-                    user_id,
                     user_id,
                     genre,
                     genre,
