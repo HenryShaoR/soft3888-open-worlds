@@ -9,7 +9,6 @@ import {
   Maximize2,
   Sparkles,
   BookOpen,
-  Image as ImageIcon,
   Compass,
   RefreshCw,
   GitBranch,
@@ -17,7 +16,7 @@ import {
   Copy,
 } from "lucide-react";
 
-import { useToast } from "../Context";
+import { useToast, useAuth } from "../Context";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
@@ -29,6 +28,7 @@ import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
 import { HistoricalSnapshotBanner } from "../Components/World/HistoricalSnapshotBanner";
 import { VersionTabHeader } from "../Components/World/VersionTabHeader";
 import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
+import { WorldCard } from "../Components/World/WorldCard";
 import {
   entityTypeLabel,
   entityTypeBadgeVariant,
@@ -59,6 +59,7 @@ export default function ViewEntityPage() {
 
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user } = useAuth();
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -70,11 +71,15 @@ export default function ViewEntityPage() {
   // Data states
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
-  const [siblingEntities, setSiblingEntities] = useState<ApiEntity[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  // Host Realm Like / Favorite State
+  const [isLiked, setIsLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  const [isLiking, setIsLiking] = useState(false);
 
   // Entity Version History State
   const [entityVersions, setEntityVersions] = useState<ApiEntityVersion[]>([]);
@@ -87,10 +92,47 @@ export default function ViewEntityPage() {
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string>("");
   const [isCopied, setIsCopied] = useState(false);
 
+  // Entity creator display name (author of the entity)
+  const entityCreatorDisplayName = useMemo(() => {
+    if (entity?.creator_username) return entity.creator_username;
+    if (entity?.creator_id) return `Creator #${entity.creator_id}`;
+    if (entityVersions[0]?.edited_by_username) return entityVersions[0].edited_by_username;
+    if (world?.creator_username) return world.creator_username;
+    return "Creator";
+  }, [entity?.creator_username, entity?.creator_id, entityVersions, world?.creator_username]);
+
+  // World creator display name (architect of the host realm)
+  const worldCreatorDisplayName = useMemo(() => {
+    if (!world) return "Creator";
+    if (world.creator_username) return world.creator_username;
+    if (world.creator_id) return `Creator #${world.creator_id}`;
+    return "Creator";
+  }, [world]);
+
+  const parsedWorldTags = useMemo(() => {
+    if (!world) return [];
+    if (Array.isArray(world.tags)) return world.tags;
+    if (typeof world.tags === "string") {
+      try {
+        return JSON.parse(world.tags);
+      } catch {
+        return [world.tags];
+      }
+    }
+    return [];
+  }, [world]);
+
+  const badgeVariant = useMemo(() => {
+    return entityTypeBadgeVariant(entity?.entity_type || "");
+  }, [entity?.entity_type]);
+
+  const activeImage = entity?.images?.[activeImageIndex] ?? entity?.images?.[0];
+  const heroBackgroundImg = activeImage?.image_url || world?.image_url || null;
+
   const requestKey = `${worldId}/${entityId}/${versionQuery ?? ""}/${refreshTrigger}`;
   const isLoading = loadedFor !== requestKey;
 
-  // Fetch Entity, World, and Sibling Entities
+  // Fetch Entity and World
   useEffect(() => {
     let ignore = false;
     if (!worldId || !entityId) return;
@@ -103,16 +145,11 @@ export default function ViewEntityPage() {
       ? `${API_URL}/worlds/${worldId}?version=${encodeURIComponent(versionQuery)}`
       : `${API_URL}/worlds/${worldId}`;
 
-    const siblingsUrl = versionQuery
-      ? `${API_URL}/worlds/${worldId}/entities?version=${encodeURIComponent(versionQuery)}&limit=6`
-      : `${API_URL}/worlds/${worldId}/entities?limit=6`;
-
     Promise.all([
       fetch(entityUrl, { credentials: "include" }),
       fetch(worldUrl, { credentials: "include" }),
-      fetch(siblingsUrl, { credentials: "include" }),
     ])
-      .then(async ([entityRes, worldRes, siblingsRes]) => {
+      .then(async ([entityRes, worldRes]) => {
         if (ignore) return;
 
         const entityData = await entityRes.json().catch(() => ({}));
@@ -132,15 +169,9 @@ export default function ViewEntityPage() {
           const worldData = await worldRes.json().catch(() => ({}));
           const loadedWorld = worldData.world as ApiWorldDetails;
           setWorld(loadedWorld);
+          setIsLiked(Boolean(loadedWorld?.is_liked));
+          setLikeCount(Number(loadedWorld?.likes || 0));
           setCanEdit(Boolean(loadedWorld?.can_edit) && !versionQuery);
-        }
-
-        if (siblingsRes.ok) {
-          const siblingsData = await siblingsRes.json().catch(() => ({}));
-          const list = (siblingsData.entities as ApiEntity[]) ?? [];
-          setSiblingEntities(
-            list.filter((item) => String(item.entity_id) !== String(entityId))
-          );
         }
       })
       .catch((err) => {
@@ -191,11 +222,6 @@ export default function ViewEntityPage() {
     };
   }, [API_URL, worldId, entityId, refreshTrigger]);
 
-  const activeImage = useMemo(() => {
-    if (!entity?.images || entity.images.length === 0) return null;
-    return entity.images[activeImageIndex] || entity.images[0];
-  }, [entity?.images, activeImageIndex]);
-
   // Share action
   const handleShare = async () => {
     const shareUrl = new URL(window.location.href);
@@ -219,6 +245,60 @@ export default function ViewEntityPage() {
   const handleOpenLightbox = (url: string) => {
     setLightboxImageUrl(url);
     setIsLightboxOpen(true);
+  };
+
+  // Like action for Host Realm
+  const handleToggleLike = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+
+    if (!user || user.is_guest) {
+      showToast("Please log in to favorite this realm", "info");
+      return;
+    }
+
+    if (isLiking || !worldId || !world) return;
+
+    const previousLiked = isLiked;
+    const previousLikeCount = likeCount;
+    const nextLiked = !previousLiked;
+    const nextLikeCount = nextLiked
+      ? previousLikeCount + 1
+      : Math.max(0, previousLikeCount - 1);
+
+    setIsLiked(nextLiked);
+    setLikeCount(nextLikeCount);
+    setWorld((prev) => (prev ? { ...prev, is_liked: nextLiked, likes: nextLikeCount } : prev));
+    showToast(
+      nextLiked ? "Realm added to your favorites! ✨" : "Removed from liked realms",
+      nextLiked ? "success" : "info"
+    );
+
+    setIsLiking(true);
+
+    try {
+      const response = await fetch(`${API_URL}/worlds/${worldId}/like`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Server responded with status ${response.status}`);
+      }
+
+      const data = await response.json();
+      setIsLiked(Boolean(data.liked));
+      setLikeCount(Number(data.likes));
+      setWorld((prev) => (prev ? { ...prev, is_liked: Boolean(data.liked), likes: Number(data.likes) } : prev));
+    } catch (err) {
+      console.error("Like world error:", err);
+      setIsLiked(previousLiked);
+      setLikeCount(previousLikeCount);
+      setWorld((prev) => (prev ? { ...prev, is_liked: previousLiked, likes: previousLikeCount } : prev));
+      showToast(`Failed to ${previousLiked ? "unlike" : "like"} realm`, "error");
+    } finally {
+      setIsLiking(false);
+    }
   };
 
   // Loading Skeleton State
@@ -247,6 +327,10 @@ export default function ViewEntityPage() {
           </div>
           <div className="lg:col-span-3 space-y-6">
             <div className="h-80 w-full rounded-2xl bg-white/[0.04] animate-pulse" />
+            <div className="space-y-2 pt-2">
+              <div className="h-4 w-24 rounded bg-white/10 animate-pulse" />
+              <div className="h-64 sm:h-72 w-full rounded-2xl bg-white/[0.04] animate-pulse" />
+            </div>
           </div>
         </div>
       </div>
@@ -289,9 +373,6 @@ export default function ViewEntityPage() {
       </div>
     );
   }
-
-  const badgeVariant = entityTypeBadgeVariant(entity.entity_type);
-  const heroBackgroundImg = activeImage?.image_url || world?.image_url || null;
 
   return (
     <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-8">
@@ -398,16 +479,17 @@ export default function ViewEntityPage() {
                 {entity.name}
               </h1>
 
-              {world && (
-                <div className="flex items-center gap-2 font-medium">
+              {/* Creator & Host Realm Info */}
+              <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+                <div className="flex items-center gap-2">
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-[11px] font-bold text-white shadow-sm">
-                    {world.name.charAt(0).toUpperCase()}
+                    {entityCreatorDisplayName.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-[#e2deef]">
-                    part of <Link to={`/worlds/${worldId}`} className="text-white hover:text-[#c7abff] font-semibold transition-colors">{world.name}</Link>
+                    by <span className="font-semibold text-white">{entityCreatorDisplayName}</span>
                   </span>
                 </div>
-              )}
+              </div>
 
               {/* Tags Pills */}
               {entity.tags && entity.tags.length > 0 && (
@@ -542,90 +624,6 @@ export default function ViewEntityPage() {
                   )}
                 </div>
               </Card>
-
-              {/* Visual Gallery Card */}
-              {entity.images && entity.images.length > 0 && (
-                <Card
-                  title="Visual Gallery"
-                  subtitle="Concept art, portraits, maps, and visual illustrations."
-                  icon={<ImageIcon className="h-4 w-4 text-[#00b4d8]" />}
-                  action={
-                    <span className="text-xs font-semibold text-[#8b8f9e]">
-                      {entity.images.length} {entity.images.length === 1 ? "Artwork" : "Artworks"}
-                    </span>
-                  }
-                >
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                    {entity.images.map((img, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() => {
-                          setActiveImageIndex(idx);
-                          handleOpenLightbox(img.image_url);
-                        }}
-                        className={`group relative aspect-video overflow-hidden rounded-xl border ${activeImageIndex === idx
-                            ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/40"
-                            : "border-white/10"
-                          } bg-black/50 cursor-pointer transition-all duration-200 hover:scale-[1.03] hover:border-white/30`}
-                      >
-                        <img
-                          src={img.image_url}
-                          alt={img.alt ?? `Artwork ${idx + 1}`}
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          loading="lazy"
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity duration-200 group-hover:opacity-100 flex items-center justify-center">
-                          <Maximize2 className="h-4 w-4 text-white" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              )}
-
-              {/* Sibling Entities in Same Realm */}
-              {siblingEntities.length > 0 && (
-                <div className="rounded-2xl border border-white/[0.08] bg-[#10141e]/90 p-6 backdrop-blur-xl">
-                  <div className="flex items-center justify-between pb-4 border-b border-white/[0.06]">
-                    <div className="flex items-center gap-2">
-                      <Layers className="h-4 w-4 text-[#54d8e4]" />
-                      <h3 className="text-sm font-bold text-white">Highlighted Realm Entries</h3>
-                    </div>
-                    <button
-                      onClick={() => navigate(`/worlds/${worldId}?tab=entities`)}
-                      className="text-xs font-semibold text-[#8d74ff] hover:text-[#b4a2ff] transition-colors cursor-pointer"
-                    >
-                      Explore all {world?.name || "Realm"} entities →
-                    </button>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {siblingEntities.slice(0, 4).map((sibling) => {
-                      const siblingVariant = entityTypeBadgeVariant(sibling.entity_type);
-
-                      return (
-                        <div
-                          key={sibling.entity_id}
-                          onClick={() => navigate(`/worlds/${worldId}/entities/${sibling.entity_id}`)}
-                          className="group rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 hover:border-[#8d74ff]/30 hover:bg-white/[0.04] transition-all cursor-pointer"
-                        >
-                          <div className="flex items-start justify-between gap-2 mb-2">
-                            <h4 className="text-sm font-bold text-white group-hover:text-[#c7abff] transition-colors truncate">
-                              {sibling.name}
-                            </h4>
-                            <Badge variant={siblingVariant} size="sm">
-                              {entityTypeLabel(sibling.entity_type)}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-[#a5a2b5] line-clamp-2 leading-relaxed">
-                            {sibling.description}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Right 3 Columns: Metadata Sidebar */}
@@ -634,22 +632,17 @@ export default function ViewEntityPage() {
                 title="Entry Specifications"
                 icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
                 footer={
-                  world && (
-                    <Link
-                      to={`/worlds/${worldId}`}
-                      className="flex items-center gap-3 group hover:opacity-90 transition-opacity"
-                    >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md">
-                        {world.name.charAt(0).toUpperCase()}
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md">
+                      {entityCreatorDisplayName.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-bold text-white">{entityCreatorDisplayName}</span>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <span className="truncate text-xs font-bold text-white group-hover:text-[#c7abff] transition-colors block">
-                          {world.name}
-                        </span>
-                        <p className="text-[11px] text-[#848796]">Host Realm</p>
-                      </div>
-                    </Link>
-                  )
+                      <p className="text-[11px] text-[#848796]">Entry Author</p>
+                    </div>
+                  </div>
                 }
               >
                 <SpecsRow
@@ -677,22 +670,6 @@ export default function ViewEntityPage() {
                     </Badge>
                   }
                 />
-                {world && (
-                  <SpecsRow
-                    label="Host Realm"
-                    value={
-                      <Link
-                        to={`/worlds/${worldId}`}
-                        className="font-semibold text-white hover:underline truncate max-w-[140px] block"
-                      >
-                        {world.name}
-                      </Link>
-                    }
-                  />
-                )}
-                {world?.genre && (
-                  <SpecsRow label="Genre & Theme" value={world.genre} />
-                )}
                 <SpecsRow
                   label="Version"
                   value={
@@ -722,6 +699,34 @@ export default function ViewEntityPage() {
                   value={new Date(entity.updated_at || entity.created_at || "").toLocaleDateString()}
                 />
               </SpecsCard>
+
+              {/* Host Realm World Card */}
+              {world && (
+                <div className="space-y-2 pt-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#a4a0b5]">
+                      <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
+                      <span>Host Realm</span>
+                    </span>
+                  </div>
+                  <WorldCard
+                    name={world.name}
+                    category={world.genre || "Fantasy"}
+                    tags={parsedWorldTags}
+                    description={world.description || ""}
+                    imageUrl={world.image_url || undefined}
+                    isPrivate={Boolean(world.is_private)}
+                    creatorName={worldCreatorDisplayName}
+                    likes={likeCount}
+                    views={world.views || 0}
+                    version={world.version_name || "v1.0"}
+                    isLiked={isLiked}
+                    onToggleLike={handleToggleLike}
+                    isLiking={isLiking}
+                    onClick={() => navigate(`/worlds/${worldId}`)}
+                  />
+                </div>
+              )}
             </div>
           </div>
         )}

@@ -168,6 +168,28 @@ interface WorldSummary {
   relevance: number;           // Search match score (0.0 to 1.0)
 }
 
+// Entity / Codex Entry Object
+interface Entity {
+  entity_id: number;
+  world_id: number;
+  name: string;
+  description: string;          // Markdown formatted text
+  tags: string[];               // List of tag strings
+  entity_type: string;          // e.g. "character", "location", "faction"
+  is_active: boolean;
+  images: Array<{
+    image_hash: string;
+    image_url: string;
+    caption: string | null;
+    alt: string | null;
+  }>;
+  creator_id?: number | null;        // User ID of author who wrote this version
+  creator_username?: string | null;  // Username of author
+  blob_version?: number;             // Version ID where this content was last revised
+  created_at: string;
+  updated_at: string;
+}
+
 // Verification Code Purpose
 type CodePurpose = "register" | "reset";
 ```
@@ -1163,6 +1185,8 @@ Creates an entry in the world's current version.
       entity_type: "location",
       is_active: true,
       images: [{ image_hash: "3a7b9c...", image_url: "https://...", caption: null, alt: null }],
+      creator_id: 7,
+      creator_username: "archivist",
       created_at: "2026-08-25T02:53:05.223186Z",
       updated_at: "2026-08-25T02:53:05.223186Z"
     }
@@ -1206,9 +1230,18 @@ Filtering happens in SQL rather than after `LIMIT`, so a filtered page is not si
         tags: ["Capital"],
         entity_type: "location",
         blob_version: 17,
-        images: [ ... ],
-        created_at: "...",
-        updated_at: "..."
+        creator_id: 7,
+        creator_username: "archivist",
+        images: [
+          {
+            image_hash: "3a7b9c...",
+            image_url: "https://...",
+            caption: null,
+            alt: null
+          }
+        ],
+        created_at: "2026-08-25T02:53:05.223186Z",
+        updated_at: "2026-08-25T02:53:05.223186Z"
       }
     ],
     version: 17   // null when the world has no versions yet
@@ -1237,7 +1270,31 @@ Fetches a single entry, optionally as it stood at an earlier version.
 
 - **`200 OK`**
   ```typescript
-  { entity: { entity_id: 42, name: "...", entity_type: "location", images: [ ... ], ... }, version: 17 }
+  {
+    entity: {
+      entity_id: 42,
+      world_id: 1,
+      name: "The Obsidian Citadel",
+      description: "An ancient floating fortress...",
+      tags: ["Capital", "Fortress"],
+      entity_type: "location",
+      is_active: true,
+      blob_version: 17,
+      creator_id: 7,
+      creator_username: "archivist",
+      images: [
+        {
+          image_hash: "3a7b9c...",
+          image_url: "https://...",
+          caption: null,
+          alt: null
+        }
+      ],
+      created_at: "2026-08-25T02:53:05.223186Z",
+      updated_at: "2026-08-25T02:53:05.223186Z"
+    },
+    version: 17
+  }
   ```
 
 - **`400 Bad Request`**: Invalid world or entity ID.

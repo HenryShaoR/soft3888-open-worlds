@@ -233,6 +233,9 @@ async def create_entity(request: Request):
             )
 
             images = entity_images(cursor, entity_id, version)
+            cursor.execute("SELECT username FROM users WHERE user_id = %s;", (user_id,))
+            user_row = cursor.fetchone()
+            creator_username = user_row["username"] if user_row else None
             conn.commit()
 
     return {
@@ -246,6 +249,8 @@ async def create_entity(request: Request):
             "entity_type": entity_blob["entity_type"],
             "is_active": entity_blob["is_active"],
             "images": images,
+            "creator_id": user_id,
+            "creator_username": creator_username,
             "created_at": entity_meta["created_at"],
             "updated_at": entity_meta["updated_at"],
         }
@@ -317,11 +322,15 @@ async def list_entities(request: Request):
                        eb.description,
                        eb.tags,
                        eb.entity_type,
-                       eb.version AS blob_version
+                       eb.version AS blob_version,
+                       v.edited_by AS creator_id,
+                       u.username AS creator_username
 
                 FROM entities e
 
                 {LATEST_ENTITY_BLOB}
+                LEFT JOIN versions v ON v.version = eb.version
+                LEFT JOIN users u ON u.user_id = v.edited_by
 
                 WHERE e.world_id = %s
                   AND eb.is_active
@@ -354,11 +363,15 @@ def load_entity(cursor, world_id: int, entity_id: int, version: int) -> dict | N
                eb.tags,
                eb.entity_type,
                eb.is_active,
-               eb.version AS blob_version
+               eb.version AS blob_version,
+               v.edited_by AS creator_id,
+               u.username AS creator_username
 
         FROM entities e
 
         {LATEST_ENTITY_BLOB}
+        LEFT JOIN versions v ON v.version = eb.version
+        LEFT JOIN users u ON u.user_id = v.edited_by
 
         WHERE e.entity_id = %s
           AND e.world_id = %s

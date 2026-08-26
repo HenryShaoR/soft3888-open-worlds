@@ -65,6 +65,8 @@ export interface ApiEntity {
   tags: string[];
   entity_type: string;
   images: ApiEntityImage[];
+  creator_id?: number | null;
+  creator_username?: string | null;
   created_at?: string;
   updated_at?: string;
 }

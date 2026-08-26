@@ -7,14 +7,11 @@ import {
   Copy,
   Check,
   History,
-  Tag as TagIcon,
-  Layers,
 } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { Button } from "../UI/Button";
 import { MarkdownPreview } from "../Markdown/MarkdownPreview";
 import { useToast } from "../../Context";
-import { entityTypeLabel, entityTypeBadgeVariant } from "./entityConstants";
 
 export interface VersionItem {
   version: number;
@@ -185,41 +182,6 @@ export function VersionHistoryTimeline({
                   )}
                 </div>
               </div>
-
-              {/* Entity Snapshot Summary (if entity version item) */}
-              {ver.snapshot_name && (
-                <div className="mb-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-xs space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Layers className="h-3.5 w-3.5 text-[#8d74ff]" />
-                      <span className="font-bold text-white">
-                        {ver.snapshot_name}
-                      </span>
-                    </div>
-                    {ver.snapshot_entity_type && (
-                      <Badge
-                        variant={entityTypeBadgeVariant(ver.snapshot_entity_type)}
-                        size="sm"
-                      >
-                        {entityTypeLabel(ver.snapshot_entity_type)}
-                      </Badge>
-                    )}
-                  </div>
-                  {ver.snapshot_tags && ver.snapshot_tags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#9c99b2]">
-                      <TagIcon className="h-3 w-3 text-[#797d91]" />
-                      {ver.snapshot_tags.map((tag, tIdx) => (
-                        <span
-                          key={tIdx}
-                          className="rounded bg-white/[0.05] px-1.5 py-0.5"
-                        >
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
 
               {/* Changelog Notes */}
               <div className="space-y-1.5 mb-4">
