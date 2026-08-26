@@ -289,7 +289,6 @@ export default function HomePage() {
   const [seenTags, setSeenTags] = useState<string[]>([]);
   const [loadedExploreQuery, setLoadedExploreQuery] = useState<string | null>(null);
   const [isLoadingMyWorlds, setIsLoadingMyWorlds] = useState(true);
-  const [likingWorldIds, setLikingWorldIds] = useState<Set<string>>(new Set());
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
@@ -418,96 +417,20 @@ export default function HomePage() {
   // Already filtered and ranked by the API
   const exploreWorlds = allWorlds;
 
-  // Toggle World Like
-  const handleToggleLike = useCallback(
-    async (worldId: string) => {
-      if (!user || user.is_guest) {
-        showToast("Please log in to favorite this realm", "info");
-        return;
-      }
-
-      if (likingWorldIds.has(worldId)) return;
-
-      const target =
-        allWorlds.find((w) => String(w.id) === String(worldId)) ||
-        myWorlds.find((w) => String(w.id) === String(worldId));
-      if (!target) return;
-
-      const previousLiked = target.isLiked;
-      const previousLikes = target.likes;
-      const nextLiked = !previousLiked;
-      const nextLikes = nextLiked
-        ? previousLikes + 1
-        : Math.max(0, previousLikes - 1);
-
-      // Optimistic update
+  // Sync like count across all and my worlds
+  const handleLikeChange = useCallback(
+    (worldId: string, liked: boolean, count: number) => {
       const updateList = (list: WorldItem[]) =>
         list.map((w) =>
           String(w.id) === String(worldId)
-            ? { ...w, isLiked: nextLiked, likes: nextLikes }
+            ? { ...w, isLiked: liked, likes: count }
             : w
         );
 
       setAllWorlds(updateList);
       setMyWorlds(updateList);
-
-      showToast(
-        nextLiked ? "Realm added to your favorites! ✨" : "Removed from liked realms",
-        nextLiked ? "success" : "info"
-      );
-
-      setLikingWorldIds((prev) => new Set(prev).add(worldId));
-
-      try {
-        const response = await fetch(`${API_URL}/worlds/${worldId}/like`, {
-          method: "POST",
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(
-            errorData.error || `Server responded with status ${response.status}`
-          );
-        }
-
-        const data = await response.json();
-        const serverLiked = Boolean(data.liked);
-        const serverLikes = Number(data.likes);
-
-        const syncList = (list: WorldItem[]) =>
-          list.map((w) =>
-            String(w.id) === String(worldId)
-              ? { ...w, isLiked: serverLiked, likes: serverLikes }
-              : w
-          );
-
-        setAllWorlds(syncList);
-        setMyWorlds(syncList);
-      } catch (err) {
-        console.error("Like world error:", err);
-        const revertList = (list: WorldItem[]) =>
-          list.map((w) =>
-            String(w.id) === String(worldId)
-              ? { ...w, isLiked: previousLiked, likes: previousLikes }
-              : w
-          );
-
-        setAllWorlds(revertList);
-        setMyWorlds(revertList);
-        showToast(
-          `Failed to ${previousLiked ? "unlike" : "like"} realm`,
-          "error"
-        );
-      } finally {
-        setLikingWorldIds((prev) => {
-          const next = new Set(prev);
-          next.delete(worldId);
-          return next;
-        });
-      }
     },
-    [user, likingWorldIds, allWorlds, myWorlds, API_URL, showToast]
+    []
   );
 
   return (
@@ -581,6 +504,7 @@ export default function HomePage() {
             {myWorlds.map((world) => (
               <WorldCard
                 key={world.id}
+                id={world.id}
                 name={world.name}
                 creatorName={world.owner}
                 category={world.category}
@@ -592,8 +516,7 @@ export default function HomePage() {
                 version={world.version}
                 imageUrl={world.imageUrl}
                 isLiked={world.isLiked}
-                onToggleLike={() => handleToggleLike(world.id)}
-                isLiking={likingWorldIds.has(world.id)}
+                onLikeChange={(liked, count) => handleLikeChange(world.id, liked, count)}
                 onClick={() => navigate(`/worlds/${world.id}`)}
               />
             ))}
@@ -720,6 +643,7 @@ export default function HomePage() {
             {exploreWorlds.map((world) => (
               <WorldCard
                 key={world.id}
+                id={world.id}
                 name={world.name}
                 creatorName={world.owner}
                 category={world.category}
@@ -731,8 +655,7 @@ export default function HomePage() {
                 version={world.version}
                 imageUrl={world.imageUrl}
                 isLiked={world.isLiked}
-                onToggleLike={() => handleToggleLike(world.id)}
-                isLiking={likingWorldIds.has(world.id)}
+                onLikeChange={(liked, count) => handleLikeChange(world.id, liked, count)}
                 onClick={() => navigate(`/worlds/${world.id}`)}
               />
             ))}

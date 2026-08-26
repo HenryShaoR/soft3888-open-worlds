@@ -19,7 +19,7 @@ import {
   ImageIcon,
 } from "lucide-react";
 
-import { useToast, useAuth } from "../Context";
+import { useToast } from "../Context";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
@@ -62,7 +62,6 @@ export default function ViewEntityPage() {
 
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { user } = useAuth();
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -82,7 +81,6 @@ export default function ViewEntityPage() {
   // Host Realm Like / Favorite State
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
-  const [isLiking, setIsLiking] = useState(false);
 
   // Entity Version History State
   const [entityVersions, setEntityVersions] = useState<ApiEntityVersion[]>([]);
@@ -269,60 +267,6 @@ export default function ViewEntityPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isLightboxOpen, entity?.images]);
-
-  // Like action for Host Realm
-  const handleToggleLike = async (e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-
-    if (!user || user.is_guest) {
-      showToast("Please log in to favorite this realm", "info");
-      return;
-    }
-
-    if (isLiking || !worldId || !world) return;
-
-    const previousLiked = isLiked;
-    const previousLikeCount = likeCount;
-    const nextLiked = !previousLiked;
-    const nextLikeCount = nextLiked
-      ? previousLikeCount + 1
-      : Math.max(0, previousLikeCount - 1);
-
-    setIsLiked(nextLiked);
-    setLikeCount(nextLikeCount);
-    setWorld((prev) => (prev ? { ...prev, is_liked: nextLiked, likes: nextLikeCount } : prev));
-    showToast(
-      nextLiked ? "Realm added to your favorites! ✨" : "Removed from liked realms",
-      nextLiked ? "success" : "info"
-    );
-
-    setIsLiking(true);
-
-    try {
-      const response = await fetch(`${API_URL}/worlds/${worldId}/like`, {
-        method: "POST",
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Server responded with status ${response.status}`);
-      }
-
-      const data = await response.json();
-      setIsLiked(Boolean(data.liked));
-      setLikeCount(Number(data.likes));
-      setWorld((prev) => (prev ? { ...prev, is_liked: Boolean(data.liked), likes: Number(data.likes) } : prev));
-    } catch (err) {
-      console.error("Like world error:", err);
-      setIsLiked(previousLiked);
-      setLikeCount(previousLikeCount);
-      setWorld((prev) => (prev ? { ...prev, is_liked: previousLiked, likes: previousLikeCount } : prev));
-      showToast(`Failed to ${previousLiked ? "unlike" : "like"} realm`, "error");
-    } finally {
-      setIsLiking(false);
-    }
-  };
 
   // Loading Skeleton State
   if (isLoading) {
@@ -757,6 +701,7 @@ export default function ViewEntityPage() {
                     </span>
                   </div>
                   <WorldCard
+                    id={worldId}
                     name={world.name}
                     category={world.genre || "Fantasy"}
                     tags={parsedWorldTags}
@@ -768,8 +713,11 @@ export default function ViewEntityPage() {
                     views={world.views || 0}
                     version={world.version_name || "v1.0"}
                     isLiked={isLiked}
-                    onToggleLike={handleToggleLike}
-                    isLiking={isLiking}
+                    onLikeChange={(liked, count) => {
+                      setIsLiked(liked);
+                      setLikeCount(count);
+                      setWorld((prev) => (prev ? { ...prev, is_liked: liked, likes: count } : prev));
+                    }}
                     onClick={() => navigate(`/worlds/${worldId}`)}
                   />
                 </div>

@@ -42,6 +42,7 @@ import {
   entityTypeLabel,
   type ApiEntity,
 } from "../Components/World/entityConstants";
+import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -72,9 +73,18 @@ export interface ApiSimilarWorld {
   name: string;
   description: string;
   genre: string;
-  tags: string[];
+  tags: string[] | string;
+  image_hash?: string | null;
+  image_url?: string | null;
+  is_private?: boolean;
+  creator_id?: number;
+  username?: string;
+  views?: number;
   likes: number;
-  similarity_score: number;
+  is_liked?: boolean;
+  version?: number;
+  version_name?: string;
+  similarity_score?: number;
 }
 
 export interface ApiWorldVersion {
@@ -1065,53 +1075,44 @@ export default function ViewWorldPage() {
             {isLoadingSimilar ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {[1, 2, 3].map((idx) => (
-                  <div
-                    key={idx}
-                    className="animate-pulse space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5"
-                  >
-                    <div className="h-4 w-40 rounded bg-white/10" />
-                    <div className="h-3 w-full rounded bg-white/5" />
-                    <div className="h-3 w-2/3 rounded bg-white/5" />
-                  </div>
+                  <WorldCardSkeleton key={idx} />
                 ))}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {similarWorlds.map((item) => (
-                  <div
-                    key={item.world_id}
-                    onClick={() => navigate(`/worlds/${item.world_id}`)}
-                    className="group cursor-pointer rounded-2xl border border-white/[0.08] bg-[#121622]/80 p-5 transition-all hover:-translate-y-0.5 hover:border-[#8d74ff]/40 hover:bg-[#141a29]/90"
-                  >
-                    <div className="mb-2 flex items-start justify-between gap-3">
-                      <h3 className="truncate text-sm font-bold text-white transition-colors group-hover:text-[#c7abff]">
-                        {item.name}
-                      </h3>
-                      <Badge variant="purple" size="sm">
-                        {item.genre}
-                      </Badge>
-                    </div>
+                {similarWorlds.map((item) => {
+                  const tags = Array.isArray(item.tags)
+                    ? item.tags
+                    : typeof item.tags === "string"
+                    ? (() => {
+                        try {
+                          const parsed = JSON.parse(item.tags);
+                          return Array.isArray(parsed) ? parsed : [item.tags];
+                        } catch {
+                          return [item.tags];
+                        }
+                      })()
+                    : [];
 
-                    <p className="line-clamp-2 text-xs leading-relaxed text-[#a5a2b5]">
-                      {item.description}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
-                      {(item.tags ?? []).slice(0, 3).map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#a5a2b5]"
-                        >
-                          #{tag}
-                        </span>
-                      ))}
-                      <span className="ml-auto flex items-center gap-1 text-[11px] text-[#8e92a2]">
-                        <Heart className="h-3 w-3 text-[#ff6b8b]" />
-                        {item.likes}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  return (
+                    <WorldCard
+                      key={item.world_id}
+                      id={item.world_id}
+                      name={item.name}
+                      category={item.genre || "Fantasy"}
+                      tags={tags}
+                      description={item.description || ""}
+                      imageUrl={item.image_url || undefined}
+                      isPrivate={Boolean(item.is_private)}
+                      creatorName={item.username || (item.creator_id ? `Creator #${item.creator_id}` : "Creator")}
+                      likes={item.likes || 0}
+                      views={item.views || 0}
+                      version={item.version_name || (item.version ? `v${item.version}.0` : "v1.0")}
+                      isLiked={Boolean(item.is_liked)}
+                      onClick={() => navigate(`/worlds/${item.world_id}`)}
+                    />
+                  );
+                })}
               </div>
             )}
           </section>
