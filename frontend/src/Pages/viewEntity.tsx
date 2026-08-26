@@ -14,6 +14,9 @@ import {
   GitBranch,
   Shield,
   Copy,
+  ChevronLeft,
+  ChevronRight,
+  ImageIcon,
 } from "lucide-react";
 
 import { useToast, useAuth } from "../Context";
@@ -89,7 +92,7 @@ export default function ViewEntityPage() {
   // UI Interactive States
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [lightboxImageUrl, setLightboxImageUrl] = useState<string>("");
+  const [modalImageIndex, setModalImageIndex] = useState(0);
   const [isCopied, setIsCopied] = useState(false);
 
   // Entity creator display name (author of the entity)
@@ -242,10 +245,30 @@ export default function ViewEntityPage() {
     }
   };
 
-  const handleOpenLightbox = (url: string) => {
-    setLightboxImageUrl(url);
+  const handleOpenLightbox = (index = 0) => {
+    setModalImageIndex(index);
     setIsLightboxOpen(true);
   };
+
+  // Keyboard navigation for image modal
+  useEffect(() => {
+    if (!isLightboxOpen || !entity?.images || entity.images.length <= 1) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") {
+        setModalImageIndex((prev) =>
+          prev === 0 ? (entity.images?.length || 1) - 1 : prev - 1
+        );
+      } else if (e.key === "ArrowRight") {
+        setModalImageIndex((prev) =>
+          prev === (entity.images?.length || 1) - 1 ? 0 : prev + 1
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isLightboxOpen, entity?.images]);
 
   // Like action for Host Realm
   const handleToggleLike = async (e?: React.MouseEvent) => {
@@ -507,19 +530,25 @@ export default function ViewEntityPage() {
             {activeImage && (
               <div className="lg:col-span-4 flex justify-end">
                 <div
-                  onClick={() => handleOpenLightbox(activeImage.image_url)}
+                  onClick={() => handleOpenLightbox(activeImageIndex)}
                   className="group relative h-48 sm:h-56 w-full lg:w-80 overflow-hidden rounded-2xl border border-white/15 bg-black/60 shadow-[0_16px_40px_rgba(0,0,0,0.6)] backdrop-blur-md cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:border-[#8d74ff]/50"
-                  title="Click to expand artwork"
+                  title="Click to view all artworks"
                 >
                   <img
                     src={activeImage.image_url}
                     alt={activeImage.alt ?? entity.name}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
+                  {entity.images && entity.images.length > 1 && (
+                    <div className="absolute top-3 right-3 flex items-center gap-1 rounded-lg bg-black/70 px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-md border border-white/10 shadow-md">
+                      <ImageIcon className="h-3 w-3 text-[#54d8e4]" />
+                      <span>{entity.images.length} photos</span>
+                    </div>
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-3.5">
                     <span className="text-xs font-semibold text-white flex items-center gap-1.5">
                       <Maximize2 className="h-3.5 w-3.5" />
-                      Expand Artwork
+                      View Gallery
                     </span>
                     <Sparkles className="h-4 w-4 text-[#8d74ff]" />
                   </div>
@@ -750,29 +779,125 @@ export default function ViewEntityPage() {
         )}
       </main>
 
-      {/* Lightbox Modal */}
-      {isLightboxOpen && lightboxImageUrl && (
+      {/* Visual Gallery Lightbox Modal */}
+      {isLightboxOpen && entity.images && entity.images.length > 0 && (
         <Modal
           isOpen={isLightboxOpen}
           onClose={() => setIsLightboxOpen(false)}
-          title={`${entity.name} — Cover Artwork`}
-          maxWidth="3xl"
+          title={
+            <div className="flex items-center gap-2.5">
+              <span>{entity.name} — Visual Gallery</span>
+              {entity.images.length > 1 && (
+                <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-xs font-normal text-[#a5a2b5]">
+                  {modalImageIndex + 1} of {entity.images.length}
+                </span>
+              )}
+            </div>
+          }
+          maxWidth="4xl"
         >
           <div className="space-y-4">
-            <div className="overflow-hidden rounded-xl border border-white/10 bg-black max-h-[70vh] flex items-center justify-center">
+            {/* Main Stage Image Display with Prev / Next Navigation Arrows */}
+            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/90 max-h-[65vh] flex items-center justify-center group min-h-[260px]">
               <img
-                src={lightboxImageUrl}
-                alt={entity.name}
-                className="w-full h-auto object-contain max-h-[70vh]"
+                src={entity.images[modalImageIndex]?.image_url}
+                alt={entity.images[modalImageIndex]?.alt || entity.name}
+                className="w-full h-auto object-contain max-h-[65vh] select-none"
               />
+
+              {/* Prev / Next Arrows if multiple images */}
+              {entity.images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setModalImageIndex((prev) =>
+                        prev === 0 ? entity.images.length - 1 : prev - 1
+                      );
+                    }}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-xl bg-black/70 border border-white/20 text-white backdrop-blur-md hover:bg-white/25 transition-all cursor-pointer shadow-lg"
+                    title="Previous image (Left Arrow)"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setModalImageIndex((prev) =>
+                        prev === entity.images.length - 1 ? 0 : prev + 1
+                      );
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-xl bg-black/70 border border-white/20 text-white backdrop-blur-md hover:bg-white/25 transition-all cursor-pointer shadow-lg"
+                    title="Next image (Right Arrow)"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
+
+              {/* Primary badge overlay on main stage if index 0 */}
+              {modalImageIndex === 0 && (
+                <div className="absolute top-3 left-3 rounded-lg bg-[#8d74ff]/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-bold text-white shadow-md">
+                  Primary Cover
+                </div>
+              )}
             </div>
-            <div className="flex justify-end">
+
+            {/* Caption / Alt info if present */}
+            {(entity.images[modalImageIndex]?.caption || entity.images[modalImageIndex]?.alt) && (
+              <p className="text-xs text-[#a5a2b5] text-center italic">
+                {entity.images[modalImageIndex]?.caption || entity.images[modalImageIndex]?.alt}
+              </p>
+            )}
+
+            {/* Thumbnails Strip (if more than 1 image) */}
+            {entity.images.length > 1 && (
+              <div className="space-y-2 border-t border-white/[0.08] pt-3">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8e92a2]">
+                  Attached Artworks ({entity.images.length})
+                </span>
+                <div className="flex flex-wrap gap-2.5 overflow-x-auto pb-1">
+                  {entity.images.map((img, idx) => {
+                    const isCurrent = modalImageIndex === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setModalImageIndex(idx)}
+                        className={`group relative h-16 w-24 shrink-0 overflow-hidden rounded-xl border transition-all cursor-pointer ${
+                          isCurrent
+                            ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/50 scale-[1.03] shadow-[0_0_15px_rgba(141,116,255,0.3)]"
+                            : "border-white/10 opacity-60 hover:opacity-100 hover:border-white/30"
+                        }`}
+                      >
+                        <img
+                          src={img.image_url}
+                          alt={img.alt || `Artwork ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        {idx === 0 && (
+                          <div className="absolute top-1 left-1 rounded bg-[#8d74ff] px-1 py-0.2 text-[8px] font-bold text-white">
+                            Cover
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Close Button */}
+            <div className="flex justify-end pt-1">
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => setIsLightboxOpen(false)}
               >
-                Close
+                Close Gallery
               </Button>
             </div>
           </div>
