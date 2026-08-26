@@ -172,7 +172,7 @@ async def get_world(request: Request):
                                u.username AS creator_username,
                                COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                                EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
-                               can_view(w.world_id, %s) AS can_view
+                               can_view_world(w.world_id, %s) AS can_view
                         FROM worlds w
                         LEFT JOIN users u ON u.user_id = w.creator_id
                         INNER JOIN LATERAL (
@@ -217,7 +217,7 @@ async def get_world(request: Request):
                                u.username AS creator_username,
                                COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                                EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
-                               can_view(w.world_id, %s) AS can_view
+                               can_view_world(w.world_id, %s) AS can_view
                         FROM worlds w
                         LEFT JOIN users u ON u.user_id = w.creator_id
                         INNER JOIN LATERAL (
@@ -266,7 +266,7 @@ async def get_world(request: Request):
                             SELECT 1 FROM worlds_likes wl 
                             WHERE wl.world_id = w.world_id AND wl.user_id = %s
                         ) AS is_liked,
-                        can_view(w.world_id, %s) AS can_view
+                        can_view_world(w.world_id, %s) AS can_view
                     FROM worlds w
                     LEFT JOIN users u ON u.user_id = w.creator_id
                     INNER JOIN LATERAL (
@@ -306,7 +306,7 @@ async def get_world(request: Request):
 
             # Told to the client so collaborators, not just the creator, are
             # offered the editing controls.
-            cursor.execute("SELECT can_edit(%s, %s) AS can_edit;", (world_id, user_id))
+            cursor.execute("SELECT can_edit_world(%s, %s) AS can_edit;", (world_id, user_id))
             world["can_edit"] = bool((cursor.fetchone() or {}).get("can_edit"))
 
             cursor.execute(
@@ -357,7 +357,7 @@ async def get_world_versions(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT can_view(w.world_id, %s) AS can_view
+                SELECT can_view_world(w.world_id, %s) AS can_view
                 FROM worlds w
                 WHERE w.world_id = %s;
                 """,
@@ -447,11 +447,11 @@ async def delete_world(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT creator_id
-                FROM worlds
-                WHERE world_id = %s;
+                SELECT can_delete_world(w.world_id, %s) AS can_delete
+                FROM worlds w
+                WHERE w.world_id = %s;
                 """,
-                (world_id, ),
+                (user_id, world_id),
             )
             world = cursor.fetchone()
 
@@ -461,7 +461,7 @@ async def delete_world(request: Request):
                     content={"error": "Unable to find the world"},
                 )
 
-            if world["creator_id"] != user_id:
+            if not world.get("can_delete"):
                 return JSONResponse(
                     status_code=403,
                     content={"error": "You are not authorized to delete this world"},
@@ -553,7 +553,7 @@ async def patch_world(request: Request):
             cursor.execute(
                 """
                 SELECT w.creator_id, w.created_at, w.views,
-                       can_edit(w.world_id, %s) AS can_edit
+                       can_edit_world(w.world_id, %s) AS can_edit
                 FROM worlds w
                 WHERE w.world_id = %s;
                 """,
@@ -876,7 +876,7 @@ async def get_worlds(request: Request):
                         LIMIT 1
                         ) wb ON TRUE
                     WHERE w.world_id = %s
-                      AND can_view(w.world_id, %s);
+                      AND can_view_world(w.world_id, %s);
                     """,
                     (similar_to, user_id),
                 )
@@ -959,7 +959,7 @@ async def get_worlds(request: Request):
                  LEFT JOIN images img
                            ON img.image_hash = wb.image_hash
 
-        WHERE can_view(w.world_id, %s)
+        WHERE can_view_world(w.world_id, %s)
           AND (%s = -1 OR w.creator_id = %s)
           AND (
             %s = ''
@@ -1068,7 +1068,7 @@ async def toggle_like_world(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute("""
-                SELECT can_view(w.world_id, %s) AS can_view
+                SELECT can_view_world(w.world_id, %s) AS can_view
                 FROM worlds w
                 WHERE w.world_id = %s;""",
                 (user_id, world_id)
@@ -1188,7 +1188,7 @@ async def name_current_version(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT can_edit_world(%s, %s) AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(

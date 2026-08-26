@@ -161,7 +161,7 @@ async def create_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT can_edit_world(%s, %s) AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -299,7 +299,7 @@ async def list_entities(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT can_view_world(%s, %s) AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -410,7 +410,7 @@ async def get_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -455,7 +455,7 @@ async def list_entity_versions(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -544,7 +544,7 @@ async def update_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT can_edit_entity(%s, %s) AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -650,3 +650,87 @@ async def update_entity(request: Request):
             conn.commit()
 
     return {"entity": updated, "version": version}
+
+
+@router.delete("/worlds/{world_id}/entities/{entity_id}")
+@log_endpoint
+@require_session
+async def delete_entity(request: Request):
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+        entity_id = int(request.path_params["entity_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world or entity ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT can_delete_entity(%s, %s) AS allowed;",
+                (entity_id, user_id),
+            )
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to delete this entity"},
+                )
+
+            version = latest_world_version(cursor, world_id)
+            if version is None:
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": "This world has no version to delete the entity from"},
+                )
+
+            current = load_entity(cursor, world_id, entity_id, version)
+            if not current or not current["is_active"]:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the entity"},
+                )
+
+            cursor.execute(
+                """
+                INSERT INTO entities_blobs (entity_id, version, name, description, tags, entity_type, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, FALSE)
+                ON CONFLICT (entity_id, version) DO UPDATE SET is_active = FALSE;
+                """,
+                (
+                    entity_id,
+                    version,
+                    current["name"],
+                    current["description"],
+                    database.to_jsonb(current["tags"]),
+                    current["entity_type"],
+                ),
+            )
+            cursor.execute(
+                """
+                UPDATE entities
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE entity_id = %s;
+                """,
+                (entity_id,),
+            )
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s;
+                """,
+                (world_id,),
+            )
+            conn.commit()
+
+    return {"success": True}

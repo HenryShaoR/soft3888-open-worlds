@@ -231,7 +231,7 @@ class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
         result = await self._call()
 
         query, params = result.cursor.queries[0]
-        self.assertIn("can_edit(%s, %s)", query)
+        self.assertIn("can_edit_world(%s, %s)", query)
         self.assertNotIn("can_view", query)
         self.assertEqual(params, (1, 1))
 
@@ -317,7 +317,7 @@ class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
         result = await self._call()
 
         query, params = result.cursor.queries[0]
-        self.assertIn("can_view(%s, %s)", query)
+        self.assertIn("can_view_world(%s, %s)", query)
         self.assertEqual(params, (1, 1))
 
     async def test_an_unauthorised_reader_gets_403(self):
@@ -433,7 +433,7 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
     async def test_reading_only_needs_view_rights(self):
         result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
 
-        self.assertIn("can_view", result.cursor.queries[0][0])
+        self.assertIn("can_view_entity", result.cursor.queries[0][0])
 
     async def test_an_unauthorised_reader_gets_403(self):
         result = await self._call(results=[DENIED])
@@ -493,7 +493,7 @@ class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result.response.status_code, 403)
         self.assertEqual(len(result.cursor.queries), 1)
-        self.assertIn("can_edit(%s, %s)", result.cursor.queries[0][0])
+        self.assertIn("can_edit_entity(%s, %s)", result.cursor.queries[0][0])
 
     async def test_permission_ignores_who_created_the_entity(self):
         """A former collaborator is refused even on an entity they authored:
@@ -502,7 +502,7 @@ class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result.response.status_code, 403)
         _, params = result.cursor.queries[0]
-        self.assertEqual(params, (1, 99))
+        self.assertEqual(params, (42, 99))
         for query, _ in result.cursor.queries:
             self.assertNotIn("entities_blobs", query)
 
@@ -651,5 +651,50 @@ class ListEntityVersionsTest(unittest.IsolatedAsyncioTestCase):
     async def test_list_entity_versions_forbidden(self):
         result = await self._call(results=[DENIED])
         self.assertEqual(result.response.status_code, 403)
+
+
+class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
+    async def _call(self, results=None, world_id="1", entity_id="42", user_id=1):
+        if results is None:
+            results = [ALLOWED, VERSION_3, EXISTING_ENTITY, None]
+
+        cursor = FakeCursor(results)
+        connection = FakeConnection(cursor)
+        entities.database.get_db = lambda: connection
+
+        response = await entities.delete_entity(
+            request=FakeRequest(
+                user_id=user_id,
+                path_params={"world_id": world_id, "entity_id": entity_id},
+            )
+        )
+        return SimpleNamespace(
+            response=response, cursor=cursor, connection=connection
+        )
+
+    async def test_delete_entity_success(self):
+        result = await self._call()
+        self.assertEqual(result.response, {"success": True})
+        self.assertEqual(result.connection.commit_count, 1)
+
+        permission_query, permission_params = result.cursor.queries[0]
+        self.assertIn("can_delete_entity(%s, %s)", permission_query)
+        self.assertEqual(permission_params, (42, 1))
+
+        insert = next(
+            q for q in result.cursor.queries if "INSERT INTO entities_blobs" in q[0]
+        )
+        self.assertEqual(insert[1][0], 42)
+        self.assertEqual(insert[1][1], 3)
+
+    async def test_delete_entity_forbidden(self):
+        result = await self._call(results=[DENIED])
+        self.assertEqual(result.response.status_code, 403)
+
+    async def test_delete_entity_not_found_when_already_inactive(self):
+        inactive = {**EXISTING_ENTITY, "is_active": False}
+        result = await self._call(results=[ALLOWED, VERSION_3, inactive])
+        self.assertEqual(result.response.status_code, 404)
+
 
 
