@@ -808,7 +808,7 @@ export default function ViewWorldPage() {
               {/* Knowledge Graph Card at end of Lore & Codex */}
               <Card
                 title="Knowledge Graph"
-                subtitle="Visual node mapping of entities, relationships, and multiverse connections."
+                subtitle="Visual node mapping of entities and relationships."
                 icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
               >
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-16 text-center backdrop-blur-md">
@@ -1029,7 +1029,6 @@ export default function ViewWorldPage() {
             <VersionTabHeader
               title="World Version History"
               subtitle="Every version snapshot preserves world lore, metadata configuration, and markdown changelogs."
-              versionCount={versionsList.length}
               onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
             />
 

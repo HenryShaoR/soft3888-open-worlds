@@ -1,18 +1,15 @@
 import { History, RefreshCw } from "lucide-react";
-import { Badge } from "../UI/Badge";
 import { Button } from "../UI/Button";
 
 export interface VersionTabHeaderProps {
   title: string;
   subtitle: string;
-  versionCount: number;
   onRefresh: () => void;
 }
 
 export function VersionTabHeader({
   title,
   subtitle,
-  versionCount,
   onRefresh,
 }: VersionTabHeaderProps) {
   return (
@@ -25,9 +22,6 @@ export function VersionTabHeader({
           <div>
             <div className="flex items-center gap-2.5">
               <h2 className="text-lg font-bold text-white tracking-tight">{title}</h2>
-              <Badge variant="purple" size="sm">
-                {versionCount} {versionCount === 1 ? "Version" : "Versions"} Recorded
-              </Badge>
             </div>
             <p className="text-xs text-[#9c99ad] mt-0.5">{subtitle}</p>
           </div>

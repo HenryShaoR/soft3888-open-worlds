@@ -577,8 +577,7 @@ export default function ViewEntityPage() {
           <div className="space-y-6">
             <VersionTabHeader
               title="Character Version History"
-              subtitle={`Showing only versions with edits to ${entity.name}. Version numbers (#num) reflect checkpoint sequence across the entire realm.`}
-              versionCount={entityVersions.length}
+              subtitle={`Showing only versions with edits to ${entity.name}.`}
               onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
             />
 
@@ -622,6 +621,25 @@ export default function ViewEntityPage() {
                       No codex story or backstory has been written for this entity yet.
                     </p>
                   )}
+                </div>
+              </Card>
+
+
+              {/* Knowledge Graph Card at end of Lore & Codex */}
+              <Card
+                title="Knowledge Graph"
+                subtitle="Visual node mapping of entities and relationships."
+                icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
+              >
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-16 text-center backdrop-blur-md">
+                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8d74ff]/30 bg-[#8d74ff]/10 text-[#a78bfa] shadow-[0_0_30px_rgba(141,116,255,0.2)] animate-pulse">
+                    <Sparkles className="h-7 w-7" />
+                  </div>
+                  <h3 className="text-base font-bold text-white">Knowledge Graph Coming Soon</h3>
+                  <p className="mt-2 max-w-md text-xs text-[#8c909f] leading-relaxed">
+                    Interactive visual entity mapping and relational knowledge graph for{" "}
+                    <strong className="text-white font-semibold">{entity.name}</strong> will be charted here as the realm expands.
+                  </p>
                 </div>
               </Card>
             </div>
