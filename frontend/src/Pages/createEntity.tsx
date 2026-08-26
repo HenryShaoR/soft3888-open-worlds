@@ -358,7 +358,7 @@ export default function CreateEntityPage() {
           body: JSON.stringify({
             notes: versionNotes.trim(),
           }),
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       // 2. Save or create the entity attached to the active version
@@ -431,14 +431,27 @@ export default function CreateEntityPage() {
   const isLoreValid = description.trim().length > 0;
   const isImageSelected = images.length > 0;
 
-  if (isLoadingEntity) {
+  // Loading skeleton for Edit Mode
+  if (isEditMode && isLoadingEntity) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#090c12] text-white">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#8d74ff] border-t-transparent" />
-          <span className="text-sm font-semibold text-[#a6aab8]">
-            Loading codex entry...
-          </span>
+      <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
+        <div className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10 animate-pulse space-y-8">
+          <div className="h-4 w-32 rounded bg-white/10" />
+          <div className="space-y-3">
+            <div className="h-8 w-64 rounded bg-white/10" />
+            <div className="h-4 w-96 rounded bg-white/5" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-4">
+            <div className="lg:col-span-8 space-y-6">
+              <div className="h-56 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="h-64 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="h-96 rounded-2xl bg-white/5 border border-white/10" />
+            </div>
+            <div className="lg:col-span-4 space-y-6">
+              <div className="h-80 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="h-64 rounded-2xl bg-white/5 border border-white/10" />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -446,11 +459,10 @@ export default function CreateEntityPage() {
 
   return (
     <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24 selection:bg-[#8d74ff]/30 selection:text-white">
-      {/* Ambient background glows matching createWorld */}
+      {/* Background ambient lighting */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/4 h-[550px] w-[550px] rounded-full bg-[#8d74ff]/10 blur-[130px]" />
-        <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[#00b4d8]/10 blur-[140px]" />
-        <div className="absolute -bottom-20 left-1/3 h-[500px] w-[500px] rounded-full bg-[#ec4899]/10 blur-[130px]" />
+        <div className="absolute left-[10%] top-[8%] h-96 w-96 rounded-full bg-[#8a52ff]/[0.08] blur-[120px]" />
+        <div className="absolute right-[12%] top-[30%] h-[420px] w-[420px] rounded-full bg-[#00b4d8]/[0.06] blur-[140px]" />
       </div>
 
       <div className="relative mx-auto max-w-[1500px] px-6 pt-8 lg:px-10">
@@ -530,165 +542,148 @@ export default function CreateEntityPage() {
               {/* SECTION 1: Core Identity                                      */}
               {/* ------------------------------------------------------------- */}
               <Card
-                className="border-white/[0.08] bg-[#111520]/90 backdrop-blur-xl shadow-xl space-y-6 p-6 sm:p-7"
+                id="identity"
+                title="1. Core Entry Identity"
+                subtitle="Classification and primary designation in the realm codex."
+                icon={<BookOpen className="h-5 w-5" />}
+                glow
               >
-                <div className="flex items-center gap-2.5 border-b border-white/[0.08] pb-4">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 text-[#8d74ff]">
-                    <BookOpen className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-white">1. Core Identity</h2>
-                    <p className="text-xs text-[#828695]">
-                      Classification and primary designation in the realm codex.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Entry Name */}
-                <FormField
-                  id="name"
-                  label="Entry Name"
-                  description="Give this entity a distinct, evocative title."
-                  required
-                  counter={{ current: name.length, max: NAME_MAX }}
-                  error={errors.name}
-                >
-                  <input
+                <div className="space-y-6">
+                  {/* Entry Name */}
+                  <FormField
                     id="name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
-                    }}
-                    placeholder="e.g. Grand Magus Kimberly, Citadel of the Void, Solaris Blade..."
-                    maxLength={NAME_MAX}
-                    className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white placeholder-[#5c606e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff] focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20"
-                  />
-                </FormField>
+                    label="Entry Name"
+                    description="Give this entity a distinct, evocative title."
+                    required
+                    counter={{ current: name.length, max: NAME_MAX }}
+                    error={errors.name}
+                  >
+                    <input
+                      id="name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
+                      }}
+                      placeholder="e.g. Grand Magus Kimberly, Citadel of the Void, Solaris Blade..."
+                      maxLength={NAME_MAX}
+                      className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white placeholder-[#5c606e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff] focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20"
+                    />
+                  </FormField>
 
-                {/* Entity Type Picker */}
-                <FormField
-                  id="type"
-                  label="Entity Classification Type"
-                  description="Select a core category or define a unique custom type."
-                  required
-                  error={errors.type}
-                >
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap gap-2">
-                      {typeOptions.map((type) => {
-                        const isSelected = !isCustomOpen && entityType === type;
+                  {/* Entity Type Picker */}
+                  <FormField
+                    id="type"
+                    label="Entity Classification Type"
+                    description="Select a core category or define a unique custom type."
+                    required
+                    error={errors.type}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap gap-2">
+                        {typeOptions.map((type) => {
+                          const isSelected = !isCustomOpen && entityType === type;
 
-                        return (
-                          <button
-                            key={type}
-                            type="button"
-                            onClick={() => {
-                              setEntityType(type);
-                              setIsCustomOpen(false);
-                              if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
-                            }}
-                            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                              isSelected
+                          return (
+                            <button
+                              key={type}
+                              type="button"
+                              onClick={() => {
+                                setEntityType(type);
+                                setIsCustomOpen(false);
+                                if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                              }}
+                              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${isSelected
                                 ? "border border-[#8d74ff] bg-[#8d74ff]/20 text-[#cbb8ff] shadow-[0_2px_12px_rgba(141,116,255,0.25)] scale-[1.02]"
                                 : "border border-white/[0.08] bg-white/[0.03] text-[#8c909f] hover:bg-white/[0.08] hover:text-white"
-                            }`}
-                          >
-                            <span className={isSelected ? "text-[#b6a0ff]" : "text-[#7a7e8e]"}>
-                              <EntityTypeIcon type={type} className="h-3.5 w-3.5" />
-                            </span>
-                            <span>{entityTypeLabel(type)}</span>
-                          </button>
-                        );
-                      })}
+                                }`}
+                            >
+                              <span className={isSelected ? "text-[#b6a0ff]" : "text-[#7a7e8e]"}>
+                                <EntityTypeIcon type={type} className="h-3.5 w-3.5" />
+                              </span>
+                              <span>{entityTypeLabel(type)}</span>
+                            </button>
+                          );
+                        })}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCustomOpen(true);
-                          if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
-                        }}
-                        className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                          isCustomOpen
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCustomOpen(true);
+                            if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                          }}
+                          className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${isCustomOpen
                             ? "border border-[#8d74ff] bg-[#8d74ff]/20 text-[#cbb8ff] shadow-[0_2px_12px_rgba(141,116,255,0.25)] scale-[1.02]"
                             : "border border-dashed border-white/[0.15] bg-white/[0.02] text-[#8c909f] hover:border-white/30 hover:text-white"
-                        }`}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Custom Type</span>
-                      </button>
-                    </div>
-
-                    {isCustomOpen && (
-                      <div className="pt-2">
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={customType}
-                            onChange={(e) => {
-                              setCustomType(e.target.value);
-                              if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
-                            }}
-                            placeholder="e.g. Starship, Deity, Spell, Guild, Era..."
-                            maxLength={MAX_ENTITY_TYPE_LENGTH}
-                            className="w-full rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 py-2.5 text-xs text-white placeholder-[#676c7c] outline-none focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setIsCustomOpen(false);
-                              setCustomType("");
-                            }}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
+                            }`}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Custom Type</span>
+                        </button>
                       </div>
-                    )}
-                  </div>
-                </FormField>
 
-                {/* Tags Input */}
-                <FormField
-                  id="tags"
-                  label="Search & Discovery Tags"
-                  description="Add tags like #boss, #arcane, #northern-wastes, #royal."
-                >
-                  <TagInput
-                    tags={tags}
-                    onChange={(next) => setTags(next)}
-                    maxTags={15}
-                    placeholder="Type a tag and press enter or comma..."
-                  />
-                </FormField>
+                      {isCustomOpen && (
+                        <div className="pt-2">
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={customType}
+                              onChange={(e) => {
+                                setCustomType(e.target.value);
+                                if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                              }}
+                              placeholder="e.g. Starship, Deity, Spell, Guild, Era..."
+                              maxLength={MAX_ENTITY_TYPE_LENGTH}
+                              className="w-full rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 py-2.5 text-xs text-white placeholder-[#676c7c] outline-none focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setIsCustomOpen(false);
+                                setCustomType("");
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </FormField>
+
+                  {/* Tags Input */}
+                  <FormField
+                    id="tags"
+                    label="Search & Discovery Tags"
+                    description="Add tags like #boss, #arcane, #northern-wastes, #royal."
+                  >
+                    <TagInput
+                      tags={tags}
+                      onChange={(next) => setTags(next)}
+                      maxTags={15}
+                      placeholder="Type a tag and press enter or comma..."
+                    />
+                  </FormField>
+                </div>
               </Card>
 
               {/* ------------------------------------------------------------- */}
               {/* SECTION 2: Visual Imagery & Gallery                           */}
               {/* ------------------------------------------------------------- */}
               <Card
-                className="border-white/[0.08] bg-[#111520]/90 backdrop-blur-xl shadow-xl space-y-6 p-6 sm:p-7"
-              >
-                <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 text-[#00b4d8]">
-                      <ImageIcon className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-bold text-white">2. Visual Imagery</h2>
-                      <p className="text-xs text-[#828695]">
-                        Attach concept art, portraits, maps, or sketches (up to {MAX_ENTITY_IMAGES}).
-                      </p>
-                    </div>
-                  </div>
+                id="imagery"
+                title="2. Visual Imagery & Gallery"
+                subtitle={`Attach concept art, portraits, maps, or sketches (up to ${MAX_ENTITY_IMAGES}).`}
+                icon={<ImageIcon className="h-5 w-5" />}
+                action={
                   <span className="text-xs font-semibold text-[#8c91a0]">
                     {images.length}/{MAX_ENTITY_IMAGES}
                   </span>
-                </div>
-
+                }
+              >
                 {/* Upload Zone & URL Input */}
                 <div className="space-y-4">
                   {/* Drag & Drop File Zone */}
@@ -705,11 +700,10 @@ export default function CreateEntityPage() {
                       if (file) handleUploadFile(file);
                     }}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 ${
-                      isDraggingFile
-                        ? "border-[#8d74ff] bg-[#8d74ff]/10 scale-[1.01]"
-                        : "border-white/[0.12] bg-white/[0.02] hover:border-[#8d74ff]/50 hover:bg-white/[0.04]"
-                    }`}
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 ${isDraggingFile
+                      ? "border-[#8d74ff] bg-[#8d74ff]/10 scale-[1.01]"
+                      : "border-white/[0.12] bg-white/[0.02] hover:border-[#8d74ff]/50 hover:bg-white/[0.04]"
+                      }`}
                   >
                     <input
                       ref={fileInputRef}
@@ -780,11 +774,10 @@ export default function CreateEntityPage() {
                         {images.map((url, idx) => (
                           <div
                             key={idx}
-                            className={`group relative aspect-video overflow-hidden rounded-xl border ${
-                              idx === 0
-                                ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/30"
-                                : "border-white/10"
-                            } bg-black/40`}
+                            className={`group relative aspect-video overflow-hidden rounded-xl border ${idx === 0
+                              ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/30"
+                              : "border-white/10"
+                              } bg-black/40`}
                           >
                             <img
                               src={url}
@@ -831,20 +824,11 @@ export default function CreateEntityPage() {
               {/* SECTION 3: Codex Lore & Detailed Narrative                    */}
               {/* ------------------------------------------------------------- */}
               <Card
-                className="border-white/[0.08] bg-[#111520]/90 backdrop-blur-xl shadow-xl space-y-6 p-6 sm:p-7"
+                id="lore"
+                title="3. Codex Lore & Narrative"
+                subtitle="Write background history, stats, physical features, or secrets using rich markdown."
+                icon={<Sparkles className="h-5 w-5" />}
               >
-                <div className="flex items-center gap-2.5 border-b border-white/[0.08] pb-4">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#ec4899]/30 bg-[#ec4899]/10 text-[#ec4899]">
-                    <Sparkles className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-white">3. Codex Lore & Narrative</h2>
-                    <p className="text-xs text-[#828695]">
-                      Write background history, stats, physical features, or secrets using rich markdown.
-                    </p>
-                  </div>
-                </div>
-
                 <FormField
                   id="description"
                   label="Description & Narrative Lore"
@@ -878,11 +862,10 @@ export default function CreateEntityPage() {
                     </span>
                     {isEditMode && (
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
-                          hasChanges
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${hasChanges
                             ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                             : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                        }`}
+                          }`}
                       >
                         {hasChanges ? "Unsaved Changes" : "Saved"}
                       </span>
@@ -899,22 +882,24 @@ export default function CreateEntityPage() {
                   />
                 </div>
 
-                {/* Version Control Card (Identical to World Versioning) */}
-                <VersionControlCard
-                  currentVersionName={world?.version_name || "v1.0"}
-                  newVersionName={newVersionName}
-                  onVersionNameChange={(val) => {
-                    setNewVersionName(val);
-                    if (errors.newVersionName) {
-                      setErrors((prev) => ({ ...prev, newVersionName: "" }));
-                    }
-                  }}
-                  versionNotes={versionNotes}
-                  onVersionNotesChange={(val) => setVersionNotes(val)}
-                  hasContentChanges={hasChanges}
-                  error={errors.newVersionName}
-                  contentTypeName="character"
-                />
+                {/* Version Management (Edit Mode Only - Right Sidebar Above Save - Collapsible) */}
+                {isEditMode && (
+                  <VersionControlCard
+                    currentVersionName={world?.version_name || "v1.0"}
+                    newVersionName={newVersionName}
+                    onVersionNameChange={(val) => {
+                      setNewVersionName(val);
+                      if (errors.newVersionName) {
+                        setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                      }
+                    }}
+                    versionNotes={versionNotes}
+                    onVersionNotesChange={(val) => setVersionNotes(val)}
+                    hasContentChanges={hasChanges}
+                    error={errors.newVersionName}
+                    contentTypeName="character"
+                  />
+                )}
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">
@@ -983,8 +968,8 @@ export default function CreateEntityPage() {
                           ? "Saving Changes..."
                           : "Adding Entry..."
                         : isEditMode
-                        ? "Save Changes"
-                        : "Create Codex Entry"}
+                          ? "Save Changes"
+                          : "Create Codex Entry"}
                     </Button>
 
                     <Button
