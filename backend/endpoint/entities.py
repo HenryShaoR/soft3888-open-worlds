@@ -425,6 +425,74 @@ async def get_entity(request: Request):
     return {"entity": entity, "version": version}
 
 
+@router.get("/worlds/{world_id}/entities/{entity_id}/versions")
+@log_endpoint
+@require_session
+async def list_entity_versions(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+        entity_id = int(request.path_params["entity_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world or entity ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_view(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this world"},
+                )
+
+            cursor.execute(
+                """
+                WITH world_versions AS (
+                    SELECT v.version,
+                           v.version_name,
+                           v.notes,
+                           v.edited_at,
+                           v.edited_by,
+                           v.world_id,
+                           ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
+                    FROM versions v
+                    WHERE v.world_id = %s
+                )
+                SELECT wv.version,
+                       wv.version_number,
+                       wv.version_name,
+                       wv.notes,
+                       wv.edited_at,
+                       wv.edited_by,
+                       u.username AS edited_by_username,
+                       eb.name AS snapshot_name,
+                       eb.description AS snapshot_description,
+                       eb.tags AS snapshot_tags,
+                       eb.entity_type AS snapshot_entity_type,
+                       eb.is_active
+                FROM world_versions wv
+                JOIN entities_blobs eb ON eb.version = wv.version AND eb.entity_id = %s
+                LEFT JOIN users u ON u.user_id = wv.edited_by
+                ORDER BY wv.version DESC;
+                """,
+                (world_id, entity_id),
+            )
+            versions = cursor.fetchall()
+            for v in versions:
+                v["images"] = entity_images(cursor, entity_id, v["version"])
+
+            cursor.execute("SELECT COUNT(*) AS total_count FROM versions WHERE world_id = %s;", (world_id,))
+            count_res = cursor.fetchone()
+            total_world_versions = count_res["total_count"] if count_res else len(versions)
+
+    return {"versions": versions, "total_world_versions": total_world_versions}
+
+
 @router.patch("/worlds/{world_id}/entities/{entity_id}")
 @log_endpoint
 @require_session

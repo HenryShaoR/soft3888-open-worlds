@@ -37,6 +37,20 @@ export function entityTypeLabel(value: string): string {
   return value.replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
+export const ENTITY_TYPE_BADGE_VARIANTS: Record<string, "purple" | "cyan" | "emerald" | "amber" | "rose" | "slate"> = {
+  character: "purple",
+  location: "emerald",
+  faction: "amber",
+  item: "cyan",
+  event: "rose",
+  concept: "slate",
+};
+
+export function entityTypeBadgeVariant(value: string): "purple" | "cyan" | "emerald" | "amber" | "rose" | "slate" {
+  const norm = normaliseEntityType(value);
+  return ENTITY_TYPE_BADGE_VARIANTS[norm] || "purple";
+}
+
 export interface ApiEntityImage {
   image_hash: string;
   image_url: string;

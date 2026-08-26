@@ -379,12 +379,24 @@ async def get_world_versions(request: Request):
 
             cursor.execute(
                 """
+                WITH world_versions AS (
+                    SELECT v.version,
+                           v.version_name,
+                           v.notes,
+                           v.edited_at,
+                           v.edited_by,
+                           v.world_id,
+                           ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
+                    FROM versions v
+                    WHERE v.world_id = %s
+                )
                 SELECT 
-                    v.version,
-                    v.version_name,
-                    v.notes,
-                    v.edited_at,
-                    v.edited_by,
+                    wv.version,
+                    wv.version_number,
+                    wv.version_name,
+                    wv.notes,
+                    wv.edited_at,
+                    wv.edited_by,
                     u.username AS edited_by_username,
                     wb.name AS snapshot_name,
                     wb.description AS snapshot_description,
@@ -392,18 +404,17 @@ async def get_world_versions(request: Request):
                     wb.tags AS snapshot_tags,
                     wb.image_hash,
                     img.image_url
-                FROM versions v
-                LEFT JOIN users u ON u.user_id = v.edited_by
+                FROM world_versions wv
+                LEFT JOIN users u ON u.user_id = wv.edited_by
                 LEFT JOIN LATERAL (
                     SELECT wb2.name, wb2.description, wb2.genre, wb2.tags, wb2.image_hash
                     FROM worlds_blobs wb2
-                    WHERE wb2.world_id = v.world_id AND wb2.version <= v.version
+                    WHERE wb2.world_id = wv.world_id AND wb2.version <= wv.version
                     ORDER BY wb2.version DESC
                     LIMIT 1
                 ) wb ON TRUE
                 LEFT JOIN images img ON img.image_hash = wb.image_hash
-                WHERE v.world_id = %s
-                ORDER BY v.version DESC;
+                ORDER BY wv.version DESC;
                 """,
                 (world_id,),
             )

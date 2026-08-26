@@ -594,3 +594,62 @@ class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("UPDATE entities" in q for q in queries))
         self.assertTrue(any("UPDATE worlds" in q for q in queries))
         self.assertEqual(result.connection.commit_count, 1)
+
+
+class ListEntityVersionsTest(unittest.IsolatedAsyncioTestCase):
+    async def _call(
+        self,
+        world_id: str = "1",
+        entity_id: str = "42",
+        results: list[Any] | None = None,
+    ) -> SimpleNamespace:
+        cursor = FakeCursor(
+            results
+            if results is not None
+            else [
+                ALLOWED,
+                [
+                    {
+                        "version": 45,
+                        "version_number": 4,
+                        "version_name": "v1.1",
+                        "notes": "Updated citadel",
+                        "edited_at": "2026-08-25T01:00:00Z",
+                        "edited_by": 1,
+                        "edited_by_username": "tester",
+                        "snapshot_name": "Alcazar High",
+                        "snapshot_description": "Updated",
+                        "snapshot_tags": ["stone", "fort"],
+                        "snapshot_entity_type": "location",
+                        "is_active": True,
+                    }
+                ],
+                [],  # images for version 45
+                {"total_count": 10},
+            ]
+        )
+        connection = FakeConnection(cursor)
+        entities.database.get_db = lambda: connection
+
+        response = await entities.list_entity_versions(
+            FakeRequest(path_params={"world_id": world_id, "entity_id": entity_id})
+        )
+
+        return SimpleNamespace(
+            response=response,
+            cursor=cursor,
+            connection=connection,
+        )
+
+    async def test_list_entity_versions_success(self):
+        result = await self._call()
+        self.assertEqual(result.response["total_world_versions"], 10)
+        self.assertEqual(len(result.response["versions"]), 1)
+        self.assertEqual(result.response["versions"][0]["version_number"], 4)
+        self.assertEqual(result.response["versions"][0]["version_name"], "v1.1")
+
+    async def test_list_entity_versions_forbidden(self):
+        result = await self._call(results=[DENIED])
+        self.assertEqual(result.response.status_code, 403)
+
+

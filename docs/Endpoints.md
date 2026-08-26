@@ -38,6 +38,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`POST /worlds/{world_id}/entities`](#post-worldsworld_identities)
   - [`GET /worlds/{world_id}/entities`](#get-worldsworld_identities)
   - [`GET /worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id)
+  - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
   - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
@@ -197,6 +198,7 @@ type CodePurpose = "register" | "reset";
 | **Entities** | `POST` | [`/worlds/{world_id}/entities`](#post-worldsworld_identities) | **Yes** | Add a codex entry to a world |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities`](#get-worldsworld_identities) | **Yes** | List a world's entries, filterable by type |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
+| **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
 | **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
@@ -836,6 +838,7 @@ Fetches the complete chronological history of all versions and changelogs for a 
     versions: [
       {
         version: number;                  // Internal incremental version ID (e.g. 2)
+        version_number: number;           // Sequential world checkpoint number (#1, #2, ... #N)
         version_name: string;             // User-facing version label (e.g. "v2.0")
         notes: string;                    // Markdown changelog / release notes
         edited_at: string;                // ISO 8601 timestamp
@@ -1240,6 +1243,74 @@ Fetches a single entry, optionally as it stood at an earlier version.
 - **`400 Bad Request`**: Invalid world or entity ID.
 - **`403 Forbidden`**: The world is private and not shared with you.
 - **`404 Not Found`**: No such entry in this world, or it has been removed.
+
+---
+
+### `GET /worlds/{world_id}/entities/{entity_id}/versions`
+
+Fetches the chronological version history of all world checkpoints where modifications were made to a specific entity.
+
+Each version entry includes the snapshot of the entity at that checkpoint and its ordinal `version_number` (counting across all world checkpoints in that realm, e.g. #4 and #7 out of 10 total world versions).
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view` — evaluated against the world.
+- **Path Parameters**:
+  - `world_id` (`number`, required): Numeric identifier of the host world.
+  - `entity_id` (`number`, required): Numeric identifier of the entity.
+
+#### Responses
+
+- **`200 OK`**: Entity version history retrieved successfully.
+  ```typescript
+  {
+    total_world_versions: number; // Total number of versions in the host world
+    versions: [
+      {
+        version: number;                  // Internal incremental version ID
+        version_number: number;           // Ordinal world checkpoint number (#1..#N across realm)
+        version_name: string;             // User-facing version label (e.g. "v1.2")
+        notes: string | null;             // Changelog notes associated with this version
+        edited_at: string;                // ISO 8601 timestamp
+        edited_by: number | null;         // User ID of editor
+        edited_by_username: string | null;// Username of editor
+        snapshot_name: string | null;     // Entity name at this version
+        snapshot_description: string | null; // Entity markdown description at this version
+        snapshot_tags: string[] | null;   // Entity tags at this version
+        snapshot_entity_type: string | null; // Entity classification type at this version
+        image_hash: string | null;        // Entity primary image hash at this version
+        image_url: string | null;         // Resolved primary image URL
+      }
+    ]
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` or `entity_id`.
+  ```typescript
+  {
+    error: "Missing/invalid world or entity ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: The world is private and not shared with you.
+  ```typescript
+  {
+    error: "You are not authorized to view this world"
+  }
+  ```
+
+- **`404 Not Found`**: World or entity does not exist.
+  ```typescript
+  {
+    error: "Unable to find entity or world"
+  }
+  ```
 
 ---
 

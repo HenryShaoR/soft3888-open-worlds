@@ -1,12 +1,31 @@
-import { useEffect, useMemo, useState, type SubmitEventHandler } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { ArrowLeft, ImagePlus, Plus, Trash2 } from "lucide-react";
+import confetti from "canvas-confetti";
+import {
+  Sparkles,
+  ArrowLeft,
+  BookOpen,
+  Image as ImageIcon,
+  CheckCircle2,
+  AlertCircle,
+  Save,
+  Clock,
+  Plus,
+  Trash2,
+  Upload,
+  Link2,
+  Compass,
+} from "lucide-react";
 
 import { useToast } from "../Context";
-import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
+import { Button } from "../Components/UI/Button";
 import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
+import { RichMarkdownEditor } from "../Components/Markdown/RichMarkdownEditor";
+import { EntityCard } from "../Components/World/EntityCard";
+import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
+import { VersionControlCard } from "../Components/World/VersionControlCard";
 import {
   ENTITY_TYPES,
   MAX_ENTITY_IMAGES,
@@ -15,12 +34,10 @@ import {
   normaliseEntityType,
   type ApiEntity,
 } from "../Components/World/entityConstants";
+import type { ApiWorldDetails } from "./viewWorld";
 
 const NAME_MAX = 120;
 const DESCRIPTION_MAX = 4000;
-
-const inputClassName =
-  "w-full rounded-xl border border-white/10 bg-[#121622] px-4 py-2.5 text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]";
 
 export default function CreateEntityPage() {
   const { worldId, entityId } = useParams<{ worldId: string; entityId?: string }>();
@@ -30,6 +47,15 @@ export default function CreateEntityPage() {
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+  // World Context
+  const [world, setWorld] = useState<ApiWorldDetails | null>(null);
+
+  // Data / Loading State for Edit Mode
+  const [originalEntity, setOriginalEntity] = useState<ApiEntity | null>(null);
+  const [loadedEntityId, setLoadedEntityId] = useState<string | null>(null);
+  const isLoadingEntity = isEditMode && loadedEntityId !== (entityId ?? null);
+
+  // Form State
   const [name, setName] = useState("");
   const [entityType, setEntityType] = useState<string>("character");
   const [customType, setCustomType] = useState("");
@@ -39,17 +65,41 @@ export default function CreateEntityPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
   const [imageDraft, setImageDraft] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
-  const [nameError, setNameError] = useState("");
-  const [typeError, setTypeError] = useState("");
-  const [imageError, setImageError] = useState("");
+  // Versioning State
+  const [newVersionName, setNewVersionName] = useState("");
+  const [versionNotes, setVersionNotes] = useState("");
+
+  // UI / Submission State
   const [isSaving, setIsSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Surface the types this world already uses so a second "starship" does not
-  // get invented alongside the existing "spaceship".
+  // Fetch host world info to display realm context and current version
   useEffect(() => {
     let ignore = false;
+    if (!worldId) return;
 
+    fetch(`${API_URL}/worlds/${worldId}`, { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (ignore) return;
+        setWorld(data.world as ApiWorldDetails);
+      })
+      .catch(() => {
+        // quiet failure
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId]);
+
+  // Surface the types this world already uses so custom types are easily reusable
+  useEffect(() => {
+    let ignore = false;
     if (!worldId) return;
 
     fetch(`${API_URL}/worlds/${worldId}/entities`, { credentials: "include" })
@@ -59,12 +109,12 @@ export default function CreateEntityPage() {
         const used = ((data.entities as ApiEntity[]) ?? []).map((e) => e.entity_type);
         setWorldTypes(
           Array.from(new Set(used)).filter(
-            (type) => !ENTITY_TYPES.includes(type as (typeof ENTITY_TYPES)[number]),
-          ),
+            (type) => !ENTITY_TYPES.includes(type as (typeof ENTITY_TYPES)[number])
+          )
         );
       })
       .catch(() => {
-        // The picker still works without them, so a failure here stays quiet
+        // quiet failure
       });
 
     return () => {
@@ -74,14 +124,12 @@ export default function CreateEntityPage() {
 
   const typeOptions = useMemo(
     () => [...ENTITY_TYPES, ...worldTypes] as string[],
-    [worldTypes],
+    [worldTypes]
   );
 
-  const [isLoadingEntity, setIsLoadingEntity] = useState(isEditMode);
-
+  // Load existing entity details in Edit Mode
   useEffect(() => {
     let ignore = false;
-
     if (!isEditMode || !worldId || !entityId) return;
 
     fetch(`${API_URL}/worlds/${worldId}/entities/${entityId}`, {
@@ -91,11 +139,23 @@ export default function CreateEntityPage() {
       .then((data) => {
         if (ignore) return;
         const entity = data.entity as ApiEntity;
-        setName(entity.name);
-        setEntityType(entity.entity_type);
+        setOriginalEntity(entity);
+        setName(entity.name || "");
+
+        const normalizedType = normaliseEntityType(entity.entity_type);
+        const isStandard = typeOptions.includes(normalizedType);
+
+        if (isStandard) {
+          setEntityType(normalizedType);
+          setIsCustomOpen(false);
+        } else {
+          setIsCustomOpen(true);
+          setCustomType(entity.entity_type);
+        }
+
         setDescription(entity.description ?? "");
         setTags(entity.tags ?? []);
-        setImages((entity.images ?? []).map((image) => image.image_url));
+        setImages((entity.images ?? []).map((img) => img.image_url));
       })
       .catch((err) => {
         if (ignore) return;
@@ -104,65 +164,208 @@ export default function CreateEntityPage() {
         navigate(`/worlds/${worldId}?tab=entities`);
       })
       .finally(() => {
-        if (!ignore) setIsLoadingEntity(false);
+        if (!ignore) setLoadedEntityId(entityId);
       });
 
     return () => {
       ignore = true;
     };
-  }, [API_URL, isEditMode, worldId, entityId, navigate, showToast]);
+  }, [API_URL, isEditMode, worldId, entityId, navigate, showToast, typeOptions]);
 
-  const addImage = () => {
+  // Change detection for Edit mode
+  const hasChanges = useMemo(() => {
+    if (!isEditMode || !originalEntity) return true;
+    if (name.trim() !== (originalEntity.name || "").trim()) return true;
+
+    const currentType = isCustomOpen ? normaliseEntityType(customType) : entityType;
+    if (currentType !== normaliseEntityType(originalEntity.entity_type)) return true;
+
+    if (description.trim() !== (originalEntity.description || "").trim()) return true;
+    if (JSON.stringify(tags) !== JSON.stringify(originalEntity.tags || [])) return true;
+
+    const originalImages = (originalEntity.images || []).map((img) => img.image_url);
+    if (JSON.stringify(images) !== JSON.stringify(originalImages)) return true;
+
+    return false;
+  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images]);
+
+  // Image addition via URL
+  const handleAddImageUrl = () => {
     const url = imageDraft.trim();
-
-    if (!url) {
-      return;
-    }
+    if (!url) return;
 
     if (images.length >= MAX_ENTITY_IMAGES) {
-      setImageError(`You can attach at most ${MAX_ENTITY_IMAGES} images.`);
+      setErrors((prev) => ({
+        ...prev,
+        images: `You can attach at most ${MAX_ENTITY_IMAGES} images.`,
+      }));
       return;
     }
 
     if (images.includes(url)) {
-      setImageError("That image is already attached.");
+      setErrors((prev) => ({
+        ...prev,
+        images: "That image is already attached.",
+      }));
       return;
     }
 
     setImages([...images, url]);
     setImageDraft("");
-    setImageError("");
+    setErrors((prev) => ({ ...prev, images: "" }));
   };
 
-  const removeImage = (url: string) => {
-    setImages(images.filter((image) => image !== url));
-    setImageError("");
-  };
-
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
-    event.preventDefault();
-
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      setNameError("Give this entry a name.");
+  // Image Upload handler
+  const handleUploadFile = async (file: File) => {
+    if (images.length >= MAX_ENTITY_IMAGES) {
+      showToast(`Maximum limit of ${MAX_ENTITY_IMAGES} images reached.`, "error");
       return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      showToast("Only image files (JPG, PNG, WEBP, GIF) are supported.", "error");
+      return;
+    }
+
+    setIsUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch(`${API_URL}/images/upload`, {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        showToast(data.error || "Failed to upload image.", "error");
+        return;
+      }
+
+      const uploadedUrl = data.image_url || data.url;
+      if (uploadedUrl) {
+        setImages((prev) => [...prev, uploadedUrl]);
+        setErrors((prev) => ({ ...prev, images: "" }));
+        showToast("Image uploaded successfully!", "success");
+      }
+    } catch (err) {
+      console.error("Image upload failed:", err);
+      showToast("Could not upload image to server.", "error");
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  const handleRemoveImage = (urlToRemove: string) => {
+    setImages(images.filter((url) => url !== urlToRemove));
+    setErrors((prev) => ({ ...prev, images: "" }));
+  };
+
+  const handleSetPrimaryImage = (index: number) => {
+    if (index === 0 || index >= images.length) return;
+    const nextImages = [...images];
+    const [selected] = nextImages.splice(index, 1);
+    nextImages.unshift(selected);
+    setImages(nextImages);
+    showToast("Set as primary entry cover", "info");
+  };
+
+  const validateForm = () => {
+    const newErrors: Record<string, string> = {};
+
+    if (!name.trim()) {
+      newErrors.name = "Codex entry name is required.";
+    } else if (name.trim().length > NAME_MAX) {
+      newErrors.name = `Name must be ${NAME_MAX} characters or less.`;
     }
 
     const chosenType = isCustomOpen ? normaliseEntityType(customType) : entityType;
     if (!chosenType) {
-      setTypeError("Name the type, or pick one above.");
+      newErrors.type = "Please select or name an entity type.";
+    } else if (chosenType.length > MAX_ENTITY_TYPE_LENGTH) {
+      newErrors.type = `Type name must be ${MAX_ENTITY_TYPE_LENGTH} characters or less.`;
+    }
+
+    if (description.length > DESCRIPTION_MAX) {
+      newErrors.description = `Description must be ${DESCRIPTION_MAX} characters or less.`;
+    }
+
+    if (images.length > MAX_ENTITY_IMAGES) {
+      newErrors.images = `At most ${MAX_ENTITY_IMAGES} images are allowed.`;
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!validateForm()) {
+      showToast("Please check the form for missing or invalid fields.", "error");
+      const firstErrorKey = Object.keys(errors)[0];
+      const el = document.getElementById(firstErrorKey);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
 
-    setNameError("");
-    setTypeError("");
+    const chosenType = isCustomOpen ? normaliseEntityType(customType) : entityType;
+    const trimmedName = name.trim();
+    const currentWorldVersion = world?.version_name || "v1.0";
+    const isVersionNameChanged =
+      Boolean(newVersionName.trim()) && newVersionName.trim() !== currentWorldVersion;
+
     setIsSaving(true);
 
-    const url = isEditMode
-      ? `${API_URL}/worlds/${worldId}/entities/${entityId}`
-      : `${API_URL}/worlds/${worldId}/entities`;
-
     try {
+      // 1. If a new version checkpoint is requested, patch world first
+      if (isVersionNameChanged) {
+        const patchRes = await fetch(`${API_URL}/worlds/${worldId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            version_name: newVersionName.trim(),
+            notes: versionNotes.trim(),
+          }),
+        });
+
+        const patchData = await patchRes.json().catch(() => ({}));
+        if (!patchRes.ok) {
+          showToast(
+            patchData.error || "Failed to create new version checkpoint.",
+            "error"
+          );
+          if (patchData.field === "version_name") {
+            setErrors((prev) => ({
+              ...prev,
+              newVersionName: patchData.error || "Version name conflict",
+            }));
+          }
+          setIsSaving(false);
+          return;
+        }
+      } else if (versionNotes.trim() && hasChanges) {
+        // Update active version notes if notes were modified
+        await fetch(`${API_URL}/worlds/${worldId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            notes: versionNotes.trim(),
+          }),
+        }).catch(() => {});
+      }
+
+      // 2. Save or create the entity attached to the active version
+      const url = isEditMode
+        ? `${API_URL}/worlds/${worldId}/entities/${entityId}`
+        : `${API_URL}/worlds/${worldId}/entities`;
+
       const response = await fetch(url, {
         method: isEditMode ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -181,254 +384,630 @@ export default function CreateEntityPage() {
       if (!response.ok) {
         showToast(
           data.error || `Failed to ${isEditMode ? "save" : "create"} the entry.`,
-          "error",
+          "error"
         );
+        setIsSaving(false);
         return;
       }
 
+      try {
+        confetti({
+          particleCount: 70,
+          spread: 60,
+          origin: { y: 0.6 },
+          colors: ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"],
+        });
+      } catch {
+        // ignore confetti error
+      }
+
       if (isEditMode) {
-        showToast(`${trimmedName} updated`, "success");
+        showToast(`"${trimmedName}" updated successfully! ✨`, "success");
         navigate(`/worlds/${worldId}/entities/${entityId}`);
       } else {
-        showToast(`${trimmedName} added to the codex`, "success");
-        navigate(`/worlds/${worldId}?tab=entities`);
+        showToast(`"${trimmedName}" added to the codex! ✨`, "success");
+        const createdEntityId = data?.entity?.entity_id;
+        setTimeout(() => {
+          if (createdEntityId) {
+            navigate(`/worlds/${worldId}/entities/${createdEntityId}`);
+          } else {
+            navigate(`/worlds/${worldId}?tab=entities`);
+          }
+        }, 300);
       }
-    } catch (error) {
-      console.error("Save entity error:", error);
-      showToast("Network error while saving. Please check your connection.", "error");
+    } catch (err) {
+      console.error("Save entity failed:", err);
+      showToast("Network error while saving entry.", "error");
     } finally {
       setIsSaving(false);
     }
   };
 
+  // Readiness Checklist Helpers
+  const isNameValid = name.trim().length > 0 && name.trim().length <= NAME_MAX;
+  const currentComputedType = isCustomOpen ? normaliseEntityType(customType) : entityType;
+  const isTypeValid =
+    currentComputedType.length > 0 && currentComputedType.length <= MAX_ENTITY_TYPE_LENGTH;
+  const isLoreValid = description.trim().length > 0;
+  const isImageSelected = images.length > 0;
+
   if (isLoadingEntity) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-        <div className="animate-pulse space-y-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-6">
-          <div className="h-5 w-48 rounded bg-white/10" />
-          <div className="h-3 w-full rounded bg-white/5" />
-          <div className="h-3 w-2/3 rounded bg-white/5" />
+      <div className="flex min-h-screen items-center justify-center bg-[#090c12] text-white">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#8d74ff] border-t-transparent" />
+          <span className="text-sm font-semibold text-[#a6aab8]">
+            Loading codex entry...
+          </span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-      <Link
-        to={
-          isEditMode
-            ? `/worlds/${worldId}/entities/${entityId}`
-            : `/worlds/${worldId}?tab=entities`
-        }
-        className="mb-6 inline-flex items-center gap-2 text-xs font-semibold text-[#8c909f] transition hover:text-white"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        {isEditMode ? "Back to entry" : "Back to realm"}
-      </Link>
-
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">
-          {isEditMode ? "Edit codex entry" : "New codex entry"}
-        </h1>
-        <p className="mt-1 text-sm text-[#8c909f]">
-          {isEditMode
-            ? "Changes are recorded against the realm's current version."
-            : "Entries are attached to the realm's current version."}
-        </p>
+    <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24 selection:bg-[#8d74ff]/30 selection:text-white">
+      {/* Ambient background glows matching createWorld */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-40 left-1/4 h-[550px] w-[550px] rounded-full bg-[#8d74ff]/10 blur-[130px]" />
+        <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-[#00b4d8]/10 blur-[140px]" />
+        <div className="absolute -bottom-20 left-1/3 h-[500px] w-[500px] rounded-full bg-[#ec4899]/10 blur-[130px]" />
       </div>
 
-      <Card>
-        <form onSubmit={handleSubmit} className="space-y-6 p-5 sm:p-6">
-          <FormField
-            id="entity-name"
-            label="Name"
-            required
-            error={nameError}
-            counter={{ current: name.length, max: NAME_MAX }}
+      <div className="relative mx-auto max-w-[1500px] px-6 pt-8 lg:px-10">
+        {/* Navigation Breadcrumb / Back Link */}
+        <div className="mb-6 flex items-center justify-between">
+          <Link
+            to={
+              isEditMode && entityId
+                ? `/worlds/${worldId}/entities/${entityId}`
+                : `/worlds/${worldId}?tab=entities`
+            }
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#8c91a0] hover:text-white transition-colors"
           >
-            <input
-              id="entity-name"
-              value={name}
-              maxLength={NAME_MAX}
-              onChange={(event) => {
-                setName(event.target.value);
-                setNameError("");
-              }}
-              placeholder="The Obsidian Citadel"
-              className={inputClassName}
-            />
-          </FormField>
+            <ArrowLeft className="h-4 w-4" />
+            <span>{isEditMode ? "Back to Entry" : "Back to Codex"}</span>
+          </Link>
 
-          <FormField
-            id="entity-type"
-            label="Type"
-            description="Pick one, or name your own."
-            required
-            error={typeError}
-          >
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-2">
-                {typeOptions.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => {
-                      setEntityType(type);
-                      setIsCustomOpen(false);
-                      setTypeError("");
-                    }}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      !isCustomOpen && entityType === type
-                        ? "border border-[#8d74ff]/40 bg-[#8d74ff]/20 text-[#cbb8ff]"
-                        : "border border-white/[0.08] bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white"
-                    }`}
-                  >
-                    {entityTypeLabel(type)}
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCustomOpen(true);
-                    setTypeError("");
-                  }}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    isCustomOpen
-                      ? "border border-[#8d74ff]/40 bg-[#8d74ff]/20 text-[#cbb8ff]"
-                      : "border border-dashed border-white/[0.14] bg-transparent text-[#8c909f] hover:border-white/[0.25] hover:text-white"
-                  }`}
-                >
-                  + Custom
-                </button>
-              </div>
-
-              {isCustomOpen && (
-                <input
-                  value={customType}
-                  autoFocus
-                  maxLength={MAX_ENTITY_TYPE_LENGTH}
-                  onChange={(event) => {
-                    setCustomType(event.target.value);
-                    setTypeError("");
-                  }}
-                  placeholder="starship, deity, language…"
-                  className={inputClassName}
-                />
-              )}
+          {isEditMode && (
+            <div className="flex items-center gap-2 text-xs text-[#767b8b]">
+              <Clock className="h-3.5 w-3.5 text-[#8d74ff]" />
+              <span>
+                {hasChanges ? "Unsaved changes detected" : "All changes up to date"}
+              </span>
             </div>
-          </FormField>
+          )}
+        </div>
 
-          <FormField
-            id="entity-description"
-            label="Description"
-            description="Markdown is supported."
-            counter={{ current: description.length, max: DESCRIPTION_MAX }}
-          >
-            <textarea
-              id="entity-description"
-              value={description}
-              maxLength={DESCRIPTION_MAX}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={8}
-              placeholder="An ancient floating fortress forged from volcanic glass…"
-              className={`${inputClassName} resize-y`}
-            />
-          </FormField>
+        {/* Page Hero Header */}
+        <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/[0.08] pb-8">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-3 py-1 text-xs font-semibold text-[#c7abff] mb-3">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{isEditMode ? "Codex Entry Editor" : "Codex Architecture"}</span>
+            </div>
 
-          <FormField label="Tags" description="Used for search and filtering.">
-            <TagInput tags={tags} onChange={setTags} />
-          </FormField>
+            <h1 className="text-3xl font-extrabold tracking-tight text-white md:text-4xl">
+              {isEditMode ? `Edit Entry: ${originalEntity?.name || name}` : "Create Codex Entry"}
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#959aa9]">
+              {isEditMode
+                ? "Update lore, imagery, and classifications for this entity in the realm."
+                : "Add characters, factions, locations, artifacts, or concepts to your realm's codex."}
+            </p>
+          </div>
 
-          <FormField
-            label="Images"
-            description={`Paste an image URL and press Add. Up to ${MAX_ENTITY_IMAGES}.`}
-            error={imageError}
-          >
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                <input
-                  value={imageDraft}
-                  onChange={(event) => {
-                    setImageDraft(event.target.value);
-                    setImageError("");
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addImage();
-                    }
-                  }}
-                  placeholder="https://example.com/citadel.png"
-                  className={inputClassName}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={addImage}
-                  leftIcon={<Plus className="h-3.5 w-3.5" />}
-                >
-                  Add
-                </Button>
-              </div>
+          {/* Actions Bar */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {world && (
+              <Link
+                to={`/worlds/${worldId}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-[#c0bcdc] hover:bg-white/[0.08] hover:text-white transition-all"
+              >
+                <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
+                <span>Realm: {world.name}</span>
+              </Link>
+            )}
 
-              {images.length === 0 ? (
-                <div className="flex items-center gap-2 rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-3 text-xs text-[#7d8294]">
-                  <ImagePlus className="h-4 w-4" />
-                  No images attached yet.
+            {isEditMode && entityId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/worlds/${worldId}/entities/${entityId}`)}
+              >
+                View Entry
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* 12-Column Responsive Layout */}
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            {/* Left 8 Columns: Form Sections */}
+            <div className="space-y-8 lg:col-span-8">
+              {/* ------------------------------------------------------------- */}
+              {/* SECTION 1: Core Identity                                      */}
+              {/* ------------------------------------------------------------- */}
+              <Card
+                className="border-white/[0.08] bg-[#111520]/90 backdrop-blur-xl shadow-xl space-y-6 p-6 sm:p-7"
+              >
+                <div className="flex items-center gap-2.5 border-b border-white/[0.08] pb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 text-[#8d74ff]">
+                    <BookOpen className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white">1. Core Identity</h2>
+                    <p className="text-xs text-[#828695]">
+                      Classification and primary designation in the realm codex.
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <ul className="space-y-2">
-                  {images.map((url) => (
-                    <li
-                      key={url}
-                      className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-2"
-                    >
-                      <img
-                        src={url}
-                        alt=""
-                        className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                      />
-                      <span className="min-w-0 flex-1 truncate text-xs text-[#b8b5c8]">
-                        {url}
-                      </span>
+
+                {/* Entry Name */}
+                <FormField
+                  id="name"
+                  label="Entry Name"
+                  description="Give this entity a distinct, evocative title."
+                  required
+                  counter={{ current: name.length, max: NAME_MAX }}
+                  error={errors.name}
+                >
+                  <input
+                    id="name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
+                    }}
+                    placeholder="e.g. Grand Magus Kimberly, Citadel of the Void, Solaris Blade..."
+                    maxLength={NAME_MAX}
+                    className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white placeholder-[#5c606e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff] focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20"
+                  />
+                </FormField>
+
+                {/* Entity Type Picker */}
+                <FormField
+                  id="type"
+                  label="Entity Classification Type"
+                  description="Select a core category or define a unique custom type."
+                  required
+                  error={errors.type}
+                >
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      {typeOptions.map((type) => {
+                        const isSelected = !isCustomOpen && entityType === type;
+
+                        return (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => {
+                              setEntityType(type);
+                              setIsCustomOpen(false);
+                              if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                            }}
+                            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                              isSelected
+                                ? "border border-[#8d74ff] bg-[#8d74ff]/20 text-[#cbb8ff] shadow-[0_2px_12px_rgba(141,116,255,0.25)] scale-[1.02]"
+                                : "border border-white/[0.08] bg-white/[0.03] text-[#8c909f] hover:bg-white/[0.08] hover:text-white"
+                            }`}
+                          >
+                            <span className={isSelected ? "text-[#b6a0ff]" : "text-[#7a7e8e]"}>
+                              <EntityTypeIcon type={type} className="h-3.5 w-3.5" />
+                            </span>
+                            <span>{entityTypeLabel(type)}</span>
+                          </button>
+                        );
+                      })}
+
                       <button
                         type="button"
-                        onClick={() => removeImage(url)}
-                        aria-label={`Remove ${url}`}
-                        className="shrink-0 rounded-lg p-1.5 text-[#8c909f] transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                        onClick={() => {
+                          setIsCustomOpen(true);
+                          if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                        }}
+                        className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                          isCustomOpen
+                            ? "border border-[#8d74ff] bg-[#8d74ff]/20 text-[#cbb8ff] shadow-[0_2px_12px_rgba(141,116,255,0.25)] scale-[1.02]"
+                            : "border border-dashed border-white/[0.15] bg-white/[0.02] text-[#8c909f] hover:border-white/30 hover:text-white"
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Custom Type</span>
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </FormField>
+                    </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-white/[0.06] pt-5">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() =>
-                navigate(
-                  isEditMode
-                    ? `/worlds/${worldId}/entities/${entityId}`
-                    : `/worlds/${worldId}?tab=entities`,
-                )
-              }
-            >
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={isSaving}>
-              {isEditMode ? "Save changes" : "Create entry"}
-            </Button>
+                    {isCustomOpen && (
+                      <div className="pt-2">
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={customType}
+                            onChange={(e) => {
+                              setCustomType(e.target.value);
+                              if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                            }}
+                            placeholder="e.g. Starship, Deity, Spell, Guild, Era..."
+                            maxLength={MAX_ENTITY_TYPE_LENGTH}
+                            className="w-full rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 py-2.5 text-xs text-white placeholder-[#676c7c] outline-none focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setIsCustomOpen(false);
+                              setCustomType("");
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </FormField>
+
+                {/* Tags Input */}
+                <FormField
+                  id="tags"
+                  label="Search & Discovery Tags"
+                  description="Add tags like #boss, #arcane, #northern-wastes, #royal."
+                >
+                  <TagInput
+                    tags={tags}
+                    onChange={(next) => setTags(next)}
+                    maxTags={15}
+                    placeholder="Type a tag and press enter or comma..."
+                  />
+                </FormField>
+              </Card>
+
+              {/* ------------------------------------------------------------- */}
+              {/* SECTION 2: Visual Imagery & Gallery                           */}
+              {/* ------------------------------------------------------------- */}
+              <Card
+                className="border-white/[0.08] bg-[#111520]/90 backdrop-blur-xl shadow-xl space-y-6 p-6 sm:p-7"
+              >
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 text-[#00b4d8]">
+                      <ImageIcon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-white">2. Visual Imagery</h2>
+                      <p className="text-xs text-[#828695]">
+                        Attach concept art, portraits, maps, or sketches (up to {MAX_ENTITY_IMAGES}).
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold text-[#8c91a0]">
+                    {images.length}/{MAX_ENTITY_IMAGES}
+                  </span>
+                </div>
+
+                {/* Upload Zone & URL Input */}
+                <div className="space-y-4">
+                  {/* Drag & Drop File Zone */}
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(true);
+                    }}
+                    onDragLeave={() => setIsDraggingFile(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(false);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) handleUploadFile(file);
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 ${
+                      isDraggingFile
+                        ? "border-[#8d74ff] bg-[#8d74ff]/10 scale-[1.01]"
+                        : "border-white/[0.12] bg-white/[0.02] hover:border-[#8d74ff]/50 hover:bg-white/[0.04]"
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadFile(file);
+                        e.target.value = "";
+                      }}
+                    />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-[#8d74ff] mb-2">
+                      <Upload className="h-5 w-5" />
+                    </div>
+                    <span className="text-xs font-bold text-white">
+                      {isUploadingImage
+                        ? "Uploading artwork to storage..."
+                        : "Click to browse or drop an image file"}
+                    </span>
+                    <span className="text-[11px] text-[#7d8294] mt-0.5">
+                      Supports JPG, PNG, WebP, GIF (Max 10MB)
+                    </span>
+                  </div>
+
+                  {/* URL Paste Option */}
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6f7384]">
+                        <Link2 className="h-4 w-4" />
+                      </div>
+                      <input
+                        type="url"
+                        value={imageDraft}
+                        onChange={(e) => setImageDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddImageUrl();
+                          }
+                        }}
+                        placeholder="...or paste an external artwork image URL and press Enter"
+                        className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-[#5c606e] outline-none hover:bg-white/[0.06] focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleAddImageUrl}
+                      disabled={!imageDraft.trim() || images.length >= MAX_ENTITY_IMAGES}
+                    >
+                      Attach
+                    </Button>
+                  </div>
+
+                  {errors.images && (
+                    <p className="text-xs text-rose-400 font-medium">{errors.images}</p>
+                  )}
+
+                  {/* Image Thumbnails Gallery */}
+                  {images.length > 0 && (
+                    <div className="pt-2 space-y-2">
+                      <span className="text-xs font-semibold text-[#8b8f9e]">
+                        Attached Imagery (First image is the primary cover):
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {images.map((url, idx) => (
+                          <div
+                            key={idx}
+                            className={`group relative aspect-video overflow-hidden rounded-xl border ${
+                              idx === 0
+                                ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/30"
+                                : "border-white/10"
+                            } bg-black/40`}
+                          >
+                            <img
+                              src={url}
+                              alt={`Thumbnail ${idx + 1}`}
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+
+                            {/* Primary Badge */}
+                            {idx === 0 && (
+                              <div className="absolute top-1.5 left-1.5 rounded-md bg-[#8d74ff] px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
+                                Primary Cover
+                              </div>
+                            )}
+
+                            {/* Hover Actions Overlay */}
+                            <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/60 opacity-0 transition-opacity duration-200 group-hover:opacity-100 backdrop-blur-[2px]">
+                              {idx !== 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetPrimaryImage(idx)}
+                                  className="rounded-lg bg-white/20 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/30 transition cursor-pointer"
+                                >
+                                  Make Primary
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveImage(url)}
+                                className="rounded-lg bg-rose-500/80 p-1 text-white hover:bg-rose-600 transition cursor-pointer"
+                                title="Remove image"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* ------------------------------------------------------------- */}
+              {/* SECTION 3: Codex Lore & Detailed Narrative                    */}
+              {/* ------------------------------------------------------------- */}
+              <Card
+                className="border-white/[0.08] bg-[#111520]/90 backdrop-blur-xl shadow-xl space-y-6 p-6 sm:p-7"
+              >
+                <div className="flex items-center gap-2.5 border-b border-white/[0.08] pb-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#ec4899]/30 bg-[#ec4899]/10 text-[#ec4899]">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white">3. Codex Lore & Narrative</h2>
+                    <p className="text-xs text-[#828695]">
+                      Write background history, stats, physical features, or secrets using rich markdown.
+                    </p>
+                  </div>
+                </div>
+
+                <FormField
+                  id="description"
+                  label="Description & Narrative Lore"
+                  counter={{ current: description.length, max: DESCRIPTION_MAX }}
+                  error={errors.description}
+                >
+                  <RichMarkdownEditor
+                    value={description}
+                    onChange={(newMd) => {
+                      setDescription(newMd);
+                      if (errors.description) {
+                        setErrors((prev) => ({ ...prev, description: "" }));
+                      }
+                    }}
+                    placeholder="Describe origins, powers, location features, faction alignments, or key lore moments..."
+                    minHeight="320px"
+                  />
+                </FormField>
+              </Card>
+            </div>
+
+            {/* Right 4 Columns: Sticky Live Preview & Version Control */}
+            <div className="space-y-6 lg:col-span-4">
+              <div className="sticky top-28 space-y-6">
+                {/* Live Codex Preview */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#a4a0b5] flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                      <span>Live Codex Preview</span>
+                    </span>
+                    {isEditMode && (
+                      <span
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                          hasChanges
+                            ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                            : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                        }`}
+                      >
+                        {hasChanges ? "Unsaved Changes" : "Saved"}
+                      </span>
+                    )}
+                  </div>
+
+                  <EntityCard
+                    name={name}
+                    entityType={currentComputedType}
+                    tags={tags}
+                    description={description}
+                    imageUrl={images[0] || null}
+                    imageCount={images.length}
+                  />
+                </div>
+
+                {/* Version Control Card (Identical to World Versioning) */}
+                <VersionControlCard
+                  currentVersionName={world?.version_name || "v1.0"}
+                  newVersionName={newVersionName}
+                  onVersionNameChange={(val) => {
+                    setNewVersionName(val);
+                    if (errors.newVersionName) {
+                      setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                    }
+                  }}
+                  versionNotes={versionNotes}
+                  onVersionNotesChange={(val) => setVersionNotes(val)}
+                  hasContentChanges={hasChanges}
+                  error={errors.newVersionName}
+                  contentTypeName="character"
+                />
+
+                {/* Readiness Checklist Card */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">
+                  <h3 className="text-sm font-bold text-[#f1eff7] mb-3">
+                    {isEditMode ? "Entry Update Checklist" : "Entry Creation Readiness"}
+                  </h3>
+
+                  <ul className="space-y-2.5 text-xs text-[#8c91a0]">
+                    <li className="flex items-center gap-2.5">
+                      {isNameValid ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                      )}
+                      <span className={isNameValid ? "text-[#dfdce8] font-medium" : ""}>
+                        Entry Name ({name.trim().length >= 1 ? "Complete" : "Required"})
+                      </span>
+                    </li>
+
+                    <li className="flex items-center gap-2.5">
+                      {isTypeValid ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                      )}
+                      <span className={isTypeValid ? "text-[#dfdce8] font-medium" : ""}>
+                        Classification Type ({entityTypeLabel(currentComputedType)})
+                      </span>
+                    </li>
+
+                    <li className="flex items-center gap-2.5">
+                      {isLoreValid ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                      )}
+                      <span className={isLoreValid ? "text-[#dfdce8] font-medium" : ""}>
+                        Narrative Lore ({description.trim().length > 0 ? "Written" : "Optional"})
+                      </span>
+                    </li>
+
+                    <li className="flex items-center gap-2.5">
+                      {isImageSelected ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                      )}
+                      <span className={isImageSelected ? "text-[#dfdce8] font-medium" : ""}>
+                        Artwork Attached ({images.length} {images.length === 1 ? "image" : "images"})
+                      </span>
+                    </li>
+                  </ul>
+
+                  {/* Primary Submit Button */}
+                  <div className="mt-6 space-y-2.5 border-t border-white/[0.08] pt-5">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      isLoading={isSaving}
+                      className="w-full"
+                      leftIcon={isEditMode ? <Save className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                    >
+                      {isSaving
+                        ? isEditMode
+                          ? "Saving Changes..."
+                          : "Adding Entry..."
+                        : isEditMode
+                        ? "Save Changes"
+                        : "Create Codex Entry"}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="md"
+                      onClick={() =>
+                        isEditMode && entityId
+                          ? navigate(`/worlds/${worldId}/entities/${entityId}`)
+                          : navigate(`/worlds/${worldId}?tab=entities`)
+                      }
+                      disabled={isSaving}
+                      className="w-full"
+                    >
+                      {isEditMode ? "Cancel & Discard" : "Cancel"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </form>
-      </Card>
+      </div>
     </div>
   );
 }
