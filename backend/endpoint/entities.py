@@ -86,6 +86,63 @@ def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
     return cursor.fetchall()
 
 
+def entity_relations(cursor, world_id: int, entity_id: int, version: int) -> list[dict]:
+    """Return active relations and their opposite entity at a world version."""
+    cursor.execute(
+        """
+        SELECT er.relation_id,
+               er.entity_1,
+               er.entity_2,
+               CASE
+                   WHEN er.entity_1 = %s THEN er.entity_2
+                   ELSE er.entity_1
+               END AS related_entity_id,
+               relation_blob.relation_type,
+               relation_blob.directed,
+               relation_blob.color,
+               relation_blob.version AS blob_version,
+               related_blob.name AS related_entity_name,
+               related_blob.entity_type AS related_entity_type
+        FROM entities_relations er
+        JOIN LATERAL (
+            SELECT erb.relation_type,
+                   erb.directed,
+                   erb.color,
+                   erb.is_active,
+                   erb.version
+            FROM entities_relations_blobs erb
+            WHERE erb.relation_id = er.relation_id
+              AND erb.version <= %s
+            ORDER BY erb.version DESC
+            LIMIT 1
+        ) relation_blob ON TRUE
+        JOIN entities related_entity
+          ON related_entity.entity_id = CASE
+              WHEN er.entity_1 = %s THEN er.entity_2
+              ELSE er.entity_1
+          END
+         AND related_entity.world_id = er.world_id
+        JOIN LATERAL (
+            SELECT eb.name, eb.entity_type, eb.is_active
+            FROM entities_blobs eb
+            WHERE eb.entity_id = related_entity.entity_id
+              AND eb.version <= %s
+            ORDER BY eb.version DESC
+            LIMIT 1
+        ) related_blob ON TRUE
+        WHERE er.world_id = %s
+          AND (er.entity_1 = %s OR er.entity_2 = %s)
+          AND relation_blob.is_active
+          AND related_blob.is_active
+        ORDER BY relation_blob.relation_type,
+                 related_blob.name,
+                 er.relation_id;
+        """,
+        (entity_id, version, entity_id, version, world_id, entity_id, entity_id),
+    )
+    return cursor.fetchall()
+
+
 def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
     if not isinstance(payload, dict):
         return None, "Invalid request payload format"
@@ -436,6 +493,54 @@ async def get_entity(request: Request):
         )
 
     return {"entity": entity, "version": version}
+
+
+@router.get("/worlds/{world_id}/entities/{entity_id}/relations")
+@log_endpoint
+@require_session
+async def list_entity_relations(request: Request):
+    user_id = request.state.user_id
+
+    try:
+        world_id = int(request.path_params["world_id"])
+        entity_id = int(request.path_params["entity_id"])
+        requested_version = request.query_params.get("version")
+        requested_version = int(requested_version) if requested_version else None
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world, entity or version"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT can_view_entity(%s, %s) AS allowed;",
+                (entity_id, user_id),
+            )
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to access this entity"},
+                )
+
+            version = requested_version
+            if version is None:
+                version = latest_world_version(cursor, world_id)
+            if version is None:
+                return {"relations": [], "version": None}
+
+            current = load_entity(cursor, world_id, entity_id, version)
+            if not current or not current["is_active"]:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the entity"},
+                )
+
+            relations = entity_relations(cursor, world_id, entity_id, version)
+
+    return {"relations": relations, "version": version}
 
 
 @router.get("/worlds/{world_id}/entities/{entity_id}/versions")

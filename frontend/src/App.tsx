@@ -13,6 +13,7 @@ import ProfilePage from './Pages/profile';
 import ViewWorldPage from './Pages/viewWorld';
 import CreateEntityPage from './Pages/createEntity';
 import ViewEntityPage from './Pages/viewEntity';
+import WikiEntity from './Pages/WikiEntity';
 
 function RequireLogIn({
   children,
@@ -67,6 +68,10 @@ function App() {
             <Route
               path="/worlds/:worldId/entities/:entityId"
               element={<ViewEntityPage />}
+            />
+            <Route
+              path="/worlds/:worldId/entities/:entityId/wiki"
+              element={<WikiEntity />}
             />
             <Route
               path="/worlds/:worldId/entities/:entityId/edit"

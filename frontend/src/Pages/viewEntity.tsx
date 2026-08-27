@@ -439,6 +439,15 @@ export default function ViewEntityPage() {
                       : (entityVersions[0]?.version_name || "Active Version")}
                   </span>
                 </span>
+
+                <button
+                  type="button"
+                  onClick={() => navigate(`/worlds/${worldId}/entities/${entityId}/wiki`)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 px-2.5 py-1 text-xs font-semibold text-[#8be9f4] backdrop-blur-sm transition-all hover:border-[#00b4d8]/50 hover:bg-[#00b4d8]/20 hover:text-white cursor-pointer"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>link to entity wiki</span>
+                </button>
               </div>
 
               {/* World Name Title */}
