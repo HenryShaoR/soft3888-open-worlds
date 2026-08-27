@@ -172,7 +172,7 @@ async def get_world(request: Request):
                                u.username AS creator_username,
                                COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                                EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
-                               can_view(w.world_id, %s) AS can_view
+                               can_view_world(w.world_id, %s) AS can_view
                         FROM worlds w
                         LEFT JOIN users u ON u.user_id = w.creator_id
                         INNER JOIN LATERAL (
@@ -217,7 +217,7 @@ async def get_world(request: Request):
                                u.username AS creator_username,
                                COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                                EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
-                               can_view(w.world_id, %s) AS can_view
+                               can_view_world(w.world_id, %s) AS can_view
                         FROM worlds w
                         LEFT JOIN users u ON u.user_id = w.creator_id
                         INNER JOIN LATERAL (
@@ -266,7 +266,7 @@ async def get_world(request: Request):
                             SELECT 1 FROM worlds_likes wl 
                             WHERE wl.world_id = w.world_id AND wl.user_id = %s
                         ) AS is_liked,
-                        can_view(w.world_id, %s) AS can_view
+                        can_view_world(w.world_id, %s) AS can_view
                     FROM worlds w
                     LEFT JOIN users u ON u.user_id = w.creator_id
                     INNER JOIN LATERAL (
@@ -303,6 +303,11 @@ async def get_world(request: Request):
                     status_code=403,
                     content={"error": "You are not authorized to access this world"},
                 )
+
+            # Told to the client so collaborators, not just the creator, are
+            # offered the editing controls.
+            cursor.execute("SELECT can_edit_world(%s, %s) AS can_edit;", (world_id, user_id))
+            world["can_edit"] = bool((cursor.fetchone() or {}).get("can_edit"))
 
             cursor.execute(
                 """
@@ -352,7 +357,7 @@ async def get_world_versions(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT can_view(w.world_id, %s) AS can_view
+                SELECT can_view_world(w.world_id, %s) AS can_view
                 FROM worlds w
                 WHERE w.world_id = %s;
                 """,
@@ -374,12 +379,24 @@ async def get_world_versions(request: Request):
 
             cursor.execute(
                 """
+                WITH world_versions AS (
+                    SELECT v.version,
+                           v.version_name,
+                           v.notes,
+                           v.edited_at,
+                           v.edited_by,
+                           v.world_id,
+                           ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
+                    FROM versions v
+                    WHERE v.world_id = %s
+                )
                 SELECT 
-                    v.version,
-                    v.version_name,
-                    v.notes,
-                    v.edited_at,
-                    v.edited_by,
+                    wv.version,
+                    wv.version_number,
+                    wv.version_name,
+                    wv.notes,
+                    wv.edited_at,
+                    wv.edited_by,
                     u.username AS edited_by_username,
                     wb.name AS snapshot_name,
                     wb.description AS snapshot_description,
@@ -387,18 +404,17 @@ async def get_world_versions(request: Request):
                     wb.tags AS snapshot_tags,
                     wb.image_hash,
                     img.image_url
-                FROM versions v
-                LEFT JOIN users u ON u.user_id = v.edited_by
+                FROM world_versions wv
+                LEFT JOIN users u ON u.user_id = wv.edited_by
                 LEFT JOIN LATERAL (
                     SELECT wb2.name, wb2.description, wb2.genre, wb2.tags, wb2.image_hash
                     FROM worlds_blobs wb2
-                    WHERE wb2.world_id = v.world_id AND wb2.version <= v.version
+                    WHERE wb2.world_id = wv.world_id AND wb2.version <= wv.version
                     ORDER BY wb2.version DESC
                     LIMIT 1
                 ) wb ON TRUE
                 LEFT JOIN images img ON img.image_hash = wb.image_hash
-                WHERE v.world_id = %s
-                ORDER BY v.version DESC;
+                ORDER BY wv.version DESC;
                 """,
                 (world_id,),
             )
@@ -431,11 +447,11 @@ async def delete_world(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT creator_id
-                FROM worlds
-                WHERE world_id = %s;
+                SELECT can_delete_world(w.world_id, %s) AS can_delete
+                FROM worlds w
+                WHERE w.world_id = %s;
                 """,
-                (world_id, ),
+                (user_id, world_id),
             )
             world = cursor.fetchone()
 
@@ -445,7 +461,7 @@ async def delete_world(request: Request):
                     content={"error": "Unable to find the world"},
                 )
 
-            if world["creator_id"] != user_id:
+            if not world.get("can_delete"):
                 return JSONResponse(
                     status_code=403,
                     content={"error": "You are not authorized to delete this world"},
@@ -537,7 +553,7 @@ async def patch_world(request: Request):
             cursor.execute(
                 """
                 SELECT w.creator_id, w.created_at, w.views,
-                       can_edit(w.world_id, %s) AS can_edit
+                       can_edit_world(w.world_id, %s) AS can_edit
                 FROM worlds w
                 WHERE w.world_id = %s;
                 """,
@@ -860,7 +876,7 @@ async def get_worlds(request: Request):
                         LIMIT 1
                         ) wb ON TRUE
                     WHERE w.world_id = %s
-                      AND can_view(w.world_id, %s);
+                      AND can_view_world(w.world_id, %s);
                     """,
                     (similar_to, user_id),
                 )
@@ -943,7 +959,7 @@ async def get_worlds(request: Request):
                  LEFT JOIN images img
                            ON img.image_hash = wb.image_hash
 
-        WHERE can_view(w.world_id, %s)
+        WHERE can_view_world(w.world_id, %s)
           AND (%s = -1 OR w.creator_id = %s)
           AND (
             %s = ''
@@ -1052,7 +1068,7 @@ async def toggle_like_world(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute("""
-                SELECT can_view(w.world_id, %s) AS can_view
+                SELECT can_view_world(w.world_id, %s) AS can_view
                 FROM worlds w
                 WHERE w.world_id = %s;""",
                 (user_id, world_id)
@@ -1105,3 +1121,167 @@ async def toggle_like_world(request: Request):
             conn.commit()
 
     return {"liked": is_liked, "likes": like_count}
+
+
+WORKING_VERSION_NAME = "Working draft"
+
+
+@router.patch("/worlds/{world_id}/versions/current")
+@log_endpoint
+@require_session
+async def name_current_version(request: Request):
+    """Name the version that edits have been landing in, then open the next one.
+
+    Edits always write into a world's newest version, so that version is the
+    working copy. Naming it turns the work just done into a checkpoint, and the
+    fresh version created here catches whatever comes next.
+    """
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    version_name = payload.get("version_name")
+    if not isinstance(version_name, str) or not version_name.strip():
+        return JSONResponse(
+            status_code=400,
+            content={"error": "version_name cannot be empty", "field": "version_name"},
+        )
+    version_name = version_name.strip()
+
+    if version_name == WORKING_VERSION_NAME:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": f"'{WORKING_VERSION_NAME}' is reserved for the version in progress",
+                "field": "version_name",
+            },
+        )
+
+    notes = payload.get("notes")
+    if notes is not None and not isinstance(notes, str):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "notes must be a string"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT can_edit_world(%s, %s) AS allowed;", (world_id, user_id))
+            permission = cursor.fetchone()
+            if not permission or not permission["allowed"]:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to edit this world"},
+                )
+
+            cursor.execute(
+                """
+                SELECT version, version_name
+                FROM versions
+                WHERE world_id = %s
+                ORDER BY version DESC
+                LIMIT 1;
+                """,
+                (world_id,),
+            )
+            working = cursor.fetchone()
+            if not working:
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": "This world has no version to name"},
+                )
+
+            cursor.execute(
+                """
+                SELECT version
+                FROM versions
+                WHERE world_id = %s
+                  AND version_name = %s
+                  AND version <> %s;
+                """,
+                (world_id, version_name, working["version"]),
+            )
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "error": f"Version name '{version_name}' already exists for this world",
+                        "field": "version_name",
+                    },
+                )
+
+            cursor.execute(
+                """
+                UPDATE versions
+                SET version_name = %s,
+                    notes = COALESCE(%s, notes),
+                    edited_at = CURRENT_TIMESTAMP,
+                    edited_by = %s
+                WHERE world_id = %s
+                  AND version = %s
+                RETURNING version, version_name, notes, edited_at, edited_by;
+                """,
+                (version_name, notes, user_id, world_id, working["version"]),
+            )
+            named = cursor.fetchone()
+
+            cursor.execute(
+                """
+                INSERT INTO versions (world_id, version_name, notes, edited_by)
+                VALUES (%s, %s, NULL, %s)
+                RETURNING version, version_name, notes, edited_at, edited_by;
+                """,
+                (world_id, WORKING_VERSION_NAME, user_id),
+            )
+            next_working = cursor.fetchone()
+
+            # patch_world resolves the current blob by exact version, so without a
+            # row of its own the next edit would overwrite the checkpoint instead.
+            cursor.execute(
+                """
+                INSERT INTO worlds_blobs (world_id, version, name, image_hash,
+                                          description, genre, tags, is_private)
+                SELECT %s, %s, wb.name, wb.image_hash, wb.description, wb.genre,
+                       wb.tags, wb.is_private
+                FROM worlds_blobs wb
+                WHERE wb.world_id = %s
+                  AND wb.version <= %s
+                ORDER BY wb.version DESC
+                LIMIT 1;
+                """,
+                (world_id, next_working["version"], world_id, working["version"]),
+            )
+
+            cursor.execute(
+                """
+                UPDATE worlds
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s;
+                """,
+                (world_id,),
+            )
+            conn.commit()
+
+    return {"saved": named, "working": next_working}

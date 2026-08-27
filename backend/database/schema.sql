@@ -229,7 +229,9 @@ CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_i
 -- ACCESS CONTROL FUNCTIONS
 -- ============================================================================
 
-CREATE OR REPLACE FUNCTION can_view(p_world_id BIGINT, p_user_id BIGINT)
+-- World Access Control Functions
+
+CREATE OR REPLACE FUNCTION can_view_world(p_world_id BIGINT, p_user_id BIGINT)
 RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
@@ -264,7 +266,7 @@ AS $$
     );
 $$;
 
-CREATE OR REPLACE FUNCTION can_edit(p_world_id BIGINT, p_user_id BIGINT)
+CREATE OR REPLACE FUNCTION can_edit_world(p_world_id BIGINT, p_user_id BIGINT)
 RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
@@ -283,6 +285,83 @@ AS $$
           )
     );
 $$;
+
+CREATE OR REPLACE FUNCTION can_delete_world(p_world_id BIGINT, p_user_id BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM worlds w
+        WHERE w.world_id = p_world_id
+          AND p_user_id IS NOT NULL
+          AND w.creator_id = p_user_id
+    );
+$$;
+
+-- Entity Access Control Functions
+
+CREATE OR REPLACE FUNCTION can_view_entity(p_entity_id BIGINT, p_user_id BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM entities e
+        WHERE e.entity_id = p_entity_id
+          AND can_view_world(e.world_id, p_user_id)
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION can_edit_entity(p_entity_id BIGINT, p_user_id BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM entities e
+        WHERE e.entity_id = p_entity_id
+          AND can_edit_world(e.world_id, p_user_id)
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION can_delete_entity(p_entity_id BIGINT, p_user_id BIGINT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM entities e
+        JOIN worlds w ON w.world_id = e.world_id
+        WHERE e.entity_id = p_entity_id
+          AND p_user_id IS NOT NULL
+          AND (
+              -- World creator
+              w.creator_id = p_user_id
+              OR (
+                  -- Entity creator (only if they are still a contributor)
+                  EXISTS (
+                      SELECT 1
+                      FROM worlds_collaborators wc
+                      WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
+                  )
+                  AND p_user_id = (
+                      SELECT v.edited_by
+                      FROM entities_blobs eb
+                      JOIN versions v ON v.version = eb.version
+                      WHERE eb.entity_id = e.entity_id
+                      ORDER BY eb.version ASC
+                      LIMIT 1
+                  )
+              )
+          )
+    );
+$$;
+
 
 -- ============================================================================
 -- RANKING FUNCTIONS

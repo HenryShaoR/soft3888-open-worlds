@@ -18,16 +18,11 @@ import {
   Plus,
   Shield,
   Layers,
-  MapPin,
   Search,
   Maximize2,
   RefreshCw,
   Info,
   AlertCircle,
-  History,
-  Calendar,
-  FileText,
-  CheckCircle2,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -36,6 +31,18 @@ import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
+import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
+import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
+import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
+import { HistoricalSnapshotBanner } from "../Components/World/HistoricalSnapshotBanner";
+import { VersionTabHeader } from "../Components/World/VersionTabHeader";
+import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
+import {
+  ENTITY_TYPES,
+  entityTypeLabel,
+  type ApiEntity,
+} from "../Components/World/entityConstants";
+import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -54,6 +61,7 @@ export interface ApiWorldDetails {
   version: number;
   version_name: string;
   version_notes: string | null;
+  can_edit?: boolean;
   version_edited_at: string;
   version_edited_by: number | null;
   created_at: string;
@@ -65,13 +73,23 @@ export interface ApiSimilarWorld {
   name: string;
   description: string;
   genre: string;
-  tags: string[];
+  tags: string[] | string;
+  image_hash?: string | null;
+  image_url?: string | null;
+  is_private?: boolean;
+  creator_id?: number;
+  username?: string;
+  views?: number;
   likes: number;
-  similarity_score: number;
+  is_liked?: boolean;
+  version?: number;
+  version_name?: string;
+  similarity_score?: number;
 }
 
 export interface ApiWorldVersion {
   version: number;
+  version_number?: number;
   version_name: string;
   notes: string;
   edited_at: string;
@@ -84,58 +102,6 @@ export interface ApiWorldVersion {
   image_hash?: string | null;
   image_url?: string | null;
 }
-
-export interface EntityItem {
-  id: string;
-  name: string;
-  type: "Character" | "Location" | "Faction" | "Relic" | "Concept";
-  description: string;
-  tags: string[];
-  imageUrl?: string;
-}
-
-const SAMPLE_ENTITIES: EntityItem[] = [
-  {
-    id: "e-1",
-    name: "The Obsidian Citadel",
-    type: "Location",
-    description:
-      "An ancient floating fortress forged from volcanic glass, anchored by ethereal leylines above the cloud sea.",
-    tags: ["Capital", "Fortress", "Ancient"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: "e-2",
-    name: "Archon Valen Thorne",
-    type: "Character",
-    description:
-      "The supreme commander of the Astral Fleet and keeper of the Prime Catalyst, burdened with the realm's prophecy.",
-    tags: ["Leader", "Astral Mage", "Archon"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: "e-3",
-    name: "Concordat of Navigators",
-    type: "Faction",
-    description:
-      "A clandestine guild of spacefarers and rift-walkers who control interstellar slipstream pathways.",
-    tags: ["Guild", "Trade", "Diplomacy"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    id: "e-4",
-    name: "The Aether Crystal Matrix",
-    type: "Relic",
-    description:
-      "A resonant crystalline core capable of bending gravitational tides and powering entire planetary shields.",
-    tags: ["Artifact", "Energy", "Legendary"],
-    imageUrl:
-      "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=600&q=80",
-  },
-];
 
 export default function ViewWorldPage() {
   const { worldId } = useParams<{ worldId: string }>();
@@ -165,14 +131,19 @@ export default function ViewWorldPage() {
   const isLoadingSimilar = loadedSimilarFor !== (worldId ?? null);
 
   // Interactive UI states
-  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">("lore");
+  const tabQuery = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">(
+    tabQuery === "entities" || tabQuery === "versions" ? tabQuery : "lore"
+  );
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
   // Entities state
-  const [entities] = useState<EntityItem[]>(SAMPLE_ENTITIES);
+  const [entities, setEntities] = useState<ApiEntity[]>([]);
+  const [isLoadingEntities, setIsLoadingEntities] = useState(false);
+  const [entitiesError, setEntitiesError] = useState<string | null>(null);
   const [entitySearch, setEntitySearch] = useState("");
   const [selectedEntityType, setSelectedEntityType] = useState<string>("All");
 
@@ -256,6 +227,51 @@ export default function ViewWorldPage() {
     };
   }, [API_URL, worldId, versionQuery, refreshTrigger]);
 
+  // Fetch the entities of whichever version is being viewed
+  useEffect(() => {
+    let ignore = false;
+
+    async function loadEntities() {
+      if (!worldId) return;
+
+      setIsLoadingEntities(true);
+      setEntitiesError(null);
+
+      try {
+        const url = versionQuery
+          ? `${API_URL}/worlds/${worldId}/entities?version=${encodeURIComponent(versionQuery)}`
+          : `${API_URL}/worlds/${worldId}/entities`;
+
+        const response = await fetch(url, { credentials: "include" });
+        if (ignore) return;
+
+        const data = await response.json().catch(() => ({}));
+        if (ignore) return;
+
+        if (!response.ok) {
+          setEntities([]);
+          setEntitiesError(data.error || "Failed to load codex entries");
+          return;
+        }
+
+        setEntities(data.entities ?? []);
+      } catch (err) {
+        if (ignore) return;
+        console.error("Fetch entities error:", err);
+        setEntities([]);
+        setEntitiesError("Network error while loading codex entries");
+      } finally {
+        if (!ignore) setIsLoadingEntities(false);
+      }
+    }
+
+    loadEntities();
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId, versionQuery, refreshTrigger]);
+
   // Realms sharing this one's genre and tags
   useEffect(() => {
     let ignore = false;
@@ -289,6 +305,10 @@ export default function ViewWorldPage() {
     if (!user?.user_id || !world) return false;
     return Number(user.user_id) === Number(world.creator_id);
   }, [user?.user_id, world]);
+
+  // Comes from can_edit on the API, so collaborators get the same controls the
+  // creator does, and a removed collaborator loses them.
+  const canEditWorld = Boolean(world?.can_edit);
 
   // Creator display name
   const creatorDisplayName = useMemo(() => {
@@ -426,6 +446,13 @@ export default function ViewWorldPage() {
     }
   };
 
+  // Presets first, then whatever custom types this world actually uses, so a
+  // one-off type is still reachable from the filter bar.
+  const entityTypeFilters = useMemo(() => {
+    const used = new Set(entities.map((entity) => entity.entity_type));
+    ENTITY_TYPES.forEach((type) => used.delete(type));
+    return ["All", ...ENTITY_TYPES, ...Array.from(used).sort()];
+  }, [entities]);
 
   // Filtered Entities
   const filteredEntities = useMemo(() => {
@@ -435,7 +462,8 @@ export default function ViewWorldPage() {
         item.description.toLowerCase().includes(entitySearch.toLowerCase()) ||
         item.tags.some((t) => t.toLowerCase().includes(entitySearch.toLowerCase()));
 
-      const matchesType = selectedEntityType === "All" || item.type === selectedEntityType;
+      const matchesType =
+        selectedEntityType === "All" || item.entity_type === selectedEntityType;
 
       return matchesSearch && matchesType;
     });
@@ -733,34 +761,19 @@ export default function ViewWorldPage() {
         {/* ========================================================================= */}
         {/* Navigation Tabs Bar                                                     */}
         {/* ========================================================================= */}
-        <div className="border-t border-white/[0.08] bg-[#07090e]/80 backdrop-blur-md">
-          <div className="mx-auto max-w-[1500px] px-6 lg:px-10 flex overflow-x-auto custom-scrollbar gap-2 sm:gap-4 py-2">
-            {[
-              { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
-              { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
-              {
-                id: "versions",
-                label: versionsList.length > 0 ? `Versions (${versionsList.length})` : "Versions",
-                icon: <GitBranch className="h-4 w-4" />,
-              },
-            ].map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${isActive
-                    ? "bg-[#8d74ff]/20 text-[#cbb8ff] border border-[#8d74ff]/40 shadow-[0_2px_12px_rgba(141,116,255,0.2)]"
-                    : "text-[#8c909f] hover:bg-white/[0.04] hover:text-white border border-transparent"
-                    }`}
-                >
-                  {tab.icon}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <DetailPageTabBar
+          tabs={[
+            { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
+            { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
+            {
+              id: "versions",
+              label: versionsList.length > 0 ? `Versions (${versionsList.length})` : "Versions",
+              icon: <GitBranch className="h-4 w-4" />,
+            },
+          ]}
+          activeTab={activeTab}
+          onChangeTab={(tabId) => setActiveTab(tabId as typeof activeTab)}
+        />
       </div>
 
       {/* ========================================================================= */}
@@ -769,42 +782,15 @@ export default function ViewWorldPage() {
       <main className="mx-auto max-w-[1500px] px-6 py-8 lg:px-10">
         {/* Historical Snapshot Alert Banner */}
         {versionQuery && world && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 backdrop-blur-md shadow-[0_0_24px_rgba(245,158,11,0.1)]">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
-                <History className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-amber-200 uppercase tracking-wider">
-                    Historical Snapshot Mode
-                  </span>
-                  <Badge variant="amber" size="sm">
-                    {world.version_name}
-                  </Badge>
-                </div>
-                <p className="text-xs text-amber-200/80 mt-0.5">
-                  You are previewing how this realm existed on{" "}
-                  <strong>
-                    {new Date(world.version_edited_at || world.updated_at).toLocaleString()}
-                  </strong>
-                  .
-                </p>
-              </div>
-            </div>
-
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setSearchParams({});
-                showToast("Returned to latest version", "info");
-              }}
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            >
-              Return to Latest Version
-            </Button>
-          </div>
+          <HistoricalSnapshotBanner
+            versionIdentifier={versionQuery}
+            versionName={world.version_name || versionQuery}
+            targetType="realm"
+            onReturnToActive={() => {
+              setSearchParams({});
+              showToast("Returned to latest version", "info");
+            }}
+          />
         )}
         {/* ======================================================================= */}
         {/* TAB 1: LORE & OVERVIEW                                                  */}
@@ -829,48 +815,10 @@ export default function ViewWorldPage() {
                 </div>
               </Card>
 
-              {/* Quick Entities Snippet within Lore */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#10141e]/90 p-6 backdrop-blur-xl">
-                <div className="flex items-center justify-between pb-4 border-b border-white/[0.06]">
-                  <div className="flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-[#54d8e4]" />
-                    <h3 className="text-sm font-bold text-white">Highlighted Lore Entries</h3>
-                  </div>
-                  <button
-                    onClick={() => setActiveTab("entities")}
-                    className="text-xs font-semibold text-[#8d74ff] hover:text-[#b4a2ff] transition-colors cursor-pointer"
-                  >
-                    Explore all {entities.length} entities →
-                  </button>
-                </div>
-
-                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {entities.slice(0, 2).map((entity) => (
-                    <div
-                      key={entity.id}
-                      onClick={() => navigate(`/worlds/${worldId}/entities/${entity.id}`)}
-                      className="group rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 hover:border-[#8d74ff]/30 hover:bg-white/[0.04] transition-all cursor-pointer"
-                    >
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <h4 className="text-sm font-bold text-white group-hover:text-[#c7abff] transition-colors truncate">
-                          {entity.name}
-                        </h4>
-                        <Badge variant="purple" size="sm">
-                          {entity.type}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-[#a5a2b5] line-clamp-2 leading-relaxed">
-                        {entity.description}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* Knowledge Graph Card at end of Lore & Codex */}
               <Card
                 title="Knowledge Graph"
-                subtitle="Visual node mapping of entities, relationships, and multiverse connections."
+                subtitle="Visual node mapping of entities and relationships."
                 icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
               >
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-16 text-center backdrop-blur-md">
@@ -888,97 +836,10 @@ export default function ViewWorldPage() {
 
             {/* Right: Sidebar Infobox & World Specs Card */}
             <div className="lg:col-span-3 space-y-6 lg:sticky lg:top-24">
-              {/* Realm Quick Specs Card */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#10141e]/90 p-6 shadow-[0_16px_50px_rgba(0,0,0,0.35)] backdrop-blur-xl space-y-5">
-                <div className="flex items-center gap-2.5 pb-4 border-b border-white/[0.08]">
-                  <Shield className="h-5 w-5 text-[#8d74ff]" />
-                  <h3 className="text-base font-bold text-white">Realm Specifications</h3>
-                </div>
-
-                <div className="space-y-3.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Realm ID</span>
-                    <button
-                      type="button"
-                      onClick={() => handleShare()}
-                      className="inline-flex items-center gap-1 font-mono font-bold text-[#b5a0ff] hover:underline cursor-pointer"
-                    >
-                      <span>#{world.world_id}</span>
-                      <Copy className="h-3 w-3 opacity-60" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Genre & Theme</span>
-                    <span className="font-semibold text-white">{world.genre}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Visibility</span>
-                    <span className="font-semibold text-white">
-                      {world.is_private ? "Private" : "Public"}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Version</span>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("versions")}
-                        className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
-                    >
-                      {world.version_name || "Initial"}
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Entities</span>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("entities")}
-                        className="font-semibold text-white hover:underline cursor-pointer"
-                    >
-                      {entities.length} Entities
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Views</span>
-                    <span className="font-semibold text-blue-300 flex items-center gap-1">
-                      <Eye className="h-3 w-3 text-blue-400" />
-                      <span>{world.views}</span>
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Likes</span>
-                    <button
-                      type="button"
-                      onClick={handleToggleLike}
-                      className="inline-flex items-center gap-1 font-mono font-semibold cursor-pointer"
-                    >
-                      <Heart className={`h-3 w-3 ${isLiked ? "fill-rose-400 text-rose-400" : "text-rose-400"}`} />
-                      <span className="text-rose-400">{likeCount}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Created at</span>
-                    <span className="font-semibold text-white">
-                      {new Date(world.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#848796]">Last Update</span>
-                    <span className="font-semibold text-white">
-                      {new Date(world.updated_at || world.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Creator Profile Chip */}
-                <div className="mt-4 pt-4 border-t border-white/[0.08]">
+              <SpecsCard
+                title="Realm Specifications"
+                icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
+                footer={
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md">
                       {creatorDisplayName.charAt(0).toUpperCase()}
@@ -990,8 +851,78 @@ export default function ViewWorldPage() {
                       <p className="text-[11px] text-[#848796]">Realm Architect</p>
                     </div>
                   </div>
-                </div>
-              </div>
+                }
+              >
+                <SpecsRow
+                  label="Realm ID"
+                  value={
+                    <button
+                      type="button"
+                      onClick={() => handleShare()}
+                      className="inline-flex items-center gap-1 font-mono font-bold text-[#b5a0ff] hover:underline cursor-pointer"
+                    >
+                      <span>#{world.world_id}</span>
+                      <Copy className="h-3 w-3 opacity-60" />
+                    </button>
+                  }
+                />
+                <SpecsRow label="Genre & Theme" value={world.genre} />
+                <SpecsRow label="Visibility" value={world.is_private ? "Private" : "Public"} />
+                <SpecsRow
+                  label="Version"
+                  value={
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("versions")}
+                      className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
+                    >
+                      {world.version_name || "Initial"}
+                    </button>
+                  }
+                />
+                <SpecsRow
+                  label="Entities"
+                  value={
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("entities")}
+                      className="font-semibold text-white hover:underline cursor-pointer"
+                    >
+                      {entities.length} Entries
+                    </button>
+                  }
+                />
+                <SpecsRow
+                  label="Views"
+                  value={
+                    <span className="text-blue-300 flex items-center gap-1">
+                      <Eye className="h-3 w-3 text-blue-400" />
+                      <span>{Number(world.views).toLocaleString()}</span>
+                    </span>
+                  }
+                />
+                <SpecsRow
+                  label="Likes"
+                  value={
+                    <button
+                      type="button"
+                      onClick={handleToggleLike}
+                      className="inline-flex items-center gap-1 font-mono font-semibold cursor-pointer text-rose-400"
+                    >
+                      <Heart className={`h-3 w-3 ${isLiked ? "fill-rose-400 text-rose-400" : "text-rose-400"}`} />
+                      <span>{Number(likeCount).toLocaleString()}</span>
+                    </button>
+                  }
+                />
+                <SpecsRow
+                  label="Created at"
+                  value={new Date(world.created_at).toLocaleDateString()}
+                />
+                <SpecsRow
+                  label="Last Update"
+                  value={new Date(world.updated_at || world.created_at).toLocaleDateString()}
+                />
+              </SpecsCard>
             </div>
           </div>
         )}
@@ -1017,7 +948,7 @@ export default function ViewWorldPage() {
 
               {/* Entity Type Filter Tabs + Add Button */}
               <div className="flex flex-wrap items-center gap-2">
-                {["All", "Character", "Location", "Faction", "Relic"].map((type) => (
+                {entityTypeFilters.map((type) => (
                   <button
                     key={type}
                     onClick={() => setSelectedEntityType(type)}
@@ -1026,11 +957,11 @@ export default function ViewWorldPage() {
                       : "bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white border border-white/[0.08]"
                       }`}
                   >
-                    {type}
+                    {type === "All" ? "All" : entityTypeLabel(type)}
                   </button>
                 ))}
 
-                {isCreator && (
+                {canEditWorld && (
                   <Button
                     variant="primary"
                     size="sm"
@@ -1044,55 +975,54 @@ export default function ViewWorldPage() {
             </div>
 
             {/* Entities Grid */}
-            {filteredEntities.length === 0 ? (
+            {isLoadingEntities ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {[1, 2, 3, 4].map((i) => (
+                  <EntityCardSkeleton key={i} />
+                ))}
+              </div>
+            ) : entitiesError ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-red-400/20 bg-red-500/[0.04] py-16 text-center">
+                <Layers className="h-10 w-10 text-red-300/60 mb-3" />
+                <h3 className="text-base font-bold text-white">Could not load entries</h3>
+                <p className="text-xs text-red-200/70 mt-1 max-w-sm">{entitiesError}</p>
+              </div>
+            ) : filteredEntities.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
                 <Layers className="h-10 w-10 text-[#7d8294] mb-3" />
-                <h3 className="text-base font-bold text-white">No Codex Entries Found</h3>
+                <h3 className="text-base font-bold text-white">
+                  {entities.length === 0 ? "No Codex Entries Yet" : "No Codex Entries Found"}
+                </h3>
                 <p className="text-xs text-[#8c909f] mt-1 max-w-sm">
-                  No entities match your search criteria. Try modifying your search term or add a new entry.
+                  {entities.length === 0
+                    ? "This realm has no entities yet. Add the first character, location or faction."
+                    : "No entities match your search criteria. Try modifying your search term or add a new entry."}
                 </p>
+                {canEditWorld && entities.length === 0 && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => navigate(`/worlds/${worldId}/entities/new`)}
+                    leftIcon={<Plus className="h-3.5 w-3.5" />}
+                  >
+                    Create First Entry
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {filteredEntities.map((entity) => (
-                  <div
-                    key={entity.id}
-                    onClick={() => navigate(`/worlds/${worldId}/entities/${entity.id}`)}
-                    className="group relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#121622]/90 p-5 shadow-lg backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-[#8d74ff]/40 hover:shadow-[0_16px_40px_rgba(141,116,255,0.15)] cursor-pointer"
-                  >
-                    {/* Entity Card Header */}
-                    <div className="flex items-start justify-between gap-3 mb-3">
-                      <div className="min-w-0 flex-1">
-                        <h4 className="font-bold text-white text-base group-hover:text-[#c7abff] transition-colors truncate">
-                          {entity.name}
-                        </h4>
-                        <span className="text-[11px] text-[#8e92a2] flex items-center gap-1 mt-0.5">
-                          <MapPin className="h-3 w-3 text-[#8d74ff]" />
-                          <span>{entity.type}</span>
-                        </span>
-                      </div>
-                      <Badge variant="purple" size="sm">
-                        {entity.type}
-                      </Badge>
-                    </div>
-
-                    {/* Description */}
-                    <p className="text-xs text-[#b8b5c8] leading-relaxed line-clamp-3 mb-4">
-                      {entity.description}
-                    </p>
-
-                    {/* Entity Tags */}
-                    <div className="flex flex-wrap gap-1 border-t border-white/[0.06] pt-3">
-                      {entity.tags.map((t, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#a5a2b5]"
-                        >
-                          #{t}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+                  <EntityCard
+                    key={entity.entity_id}
+                    name={entity.name}
+                    entityType={entity.entity_type}
+                    tags={entity.tags}
+                    description={entity.description}
+                    imageUrl={entity.images?.[0]?.image_url || null}
+                    imageCount={entity.images?.length || 0}
+                    onClick={() => navigate(`/worlds/${worldId}/entities/${entity.entity_id}`)}
+                  />
                 ))}
               </div>
             )}
@@ -1102,209 +1032,33 @@ export default function ViewWorldPage() {
 
 
         {/* ======================================================================= */}
-        {/* TAB 3: TIMELINE & VERSIONS                                             */}
+        {/* TAB 3: VERSIONS TIMELINE                                                */}
         {/* ======================================================================= */}
         {activeTab === "versions" && (
           <div className="space-y-6">
-            {/* Header / Stats Card */}
-            <div className="rounded-2xl border border-white/[0.08] bg-[#0c1017]/80 p-6 backdrop-blur-xl shadow-xl">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff]/20 to-[#54d8e4]/20 border border-[#8d74ff]/30 text-[#8d74ff] shadow-[0_0_20px_rgba(141,116,255,0.15)]">
-                    <History className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="text-lg font-bold text-white tracking-tight">World Version History</h2>
-                      <Badge variant="purple" size="sm">
-                        {versionsList.length} {versionsList.length === 1 ? "Version" : "Versions"} Recorded
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-[#9c99ad] mt-0.5">
-                      Every version snapshot preserves world lore, metadata configuration, and markdown changelogs.
-                    </p>
-                  </div>
-                </div>
+            <VersionTabHeader
+              title="World Version History"
+              subtitle="Every version snapshot preserves world lore, metadata configuration, and markdown changelogs."
+              onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
+            />
 
-                <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-end">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setRefreshTrigger((prev) => prev + 1)}
-                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                    title="Refresh version timeline"
-                  >
-                    Refresh
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* Loading Skeleton */}
-            {isLoadingVersions ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((idx) => (
-                  <div
-                    key={idx}
-                    className="animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.02] p-6 space-y-3"
-                  >
-                    <div className="h-4 w-48 rounded bg-white/10" />
-                    <div className="h-3 w-full rounded bg-white/5" />
-                    <div className="h-3 w-3/4 rounded bg-white/5" />
-                  </div>
-                ))}
-              </div>
-            ) : versionsList.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
-                <GitBranch className="h-10 w-10 text-[#7d8294] mb-3" />
-                <h3 className="text-base font-bold text-white">No Version History</h3>
-                <p className="text-xs text-[#8c909f] mt-1 max-w-sm">
-                  This world has not recorded any version checkpoints yet.
-                </p>
-              </div>
-            ) : (
-              <div className="relative pl-6 sm:pl-8 border-l-2 border-[#8d74ff]/25 space-y-8 my-6">
-                {versionsList.map((ver, index) => {
-                  const isLatest = index === 0;
-                  const version_count = versionsList.length - index;
-                  const isCurrentlyViewed = versionQuery
-                    ? String(ver.version) === String(versionQuery) || ver.version_name === versionQuery
-                    : isLatest;
-
-                  return (
-                    <div key={ver.version} className="relative group">
-                      {/* Timeline Node Icon */}
-                      <div
-                        className={`absolute -left-[31px] sm:-left-[39px] top-1.5 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold transition-all ${
-                          isCurrentlyViewed
-                            ? "border-[#8d74ff] bg-[#8d74ff] text-white shadow-[0_0_16px_rgba(141,116,255,0.7)]"
-                            : isLatest
-                            ? "border-[#54d8e4] bg-[#090c13] text-[#54d8e4]"
-                            : "border-white/20 bg-[#090c13] text-[#8e92a4]"
-                        }`}
-                      >
-                        {isCurrentlyViewed ? (
-                          <CheckCircle2 className="h-4 w-4" />
-                        ) : (
-                          <GitBranch className="h-3.5 w-3.5" />
-                        )}
-                      </div>
-
-                      {/* Version Card Container */}
-                      <div
-                        className={`rounded-2xl border p-5 sm:p-6 transition-all duration-300 backdrop-blur-xl ${
-                          isCurrentlyViewed
-                            ? "border-[#8d74ff]/50 bg-gradient-to-br from-[#8d74ff]/10 via-[#0d111a] to-[#090c13] shadow-[0_8px_30px_rgba(141,116,255,0.15)] ring-1 ring-[#8d74ff]/30"
-                            : "border-white/[0.08] bg-[#0d111a]/80 hover:border-white/[0.16] hover:bg-[#0d111a]"
-                        }`}
-                      >
-                        {/* Top Bar: Badges, Version Tag, Date & Author */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5 mb-3.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-base font-extrabold text-white tracking-tight flex items-center gap-1.5">
-                              <span>{ver.version_name}</span>
-                              <span className="text-xs font-mono font-normal text-[#8c90a2]">
-                                (Version #{version_count})
-                              </span>
-                            </span>
-
-                            {isLatest && (
-                              <Badge variant="purple" size="sm">
-                                Latest Version
-                              </Badge>
-                            )}
-
-                            {isCurrentlyViewed && (
-                              <Badge variant="cyan" size="sm">
-                                Currently Viewing
-                              </Badge>
-                            )}
-
-                            {version_count == 1 && (
-                              <Badge variant="emerald" size="sm">
-                                Initial Creation
-                              </Badge>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-3 text-xs text-[#8c90a2]">
-                            <div className="flex items-center gap-1.5">
-                              <Calendar className="h-3.5 w-3.5 text-[#8d74ff]" />
-                              <span>
-                                {new Date(ver.edited_at).toLocaleDateString(undefined, {
-                                  year: "numeric",
-                                  month: "short",
-                                  day: "numeric",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
-                            </div>
-
-                            {ver.edited_by_username && (
-                              <div className="flex items-center gap-1">
-                                <span className="text-[#686c7d]">by</span>
-                                <span className="font-semibold text-white">
-                                  @{ver.edited_by_username}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Changelog Notes */}
-                        <div className="space-y-1.5 mb-4">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#aaa7b8] flex items-center gap-1.5">
-                            <FileText className="h-3.5 w-3.5 text-[#8d74ff]" />
-                            <span>Version Changelog</span>
-                          </span>
-                          <div className="rounded-xl border border-white/[0.06] bg-[#080a0f] p-3.5 text-xs text-[#c8c5d8] leading-relaxed max-h-48 overflow-y-auto">
-                            {ver.notes ? (
-                              <MarkdownPreview content={ver.notes} />
-                            ) : (
-                              <em className="text-[#6e7284]">No changelog provided for this version.</em>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Actions Footer */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/[0.06]">
-                          <button
-                            type="button"
-                            onClick={() => handleShare(ver.version_name)}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8c90a2] hover:text-white transition cursor-pointer"
-                          >
-                            <Copy className="h-3 w-3" />
-                            <span>Copy Link</span>
-                          </button>
-
-                          <div className="flex items-center gap-2">
-                            {!isCurrentlyViewed && (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  if (isLatest) {
-                                    setSearchParams({});
-                                  } else {
-                                    setSearchParams({ version: String(ver.version) });
-                                  }
-                                  setActiveTab("lore");
-                                  showToast(`Switched view to version ${ver.version_name}`, "info");
-                                }}
-                                leftIcon={<History className="h-3.5 w-3.5" />}
-                              >
-                                Checkout this Version
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <VersionHistoryTimeline
+              versions={versionsList}
+              totalWorldVersions={versionsList.length}
+              activeVersion={versionQuery}
+              onSelectVersion={(ver) => {
+                const isLatest = versionsList[0]?.version === ver.version;
+                if (isLatest) {
+                  setSearchParams({});
+                } else {
+                  setSearchParams({ version: String(ver.version) });
+                }
+                setActiveTab("lore");
+                showToast(`Switched view to version ${ver.version_name}`, "info");
+              }}
+              targetType="world"
+              isLoading={isLoadingVersions}
+            />
           </div>
         )}
 
@@ -1321,53 +1075,44 @@ export default function ViewWorldPage() {
             {isLoadingSimilar ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {[1, 2, 3].map((idx) => (
-                  <div
-                    key={idx}
-                    className="animate-pulse space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5"
-                  >
-                    <div className="h-4 w-40 rounded bg-white/10" />
-                    <div className="h-3 w-full rounded bg-white/5" />
-                    <div className="h-3 w-2/3 rounded bg-white/5" />
-                  </div>
+                  <WorldCardSkeleton key={idx} />
                 ))}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {similarWorlds.map((item) => (
-                  <div
-                    key={item.world_id}
-                    onClick={() => navigate(`/worlds/${item.world_id}`)}
-                    className="group cursor-pointer rounded-2xl border border-white/[0.08] bg-[#121622]/80 p-5 transition-all hover:-translate-y-0.5 hover:border-[#8d74ff]/40 hover:bg-[#141a29]/90"
-                  >
-                    <div className="mb-2 flex items-start justify-between gap-3">
-                      <h3 className="truncate text-sm font-bold text-white transition-colors group-hover:text-[#c7abff]">
-                        {item.name}
-                      </h3>
-                      <Badge variant="purple" size="sm">
-                        {item.genre}
-                      </Badge>
-                    </div>
+                {similarWorlds.map((item) => {
+                  const tags = Array.isArray(item.tags)
+                    ? item.tags
+                    : typeof item.tags === "string"
+                    ? (() => {
+                        try {
+                          const parsed = JSON.parse(item.tags);
+                          return Array.isArray(parsed) ? parsed : [item.tags];
+                        } catch {
+                          return [item.tags];
+                        }
+                      })()
+                    : [];
 
-                    <p className="line-clamp-2 text-xs leading-relaxed text-[#a5a2b5]">
-                      {item.description}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
-                      {(item.tags ?? []).slice(0, 3).map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#a5a2b5]"
-                        >
-                          #{tag}
-                        </span>
-                      ))}
-                      <span className="ml-auto flex items-center gap-1 text-[11px] text-[#8e92a2]">
-                        <Heart className="h-3 w-3 text-[#ff6b8b]" />
-                        {item.likes}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  return (
+                    <WorldCard
+                      key={item.world_id}
+                      id={item.world_id}
+                      name={item.name}
+                      category={item.genre || "Fantasy"}
+                      tags={tags}
+                      description={item.description || ""}
+                      imageUrl={item.image_url || undefined}
+                      isPrivate={Boolean(item.is_private)}
+                      creatorName={item.username || (item.creator_id ? `Creator #${item.creator_id}` : "Creator")}
+                      likes={item.likes || 0}
+                      views={item.views || 0}
+                      version={item.version_name || (item.version ? `v${item.version}.0` : "v1.0")}
+                      isLiked={Boolean(item.is_liked)}
+                      onClick={() => navigate(`/worlds/${item.world_id}`)}
+                    />
+                  );
+                })}
               </div>
             )}
           </section>

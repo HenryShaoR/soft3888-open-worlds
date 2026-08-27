@@ -257,6 +257,8 @@ def auth_dependency_fakes() -> Iterator[None]:
         "redis": sys.modules.get("redis"),
         "endpoint.auth": sys.modules.get("endpoint.auth"),
         "endpoint.users": sys.modules.get("endpoint.users"),
+        "endpoint.entities": sys.modules.get("endpoint.entities"),
+        "endpoint.worlds": sys.modules.get("endpoint.worlds"),
     }
 
     sys.modules["db"] = fake_db
@@ -275,6 +277,8 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["redis"] = fake_redis
     sys.modules.pop("endpoint.auth", None)
     sys.modules.pop("endpoint.users", None)
+    sys.modules.pop("endpoint.entities", None)
+    sys.modules.pop("endpoint.worlds", None)
 
     try:
         yield

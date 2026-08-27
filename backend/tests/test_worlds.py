@@ -67,11 +67,13 @@ class FakeCursor:
             if res is not None and isinstance(res, dict):
                 res.setdefault("can_view", True)
                 res.setdefault("can_edit", True)
+                res.setdefault("can_delete", True)
             return res
         if self.returned_world is not None and isinstance(self.returned_world, dict):
             res = dict(self.returned_world)
             res.setdefault("can_view", True)
             res.setdefault("can_edit", True)
+            res.setdefault("can_delete", True)
             return res
         return self.returned_world
 
@@ -227,14 +229,20 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("INNER JOIN LATERAL", sql_query)
         self.assertEqual(params, (1, 1, 42))
 
-        update_query, update_params = cursor.queries[1]
+        # The client needs this to offer editing to collaborators, not just the creator
+        permission_query, permission_params = cursor.queries[1]
+        self.assertIn("can_edit_world(%s, %s)", permission_query)
+        self.assertEqual(permission_params, (42, 1))
+        self.assertIs(response["world"]["can_edit"], True)
+
+        update_query, update_params = cursor.queries[2]
         self.assertIn("UPDATE worlds", update_query)
         self.assertIn("SET views = views + 1", update_query)
         self.assertEqual(update_params, (42,))
 
         # Browsing history feeds tag affinity; worlds_viewers grants access to
         # private worlds and must never be written by simply reading one.
-        history_query, history_params = cursor.queries[2]
+        history_query, history_params = cursor.queries[3]
         self.assertIn("INSERT INTO worlds_view_history", history_query)
         self.assertNotIn("worlds_viewers", history_query)
         self.assertEqual(history_params, (42, 1))
@@ -692,9 +700,8 @@ class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 2)
 
         select_query, select_params = cursor.queries[0]
-        self.assertIn("SELECT creator_id", select_query)
-        self.assertIn("FROM worlds", select_query)
-        self.assertEqual(select_params, (42,))
+        self.assertIn("SELECT can_delete_world", select_query)
+        self.assertEqual(select_params, (1, 42))
 
         delete_query, delete_params = cursor.queries[1]
         self.assertIn("DELETE FROM worlds", delete_query)
@@ -737,7 +744,7 @@ class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connection.commit_count, 0)
 
     async def test_delete_world_forbidden_for_non_creator(self):
-        cursor = FakeCursor(returned_world={"creator_id": 99})
+        cursor = FakeCursor(fetch_results=[{"can_delete": False}])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 

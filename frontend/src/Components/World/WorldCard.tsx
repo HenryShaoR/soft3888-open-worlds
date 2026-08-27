@@ -1,7 +1,10 @@
+import { useState, useEffect, useCallback } from "react";
 import { Globe, Lock, Sparkles, Heart, Eye } from "lucide-react";
 import { Badge } from "../UI/Badge";
+import { useAuth, useToast } from "../../Context";
 
 export interface WorldCardProps {
+  id?: number | string;
   name: string;
   category: string;
   tags: string[];
@@ -9,17 +12,19 @@ export interface WorldCardProps {
   imageUrl?: string;
   isPrivate: boolean;
   creatorName: string;
-  likes: number | string;
-  views: number | string;
-  version: string;
-  isLiked: boolean;
-  onToggleLike: (e: React.MouseEvent) => void;
-  isLiking: boolean;
+  likes?: number | string;
+  views?: number | string;
+  version?: string;
+  isLiked?: boolean;
+  onToggleLike?: (e: React.MouseEvent) => void;
+  isLiking?: boolean;
+  onLikeChange?: (liked: boolean, newCount: number) => void;
   onClick?: () => void;
   className?: string;
 }
 
 export function WorldCard({
+  id,
   name,
   category,
   tags,
@@ -27,15 +32,119 @@ export function WorldCard({
   imageUrl,
   isPrivate,
   creatorName,
-  likes,
-  views,
-  version,
-  isLiked,
+  likes: propLikes = 0,
+  views = 0,
+  version = "",
+  isLiked: propIsLiked = false,
   onToggleLike,
-  isLiking,
+  isLiking: propIsLiking,
+  onLikeChange,
   onClick,
   className = "",
 }: WorldCardProps) {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+  const [internalLikes, setInternalLikes] = useState<number>(Number(propLikes) || 0);
+  const [internalIsLiked, setInternalIsLiked] = useState<boolean>(Boolean(propIsLiked));
+  const [internalIsLiking, setInternalIsLiking] = useState<boolean>(false);
+
+  useEffect(() => {
+    setInternalLikes(Number(propLikes) || 0);
+  }, [propLikes]);
+
+  useEffect(() => {
+    setInternalIsLiked(Boolean(propIsLiked));
+  }, [propIsLiked]);
+
+  const currentLikes = internalLikes;
+  const currentIsLiked = internalIsLiked;
+  const currentIsLiking = propIsLiking !== undefined ? propIsLiking : internalIsLiking;
+
+  const handleLikeClick = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+
+      // If a custom onToggleLike is provided and NO id is provided, defer to custom handler (e.g. preview mode)
+      if (onToggleLike && id === undefined) {
+        onToggleLike(e);
+        return;
+      }
+
+      if (!user || user.is_guest) {
+        showToast("Please log in to favorite this realm", "info");
+        return;
+      }
+
+      if (!id || currentIsLiking) {
+        if (onToggleLike) onToggleLike(e);
+        return;
+      }
+
+      const previousLiked = currentIsLiked;
+      const previousLikes = currentLikes;
+      const nextLiked = !previousLiked;
+      const nextLikes = nextLiked ? previousLikes + 1 : Math.max(0, previousLikes - 1);
+
+      // Optimistic update
+      setInternalIsLiked(nextLiked);
+      setInternalLikes(nextLikes);
+      setInternalIsLiking(true);
+
+      showToast(
+        nextLiked ? "Realm added to your favorites! ✨" : "Removed from liked realms",
+        nextLiked ? "success" : "info"
+      );
+
+      if (onToggleLike) {
+        onToggleLike(e);
+      }
+
+      try {
+        const response = await fetch(`${API_URL}/worlds/${id}/like`, {
+          method: "POST",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(
+            errorData.error || `Server responded with status ${response.status}`
+          );
+        }
+
+        const data = await response.json();
+        const serverLiked = Boolean(data.liked);
+        const serverLikes = Number(data.likes);
+
+        setInternalIsLiked(serverLiked);
+        setInternalLikes(serverLikes);
+        onLikeChange?.(serverLiked, serverLikes);
+      } catch (err) {
+        console.error("Like toggle error:", err);
+        setInternalIsLiked(previousLiked);
+        setInternalLikes(previousLikes);
+        showToast(
+          `Failed to ${previousLiked ? "unlike" : "like"} realm`,
+          "error"
+        );
+      } finally {
+        setInternalIsLiking(false);
+      }
+    },
+    [
+      onToggleLike,
+      id,
+      user,
+      currentIsLiking,
+      currentIsLiked,
+      currentLikes,
+      showToast,
+      API_URL,
+      onLikeChange,
+    ]
+  );
   // Clean and strip markdown for a clean description snippet
   const cleanSummary = description
     ? description
@@ -152,27 +261,24 @@ export function WorldCard({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleLike(e);
-                }}
-                disabled={isLiking}
+                onClick={handleLikeClick}
+                disabled={currentIsLiking}
                 className={`group/like inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-sm shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                  isLiked
+                  currentIsLiked
                     ? "border-rose-500/40 bg-rose-500/25 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.3)] hover:bg-rose-500/35 hover:border-rose-500/60"
                     : "border-white/10 bg-black/40 text-rose-300 hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-200 hover:scale-105 active:scale-95"
                 }`}
-                title={isLiked ? `Liked (${likes} likes) • Click to unlike` : `Like realm (${likes} likes)`}
-                aria-label={isLiked ? "Unlike realm" : "Like realm"}
+                title={currentIsLiked ? `Liked (${currentLikes} likes) • Click to unlike` : `Like realm (${currentLikes} likes)`}
+                aria-label={currentIsLiked ? "Unlike realm" : "Like realm"}
               >
                 <Heart
                   className={`h-3 w-3 transition-transform duration-200 group-hover/like:scale-110 active:scale-125 ${
-                    isLiked
+                    currentIsLiked
                       ? "fill-rose-400 text-rose-400"
                       : "fill-transparent text-rose-400 group-hover/like:fill-rose-400/30"
                   }`}
                 />
-                <span>{likes}</span>
+                <span>{currentLikes}</span>
               </button>
 
               <span

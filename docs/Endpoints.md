@@ -33,6 +33,13 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`PATCH /worlds/{world_id}`](#patch-worldsworld_id)
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
   - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
+  - [`PATCH /worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent)
+- [Entities](#entities)
+  - [`POST /worlds/{world_id}/entities`](#post-worldsworld_identities)
+  - [`GET /worlds/{world_id}/entities`](#get-worldsworld_identities)
+  - [`GET /worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id)
+  - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
+  - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
@@ -161,6 +168,28 @@ interface WorldSummary {
   relevance: number;           // Search match score (0.0 to 1.0)
 }
 
+// Entity / Codex Entry Object
+interface Entity {
+  entity_id: number;
+  world_id: number;
+  name: string;
+  description: string;          // Markdown formatted text
+  tags: string[];               // List of tag strings
+  entity_type: string;          // e.g. "character", "location", "faction"
+  is_active: boolean;
+  images: Array<{
+    image_hash: string;
+    image_url: string;
+    caption: string | null;
+    alt: string | null;
+  }>;
+  creator_id?: number | null;        // User ID of author who wrote this version
+  creator_username?: string | null;  // Username of author
+  blob_version?: number;             // Version ID where this content was last revised
+  created_at: string;
+  updated_at: string;
+}
+
 // Verification Code Purpose
 type CodePurpose = "register" | "reset";
 ```
@@ -187,6 +216,12 @@ type CodePurpose = "register" | "reset";
 | **Worlds** | `PATCH` | [`/worlds/{world_id}`](#patch-worldsworld_id) | **Yes** | Partially update an existing world (creator only) |
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
+| **Worlds** | `PATCH` | [`/worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent) | **Yes** | Name the version being worked on and open the next one |
+| **Entities** | `POST` | [`/worlds/{world_id}/entities`](#post-worldsworld_identities) | **Yes** | Add a codex entry to a world |
+| **Entities** | `GET` | [`/worlds/{world_id}/entities`](#get-worldsworld_identities) | **Yes** | List a world's entries, filterable by type |
+| **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
+| **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
+| **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
 ---
@@ -737,6 +772,8 @@ Searches, filters, sorts, and paginates worlds using the latest version snapshot
 
 Fetches details and lore content for a specific world. Supports retrieving historical state snapshots via the `version` query parameter.
 
+Also returns `can_edit` so clients can offer the editing controls to collaborators rather than the creator alone, and records the visit in `worlds_view_history` — browsing history that feeds tag affinity, kept separate from `worlds_viewers`, which grants the viewer role on private worlds.
+
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
 - **Path Parameters**:
@@ -756,6 +793,7 @@ Fetches details and lore content for a specific world. Supports retrieving histo
       views: 11,
       likes: 5,
       is_liked: true,
+      can_edit: true,          // Creator or collaborator; gates the editing controls
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z",
       version: 1,
@@ -822,6 +860,7 @@ Fetches the complete chronological history of all versions and changelogs for a 
     versions: [
       {
         version: number;                  // Internal incremental version ID (e.g. 2)
+        version_number: number;           // Sequential world checkpoint number (#1, #2, ... #N)
         version_name: string;             // User-facing version label (e.g. "v2.0")
         notes: string;                    // Markdown changelog / release notes
         edited_at: string;                // ISO 8601 timestamp
@@ -1064,6 +1103,304 @@ Toggles the like/favorite status of a world for the currently authenticated user
     error: "World not found"
   }
   ```
+
+---
+
+### `PATCH /worlds/{world_id}/versions/current`
+
+Names the version that edits have been landing in, turning the work just done into a checkpoint, and opens a fresh `Working draft` version to catch whatever comes next.
+
+Edits — to world metadata, entities, or images — always write into a world's newest version, so that version acts as the working copy. Naming it is therefore the "commit": the changes are already there, and this gives them a label. The new working version inherits the current content, so nothing is lost and later edits cannot overwrite the checkpoint.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit` — the world's creator or a current collaborator.
+
+#### Request Body
+
+```typescript
+{
+  version_name: string;  // 1-40 chars, unique within the world, not "Working draft"
+  notes?: string;        // Markdown; omitted leaves the existing notes untouched
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Checkpoint saved and the next working version opened.
+  ```typescript
+  {
+    saved:   { version: 17, version_name: "v1.1", notes: "Added the founding cast", edited_at: "...", edited_by: 1 },
+    working: { version: 18, version_name: "Working draft", notes: null, edited_at: "...", edited_by: 1 }
+  }
+  ```
+
+- **`400 Bad Request`**: `version_name` blank, over 40 characters, or the reserved `Working draft`.
+- **`403 Forbidden`**: Not the creator or a collaborator.
+- **`409 Conflict`**: Another version of this world already uses that name.
+  ```typescript
+  { error: "Version name 'v1.0' already exists for this world", field: "version_name" }
+  ```
+
+---
+
+## Entities
+
+Entities are the codex entries inside a world: characters, locations, factions and anything else a world needs. Their content is versioned the same way world metadata is — the row lives in `entities`, and each version's text lives in `entities_blobs`, so past versions keep the entries they had.
+
+**Permission model.** Reading follows `can_view`; writing follows `can_edit`. Both are evaluated against the world's *current* creator and collaborator list, never against who authored the entry. A contributor removed from the world is refused even on entries they wrote themselves.
+
+**Entity types.** Six are offered as presets — `character`, `location`, `faction`, `item`, `event`, `concept` — but a world may define its own. Any value is accepted, folded to lowercase with runs of whitespace collapsed (`"  Star   Ship "` is stored as `star ship`) so one type cannot split into several that filters treat as unrelated. Maximum 40 characters.
+
+### `POST /worlds/{world_id}/entities`
+
+Creates an entry in the world's current version.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit`
+
+#### Request Body
+
+```typescript
+{
+  name: string;          // Required, non-blank
+  entity_type: string;   // Required; preset or custom, max 40 chars
+  description?: string;  // Markdown, defaults to ""
+  tags?: string[];       // Defaults to []
+  images?: string[];     // Image URLs, max 10; each registered in `images` by SHA-256 hash
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Entry created.
+  ```typescript
+  {
+    entity: {
+      entity_id: 42,
+      world_id: 1,
+      version: 17,
+      name: "The Obsidian Citadel",
+      description: "An ancient floating fortress...",
+      tags: ["Capital", "Fortress"],
+      entity_type: "location",
+      is_active: true,
+      images: [{ image_hash: "3a7b9c...", image_url: "https://...", caption: null, alt: null }],
+      creator_id: 7,
+      creator_username: "archivist",
+      created_at: "2026-08-25T02:53:05.223186Z",
+      updated_at: "2026-08-25T02:53:05.223186Z"
+    }
+  }
+  ```
+
+- **`400 Bad Request`**: Blank name, unusable `entity_type`, non-list `tags`/`images`, or more than 10 images.
+- **`403 Forbidden`**: Not the creator or a collaborator.
+- **`409 Conflict`**: The world has no version to attach the entry to.
+
+---
+
+### `GET /worlds/{world_id}/entities`
+
+Lists a world's entries as they stand at a version. Soft-deleted entries (`is_active = false`) are omitted.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view`
+
+#### Query Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity_type` | string | — | Filter by type; normalised the same way as on write |
+| `version` | integer | latest | Read the world as of this version |
+| `limit` | integer | `50` | Capped at 200 |
+| `offset` | integer | `0` | Pagination offset |
+
+Filtering happens in SQL rather than after `LIMIT`, so a filtered page is not silently short.
+
+#### Responses
+
+- **`200 OK`**
+  ```typescript
+  {
+    entities: [
+      {
+        entity_id: 42,
+        name: "The Obsidian Citadel",
+        description: "...",
+        tags: ["Capital"],
+        entity_type: "location",
+        blob_version: 17,
+        creator_id: 7,
+        creator_username: "archivist",
+        images: [
+          {
+            image_hash: "3a7b9c...",
+            image_url: "https://...",
+            caption: null,
+            alt: null
+          }
+        ],
+        created_at: "2026-08-25T02:53:05.223186Z",
+        updated_at: "2026-08-25T02:53:05.223186Z"
+      }
+    ],
+    version: 17   // null when the world has no versions yet
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid `entity_type`, `limit`, `offset`, or `version`.
+- **`403 Forbidden`**: The world is private and not shared with you.
+
+---
+
+### `GET /worlds/{world_id}/entities/{entity_id}`
+
+Fetches a single entry, optionally as it stood at an earlier version.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view`
+
+#### Query Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `version` | integer | latest | Read the entry as of this version |
+
+#### Responses
+
+- **`200 OK`**
+  ```typescript
+  {
+    entity: {
+      entity_id: 42,
+      world_id: 1,
+      name: "The Obsidian Citadel",
+      description: "An ancient floating fortress...",
+      tags: ["Capital", "Fortress"],
+      entity_type: "location",
+      is_active: true,
+      blob_version: 17,
+      creator_id: 7,
+      creator_username: "archivist",
+      images: [
+        {
+          image_hash: "3a7b9c...",
+          image_url: "https://...",
+          caption: null,
+          alt: null
+        }
+      ],
+      created_at: "2026-08-25T02:53:05.223186Z",
+      updated_at: "2026-08-25T02:53:05.223186Z"
+    },
+    version: 17
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid world or entity ID.
+- **`403 Forbidden`**: The world is private and not shared with you.
+- **`404 Not Found`**: No such entry in this world, or it has been removed.
+
+---
+
+### `GET /worlds/{world_id}/entities/{entity_id}/versions`
+
+Fetches the chronological version history of all world checkpoints where modifications were made to a specific entity.
+
+Each version entry includes the snapshot of the entity at that checkpoint and its ordinal `version_number` (counting across all world checkpoints in that realm, e.g. #4 and #7 out of 10 total world versions).
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view` — evaluated against the world.
+- **Path Parameters**:
+  - `world_id` (`number`, required): Numeric identifier of the host world.
+  - `entity_id` (`number`, required): Numeric identifier of the entity.
+
+#### Responses
+
+- **`200 OK`**: Entity version history retrieved successfully.
+  ```typescript
+  {
+    total_world_versions: number; // Total number of versions in the host world
+    versions: [
+      {
+        version: number;                  // Internal incremental version ID
+        version_number: number;           // Ordinal world checkpoint number (#1..#N across realm)
+        version_name: string;             // User-facing version label (e.g. "v1.2")
+        notes: string | null;             // Changelog notes associated with this version
+        edited_at: string;                // ISO 8601 timestamp
+        edited_by: number | null;         // User ID of editor
+        edited_by_username: string | null;// Username of editor
+        snapshot_name: string | null;     // Entity name at this version
+        snapshot_description: string | null; // Entity markdown description at this version
+        snapshot_tags: string[] | null;   // Entity tags at this version
+        snapshot_entity_type: string | null; // Entity classification type at this version
+        image_hash: string | null;        // Entity primary image hash at this version
+        image_url: string | null;         // Resolved primary image URL
+      }
+    ]
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` or `entity_id`.
+  ```typescript
+  {
+    error: "Missing/invalid world or entity ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: The world is private and not shared with you.
+  ```typescript
+  {
+    error: "You are not authorized to view this world"
+  }
+  ```
+
+- **`404 Not Found`**: World or entity does not exist.
+  ```typescript
+  {
+    error: "Unable to find entity or world"
+  }
+  ```
+
+---
+
+### `PATCH /worlds/{world_id}/entities/{entity_id}`
+
+Edits an entry in the world's current version. Fields left out of the body keep their existing values.
+
+If the current version already holds a blob for this entry it is updated in place; if the entry was last written in an earlier version, a new blob is inserted at the current one and the earlier version keeps what it had.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit` — evaluated against the world, not the entry's author.
+
+#### Request Body
+
+```typescript
+{
+  name?: string;
+  entity_type?: string;
+  description?: string;
+  tags?: string[];
+  images?: string[];   // Omitted leaves images untouched; [] clears them
+}
+```
+
+The distinction on `images` matters: without it, any partial edit would drop an entry's pictures.
+
+#### Responses
+
+- **`200 OK`**: Returns the entry as it now stands, in the same shape as `GET`.
+- **`400 Bad Request`**: The merged entry fails validation (blank name, unusable type, and so on). Nothing is written.
+- **`403 Forbidden`**: Not the creator or a current collaborator.
+- **`404 Not Found`**: No such entry in this world, or it has been removed.
+- **`409 Conflict`**: The world has no version to edit.
 
 ---
 
