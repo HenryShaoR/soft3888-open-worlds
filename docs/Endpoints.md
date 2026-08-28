@@ -40,6 +40,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id)
   - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
   - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
+  - [`DELETE /worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
@@ -222,6 +223,7 @@ type CodePurpose = "register" | "reset";
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
 | **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
+| **Entities** | `DELETE` | [`/worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id) | **Yes** | Soft-delete an entry from the current version |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
 ---
@@ -1147,7 +1149,7 @@ Edits — to world metadata, entities, or images — always write into a world's
 
 Entities are the codex entries inside a world: characters, locations, factions and anything else a world needs. Their content is versioned the same way world metadata is — the row lives in `entities`, and each version's text lives in `entities_blobs`, so past versions keep the entries they had.
 
-**Permission model.** Reading follows `can_view`; writing follows `can_edit`. Both are evaluated against the world's *current* creator and collaborator list, never against who authored the entry. A contributor removed from the world is refused even on entries they wrote themselves.
+**Permission model.** Reading follows `can_view`; creating and editing follow `can_edit`. These permissions are evaluated against the world's *current* creator and collaborator list. Deletion follows `can_delete`: the world creator may delete any entry, while the entry's original creator may delete it only while they remain a current world collaborator. A contributor removed from the world cannot edit or delete entries they previously wrote.
 
 **Entity types.** Six are offered as presets — `character`, `location`, `faction`, `item`, `event`, `concept` — but a world may define its own. Any value is accepted, folded to lowercase with runs of whitespace collapsed (`"  Star   Ship "` is stored as `star ship`) so one type cannot split into several that filters treat as unrelated. Maximum 40 characters.
 
@@ -1293,9 +1295,12 @@ Fetches a single entry, optionally as it stood at an earlier version.
       created_at: "2026-08-25T02:53:05.223186Z",
       updated_at: "2026-08-25T02:53:05.223186Z"
     },
-    version: 17
+    version: 17,
+    can_delete: true // False for historical versions or users without delete permission
   }
   ```
+
+`can_delete` is only true when the latest version is requested and the current user satisfies the deletion rules. Clients should use it to decide whether to display destructive controls.
 
 - **`400 Bad Request`**: Invalid world or entity ID.
 - **`403 Forbidden`**: The world is private and not shared with you.
@@ -1401,6 +1406,31 @@ The distinction on `images` matters: without it, any partial edit would drop an 
 - **`403 Forbidden`**: Not the creator or a current collaborator.
 - **`404 Not Found`**: No such entry in this world, or it has been removed.
 - **`409 Conflict`**: The world has no version to edit.
+
+---
+
+### `DELETE /worlds/{world_id}/entities/{entity_id}`
+
+Soft-deletes an entry from the world's current version. The base `entities` row is retained, and the current version's `entities_blobs.is_active` value is set to `false`. Earlier versions remain unchanged and can still be viewed through version history.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_delete` — granted to either:
+  - the world creator; or
+  - the entry's original creator, provided they are still a current collaborator on the world.
+
+This endpoint does not create a new world version. It records the deletion in the current working version.
+
+#### Responses
+
+- **`200 OK`**: Entry removed from the current version.
+  ```typescript
+  { success: true }
+  ```
+- **`400 Bad Request`**: Missing or invalid world or entity ID.
+- **`401 Unauthorized`**: User is not logged in.
+- **`403 Forbidden`**: User does not have permission to delete the entry.
+- **`404 Not Found`**: No such active entry exists in this world at the current version.
+- **`409 Conflict`**: The world has no current version to delete the entry from.
 
 ---
 
