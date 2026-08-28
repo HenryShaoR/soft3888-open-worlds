@@ -70,3 +70,19 @@ export interface ApiEntity {
   created_at?: string;
   updated_at?: string;
 }
+
+export interface ApiEntityRelation {
+  relation_id: number;
+  world_id: number;
+  entity_1: number;
+  entity_2: number;
+  relation_type: string;
+  directed: boolean;
+  color: number;
+  is_active: boolean;
+  blob_version: number;
+  entity_1_name?: string | null;
+  entity_1_type?: string | null;
+  entity_2_name?: string | null;
+  entity_2_type?: string | null;
+}
