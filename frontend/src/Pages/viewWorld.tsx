@@ -278,7 +278,7 @@ export default function ViewWorldPage() {
 
     if (!worldId) return;
 
-    fetch(`${API_URL}/worlds/?similar_to=${encodeURIComponent(worldId)}&max_results=6`, {
+    fetch(`${API_URL}/worlds?similar_to=${encodeURIComponent(worldId)}&max_results=6`, {
       credentials: "include",
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))

@@ -761,7 +761,7 @@ async def patch_world(request: Request):
     }
 
 
-@router.get("/worlds/")
+@router.get("/worlds")
 @log_endpoint
 @require_session
 async def get_worlds(request: Request):
