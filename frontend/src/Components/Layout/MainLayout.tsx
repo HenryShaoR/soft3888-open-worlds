@@ -1,6 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useToast } from "../../Context";
+
+const SEARCHABLE_PATHS = new Set([
+  "/home",
+  "/worlds/mine",
+  "/worlds/liked",
+  "/worlds/recent",
+]);
 
 export interface MainLayoutUser {
   userId: number | string | null;
@@ -20,7 +27,18 @@ export default function MainLayout({
   onSearch,
   onCreateWorld,
 }: MainLayoutProps) {
-  const [searchTerm, setSearchTerm] = useState("");
+  const location = useLocation();
+  const searchesCurrentPage = SEARCHABLE_PATHS.has(location.pathname);
+  const locationKey = `${location.pathname}${location.search}`;
+  const routeSearchTerm =
+    searchesCurrentPage
+      ? new URLSearchParams(location.search).get("search") ?? ""
+      : "";
+  const [searchDraft, setSearchDraft] = useState({
+    source: locationKey,
+    value: routeSearchTerm,
+  });
+  const searchTerm = searchDraft.source === locationKey ? searchDraft.value : routeSearchTerm;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user: authUser, logout } = useAuth();
   const { showToast } = useToast();
@@ -40,9 +58,33 @@ export default function MainLayout({
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const query = searchTerm.trim();
+
     if (onSearch) {
-      onSearch(searchTerm);
+      onSearch(query);
+      return;
     }
+
+    setIsMobileMenuOpen(false);
+    // Let the destination URL become the source of truth, including when the
+    // user later returns here with the browser back/forward buttons.
+    setSearchDraft({ source: "", value: "" });
+    const targetPath = searchesCurrentPage ? location.pathname : "/home";
+    navigate(query ? `${targetPath}?search=${encodeURIComponent(query)}` : targetPath);
+  };
+
+  const handleClearSearch = () => {
+    if (!onSearch && searchesCurrentPage && location.search) {
+      const nextParams = new URLSearchParams(location.search);
+      nextParams.delete("search");
+      const nextQuery = nextParams.toString();
+      setSearchDraft({ source: "", value: "" });
+      navigate(`${location.pathname}${nextQuery ? `?${nextQuery}` : ""}`, {
+        replace: true,
+      });
+      return;
+    }
+    setSearchDraft({ source: locationKey, value: "" });
   };
 
   const handleLogout = async () => {
@@ -142,7 +184,9 @@ export default function MainLayout({
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) =>
+                  setSearchDraft({ source: locationKey, value: e.target.value })
+                }
                 placeholder="Search worlds, themes and more..."
                 className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20"
               />
@@ -150,8 +194,9 @@ export default function MainLayout({
               {searchTerm && (
                 <button
                   type="button"
-                  onClick={() => setSearchTerm("")}
+                  onClick={handleClearSearch}
                   className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white"
+                  aria-label="Clear search"
                 >
                   ✕
                 </button>
@@ -266,10 +311,22 @@ export default function MainLayout({
                 <input
                   type="text"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) =>
+                    setSearchDraft({ source: locationKey, value: e.target.value })
+                  }
                   placeholder="Search worlds..."
                   className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-4 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none"
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white"
+                    aria-label="Clear search"
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
             </form>
 

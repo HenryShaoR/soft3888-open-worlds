@@ -778,6 +778,7 @@ async def get_worlds(request: Request):
         "trending": sql.SQL("trending"),
         "similarity": sql.SQL("similarity_score"),
         "affinity": sql.SQL("affinity"),
+        "last_viewed_at": sql.SQL("last_viewed_at"),
     }
 
     creator_id = request.query_params.get("creator_id") or "-1"
@@ -786,6 +787,8 @@ async def get_worlds(request: Request):
     genre = request.query_params.get("genre") or ""
     tags = request.query_params.get("tags") or "[]"
     similar_to = request.query_params.get("similar_to") or ""
+    liked_raw = (request.query_params.get("liked") or "false").lower()
+    recent_raw = (request.query_params.get("recent") or "false").lower()
 
     order_by_raw = request.query_params.get("order_by") or "[]"
     order = request.query_params.get("order") or "desc"
@@ -802,6 +805,13 @@ async def get_worlds(request: Request):
 
         similar_to = int(similar_to) if similar_to else None
 
+        if liked_raw not in ("true", "false"):
+            raise ValueError("Invalid liked value")
+        if recent_raw not in ("true", "false"):
+            raise ValueError("Invalid recent value")
+        liked_only = liked_raw == "true"
+        recent_only = recent_raw == "true"
+
         order_by_raw = json.loads(order_by_raw)
         if not isinstance(order_by_raw, list):
             raise ValueError("Invalid order_by format")
@@ -814,11 +824,12 @@ async def get_worlds(request: Request):
 
         if not order_by:
             # Asking for lookalikes without saying how to sort means by likeness
-            order_by = (
-                [sql.SQL("similarity_score"), sql.SQL("likes")]
-                if similar_to is not None
-                else [sql.SQL("relevance"), sql.SQL("likes")]
-            )
+            if similar_to is not None:
+                order_by = [sql.SQL("similarity_score"), sql.SQL("likes")]
+            elif recent_only:
+                order_by = [sql.SQL("last_viewed_at")]
+            else:
+                order_by = [sql.SQL("relevance"), sql.SQL("likes")]
 
         if order not in ("asc", "desc"):
             raise ValueError("Invalid order value")
@@ -852,6 +863,23 @@ async def get_worlds(request: Request):
     )
 
     AFFINITY_SCORE = sql.SQL(", user_tag_affinity(%s, w.world_id) AS affinity")
+
+    LIKED_FILTER = sql.SQL("""
+          AND EXISTS (
+              SELECT 1 FROM worlds_likes own_like
+              WHERE own_like.world_id = w.world_id
+                AND own_like.user_id = %s
+          )
+    """)
+
+    RECENT_FILTER = sql.SQL("""
+          AND EXISTS (
+              SELECT 1 FROM worlds_view_history own_history
+              WHERE own_history.world_id = w.world_id
+                AND own_history.user_id = %s
+                AND own_history.last_viewed_at >= CURRENT_TIMESTAMP - INTERVAL '7 days'
+          )
+    """)
 
     SIMILARITY_FILTER = sql.SQL("""
           AND w.world_id <> %s
@@ -910,6 +938,12 @@ async def get_worlds(request: Request):
                w.views,
                COUNT(wl.user_id) AS likes,
                COALESCE(BOOL_OR(wl.user_id = %s), false) AS is_liked,
+               (
+                   SELECT own_history.last_viewed_at
+                   FROM worlds_view_history own_history
+                   WHERE own_history.world_id = w.world_id
+                     AND own_history.user_id = %s
+               ) AS last_viewed_at,
                v.version,
                v.version_name,
 
@@ -961,6 +995,7 @@ async def get_worlds(request: Request):
 
         WHERE can_view_world(w.world_id, %s)
           AND (%s = -1 OR w.creator_id = %s)
+        {}{}
           AND (
             %s = ''
                 OR wb.name ILIKE '%%' || %s || '%%'
@@ -997,6 +1032,8 @@ async def get_worlds(request: Request):
         TRENDING_SCORE if wants_trending else sql.SQL(""),
         SIMILARITY_SCORE if wants_similarity else sql.SQL(""),
         AFFINITY_SCORE if wants_affinity else sql.SQL(""),
+        LIKED_FILTER if liked_only else sql.SQL(""),
+        RECENT_FILTER if recent_only else sql.SQL(""),
         SIMILARITY_FILTER if similar_to is not None else sql.SQL(""),
         # The direction has to repeat per column: "a, b DESC" would sort a ascending
         sql.SQL(", ").join(
@@ -1013,6 +1050,7 @@ async def get_worlds(request: Request):
 
     params = (
         user_id,
+        user_id,
         keyword,
         keyword,
         keyword,
@@ -1021,6 +1059,8 @@ async def get_worlds(request: Request):
         user_id,
         creator_id,
         creator_id,
+        *((user_id,) if liked_only else ()),
+        *((user_id,) if recent_only else ()),
         keyword,
         keyword,
         keyword,
