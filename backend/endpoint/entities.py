@@ -429,13 +429,24 @@ async def get_entity(request: Request):
 
             entity = load_entity(cursor, world_id, entity_id, version)
 
+            can_delete = False
+            if entity and entity["is_active"] and requested_version is None:
+                cursor.execute(
+                    "SELECT can_delete_entity(%s, %s) AS allowed;",
+                    (entity_id, user_id),
+                )
+                delete_permission = cursor.fetchone()
+                can_delete = bool(
+                    delete_permission and delete_permission["allowed"]
+                )
+
     if not entity or not entity["is_active"]:
         return JSONResponse(
             status_code=404,
             content={"error": "Unable to find the entity"},
         )
 
-    return {"entity": entity, "version": version}
+    return {"entity": entity, "version": version, "can_delete": can_delete}
 
 
 @router.get("/worlds/{world_id}/entities/{entity_id}/versions")

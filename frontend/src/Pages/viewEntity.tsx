@@ -17,6 +17,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ImageIcon,
+  AlertTriangle,
+  Trash2,
 } from "lucide-react";
 
 import { useToast } from "../Context";
@@ -74,6 +76,7 @@ export default function ViewEntityPage() {
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -92,6 +95,8 @@ export default function ViewEntityPage() {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [modalImageIndex, setModalImageIndex] = useState(0);
   const [isCopied, setIsCopied] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Entity creator display name (author of the entity)
   const entityCreatorDisplayName = useMemo(() => {
@@ -157,12 +162,14 @@ export default function ViewEntityPage() {
 
         if (!entityRes.ok) {
           setEntity(null);
+          setCanDelete(false);
           setErrorMessage(entityData.error || "Unable to load this codex entry");
           return;
         }
 
         const loadedEntity = entityData.entity as ApiEntity;
         setEntity(loadedEntity);
+        setCanDelete(Boolean(entityData.can_delete) && !versionQuery);
         setActiveImageIndex(0);
         setErrorMessage(null);
 
@@ -179,6 +186,7 @@ export default function ViewEntityPage() {
         if (ignore) return;
         console.error("Failed to load entity details:", err);
         setEntity(null);
+        setCanDelete(false);
         setErrorMessage("Network error while connecting to codex server");
       })
       .finally(() => {
@@ -246,6 +254,39 @@ export default function ViewEntityPage() {
   const handleOpenLightbox = (index = 0) => {
     setModalImageIndex(index);
     setIsLightboxOpen(true);
+  };
+
+  const handleDeleteEntity = async () => {
+    if (!worldId || !entityId || isDeleting) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/worlds/${worldId}/entities/${entityId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        showToast(data.error || "Unable to delete this codex entry", "error");
+        return;
+      }
+
+      setIsDeleteModalOpen(false);
+      showToast(
+        "Entry removed from the current version. Previous versions are preserved.",
+        "success"
+      );
+      navigate(`/worlds/${worldId}?tab=entities`);
+    } catch (err) {
+      console.error("Failed to delete entity:", err);
+      showToast("Network error while deleting this codex entry", "error");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   // Keyboard navigation for image modal
@@ -377,7 +418,7 @@ export default function ViewEntityPage() {
               <span>Back to {world?.name || "Realm"} Codex</span>
             </Link>
 
-            {/* Action Buttons: Share, Edit */}
+            {/* Action Buttons: Share, Edit, Delete */}
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -401,6 +442,17 @@ export default function ViewEntityPage() {
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   <span>Edit Entry</span>
+                </button>
+              )}
+
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/15 px-3.5 py-1.5 text-xs font-semibold text-[#ff9292] backdrop-blur-md hover:bg-red-500/25 hover:text-[#ffadad] transition-all cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Entry</span>
                 </button>
               )}
             </div>
@@ -726,6 +778,46 @@ export default function ViewEntityPage() {
           </div>
         )}
       </main>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          if (!isDeleting) setIsDeleteModalOpen(false);
+        }}
+        title="Delete entry"
+        description="Remove this entry from the current version?"
+        maxWidth="md"
+        showCloseButton={!isDeleting}
+      >
+        <div className="space-y-5">
+          <div className="flex gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+            <p className="text-sm leading-relaxed text-[#c9c6d6]">
+              <span className="font-semibold text-white">{entity.name}</span> will no
+              longer appear in the current version. Saved previous versions will remain
+              unchanged.
+            </p>
+          </div>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setIsDeleteModalOpen(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleDeleteEntity}
+              isLoading={isDeleting}
+              leftIcon={<Trash2 className="h-4 w-4" />}
+            >
+              Delete Entry
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Visual Gallery Lightbox Modal */}
       {isLightboxOpen && entity.images && entity.images.length > 0 && (
