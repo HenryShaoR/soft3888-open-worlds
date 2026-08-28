@@ -12,12 +12,12 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 |  |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 |  |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Doomsayer |
+| **2**  | Yuchen Liu | 540671263 | yliu0603 | Owner |
 | **3**  | Fudong Chen | 540237920 | fche0907 |  |
 | **4**  | Chengye Li | 540016705 | chli0861 |  |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
-| **6**  | Xiang Li | 530216124 | xili7505 |  |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Tracker |
+| **6**  | Xiang Li | 530216124 | xili7505 | Customer Liasion |
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
 | **~~8~~** | — | — | — | — |
 
@@ -27,12 +27,17 @@ Everyone automatically gets the roles of developer and tester
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
+| **1** | What has been completed?  | landing page and homepage | Approved and merged to main | Yuchen Liu | NA
+| **1** | What has been completed?  | Email system | All is approved and merged to main branch. | Fudong Chen | NA |
+| **1** | What has been completed?  | Toast notification and world creation | All is approved and merged to main branch. | Ruiheng Shao | NA |
+| **1** | What has been completed?  | Recommendation System | All is approved and merged to main branch. | Oscar Li | NA |
+| **2** | What is in progress?  | UI improvement aross multiples pages and systems | still in progress, not merged to main | Owen, Jason , Tristen, Henry | updated UI for email, landing page and home page|
+| **3** | What is working well?  | We have well-utilised Agile and can deploy prototype on a weekly basis. | NA | All team members | NA |
+| **4** | What needs improvement?  | Team involvement |  |  |  |
+| **5** | Reminders  | NA | NA | NA | NA |
+| **6** | What needs to be completed before the next meeting?  | UI update | NA | Handled by multiple team member |NA  |
+| **6** | What needs to be completed before the next meeting?  | Guest Login | NA | Yuchen Liu | NA |
+| **6** | What needs to be completed before the next meeting?  | Entity operation | NA | not yet taken | NA |
 | **7** | **What’s Next** |  |  |  |  |
 | **…** | …..   |  |  |  |  |
 
@@ -40,133 +45,103 @@ Everyone automatically gets the roles of developer and tester
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 28/08/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** Merewether Building
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Yuchen Liu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Qiu Xuhao, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** 
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+Team discussed the main deliverable for the next week, but overall focus in on the presentation.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+NA
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+1. Tristan implement the user profile page
+2. Owen added rate limit on endpoints
+3. Owen refractor the position of the toast
+4. Oscar finished the recommendation algorithm
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+Finalise all operation on entity, and if have time we can start on generate relations onto entity.
 
 ## Out-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 23/08/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/8525725653
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Yuchen Liu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xieyu Huang.
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** Xiang Li
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+1. Discussion around Project Proposal and Scope, performing final read through and checking to ensure that there is no error
+2. Discussion around the presentation, team reviewed other people's slide, and ensure that all slide are in high quality
+3. Performed a mock presentation with timer
+4. Discussion around development progress, ensure all member is up-to-date
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+1. Project Proposal and Scope is fully completed and polished, Tristan Chen submit the document alongside with Acknowledgement of AI
+2. Presentation takes around 11 minute without Li Xiang, presentation can be well capped in 12 minute constraint
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+1. From last week, the entire home page is implemented, all UI and button are working
+2. Project Proposal and Scope document is completed
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
+1. As a group, we should continue focus on presentation, including preparing script, continue rehearsing on the presentation.
+2. Owen will focus on Entity creation
+3. Li will focus on Entity deletion
 
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
 
 ## Client Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 25/08/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Yuchen Liu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xiang Li, Xieyu Huang.
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** 
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+Henry Shao present the prototype to Client include the newly developed features such as work creation.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+No key takeaways, client is satisfied with the progress.
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+1. Jason Liu developed the guest login functionality
+2. Tristan changed the email UI
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+Continue preparing for the upcoming presentation. But the overall goal for next week is to allow user to create entities, delete entities and update entities.
 
 # Individual Progress Report
 
@@ -180,11 +155,15 @@ Everyone automatically gets the roles of developer and tester
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** Complete guest login
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+The guest login is completed completed, it obtains a less privileged session token and works. In addition fixed some backend issue like Redis will rebuild everytime. In addition, writing report.
+
+**Blockers to Progress/Issues** 
+
+NA
 
 ## Fudong Chen (540237920)
 
