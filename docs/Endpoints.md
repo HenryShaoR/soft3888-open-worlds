@@ -1647,7 +1647,7 @@ FastAPI global dependency enforcing the shared per-IP request limit before endpo
 - **Location**: `backend/utils/rate_limiter.py`
 - **Registration**: Added to the application with `FastAPI(dependencies=[Depends(enforce_ip_rate_limit)])`.
 - **Mechanism**:
-  1. Reads the source address from `request.client.host`.
+  1. Resolves client IP address checking `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-For` (leftmost IP), falling back to `request.client.host` (or `"unknown"` if unavailable).
   2. Hashes the address before using it in the Redis key.
   3. Atomically increments the fixed-window counter.
   4. Raises `HTTPException(429)` with retry and limit headers when the configured request count is exceeded.

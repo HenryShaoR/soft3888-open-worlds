@@ -85,6 +85,39 @@ def consume_rate_limit(type: str, value: str, limit: int, window_seconds: int) -
     )
 
     
+def get_client_ip(request: Request | None) -> str | None:
+    """Extract client IP address with priority: CF-Connecting-IP > X-Real-IP > X-Forwarded-For > request.client.host."""
+    if request is None:
+        return None
+
+    headers = getattr(request, "headers", None)
+    if headers is not None and hasattr(headers, "get"):
+        # 1. Cloudflare connecting IP
+        cf_ip = headers.get("cf-connecting-ip") or headers.get("CF-Connecting-IP")
+        if cf_ip and isinstance(cf_ip, str) and cf_ip.strip():
+            return cf_ip.strip()
+
+        # 2. Nginx validated Real IP
+        real_ip = headers.get("x-real-ip") or headers.get("X-Real-IP")
+        if real_ip and isinstance(real_ip, str) and real_ip.strip():
+            return real_ip.strip()
+
+        # 3. X-Forwarded-For (leftmost client IP)
+        forwarded_for = headers.get("x-forwarded-for") or headers.get("X-Forwarded-For")
+        if forwarded_for and isinstance(forwarded_for, str):
+            ips = [ip.strip() for ip in forwarded_for.split(",") if ip.strip()]
+            if ips:
+                return ips[0]
+
+    client = getattr(request, "client", None)
+    if client is not None:
+        host = getattr(client, "host", None)
+        if host:
+            return host
+
+    return None
+
+
 def consume_ip_rate_limit(ip: str) -> RateLimitData:
     return consume_rate_limit("ip", ip, IP_RATE_LIMIT_REQUESTS, IP_RATE_LIMIT_WINDOW_SECONDS)
 
@@ -92,10 +125,7 @@ def consume_email_rate_limit(email: str) -> RateLimitData:
     return consume_rate_limit("email", email, EMAIL_RATE_LIMIT_REQUESTS, EMAIL_RATE_LIMIT_WINDOW_SECONDS)
 
 async def enforce_ip_rate_limit(request: Request) -> None:
-    if request.client is None:
-        ip = "unknown"
-    else:
-        ip = request.client.host
+    ip = get_client_ip(request) or "unknown"
         
     result = consume_ip_rate_limit(ip)
     
@@ -108,4 +138,4 @@ async def enforce_ip_rate_limit(request: Request) -> None:
                 "RateLimit-Limit": str(result.limit),
                 "RateLimit-Remaining": str(result.remaining)
             }
-        )
+        )

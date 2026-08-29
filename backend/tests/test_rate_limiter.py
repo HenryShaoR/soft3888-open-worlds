@@ -202,6 +202,79 @@ class IpRateLimitDependencyTest(unittest.IsolatedAsyncioTestCase):
 
         consume.assert_called_once_with("unknown")
 
+    async def test_cf_connecting_ip_header_is_prioritized(self):
+        decision = self.limiter.RateLimitData(True, 100, 99, 60)
+        request = SimpleNamespace(
+            headers={
+                "CF-Connecting-IP": "198.51.100.5",
+                "X-Real-IP": "198.51.100.4",
+                "X-Forwarded-For": "198.51.100.3, 198.51.100.2",
+            },
+            client=SimpleNamespace(host="10.0.0.1"),
+        )
+
+        with patch.object(
+            self.limiter,
+            "consume_ip_rate_limit",
+            return_value=decision,
+        ) as consume:
+            await self.limiter.enforce_ip_rate_limit(request)
+
+        consume.assert_called_once_with("198.51.100.5")
+
+    async def test_x_real_ip_header_is_used_when_no_cf_connecting_ip(self):
+        decision = self.limiter.RateLimitData(True, 100, 99, 60)
+        request = SimpleNamespace(
+            headers={
+                "X-Real-IP": "198.51.100.4",
+                "X-Forwarded-For": "198.51.100.3, 198.51.100.2",
+            },
+            client=SimpleNamespace(host="10.0.0.1"),
+        )
+
+        with patch.object(
+            self.limiter,
+            "consume_ip_rate_limit",
+            return_value=decision,
+        ) as consume:
+            await self.limiter.enforce_ip_rate_limit(request)
+
+        consume.assert_called_once_with("198.51.100.4")
+
+    async def test_x_forwarded_for_first_ip_used_when_no_cf_or_real_ip(self):
+        decision = self.limiter.RateLimitData(True, 100, 99, 60)
+        request = SimpleNamespace(
+            headers={
+                "X-Forwarded-For": " 203.0.113.195 , 70.41.3.18 ",
+            },
+            client=SimpleNamespace(host="10.0.0.1"),
+        )
+
+        with patch.object(
+            self.limiter,
+            "consume_ip_rate_limit",
+            return_value=decision,
+        ) as consume:
+            await self.limiter.enforce_ip_rate_limit(request)
+
+        consume.assert_called_once_with("203.0.113.195")
+
+    async def test_empty_headers_fallback_to_client_host(self):
+        decision = self.limiter.RateLimitData(True, 100, 99, 60)
+        request = SimpleNamespace(
+            headers={"X-Forwarded-For": "   "},
+            client=SimpleNamespace(host="10.0.0.1"),
+        )
+
+        with patch.object(
+            self.limiter,
+            "consume_ip_rate_limit",
+            return_value=decision,
+        ) as consume:
+            await self.limiter.enforce_ip_rate_limit(request)
+
+        consume.assert_called_once_with("10.0.0.1")
+
 
 class GlobalIpRateLimitIntegrationTest(unittest.IsolatedAsyncioTestCase):
     """A single global dependency protects every registered endpoint."""
@@ -216,10 +289,16 @@ class GlobalIpRateLimitIntegrationTest(unittest.IsolatedAsyncioTestCase):
         app: FastAPI,
         path: str,
         client_ip: str = "203.0.113.10",
+        headers: dict[str, str] | None = None,
     ) -> tuple[int | None, bytes, dict[str, str]]:
         status = None
         body = b""
         response_headers: dict[str, str] = {}
+        headers_list = []
+        if headers:
+            for k, v in headers.items():
+                headers_list.append((k.lower().encode("latin-1"), v.encode("latin-1")))
+
         scope = {
             "type": "http",
             "http_version": "1.1",
@@ -228,7 +307,7 @@ class GlobalIpRateLimitIntegrationTest(unittest.IsolatedAsyncioTestCase):
             "path": path,
             "raw_path": path.encode("ascii"),
             "query_string": b"",
-            "headers": [],
+            "headers": headers_list,
             "client": (client_ip, 12345),
             "server": ("testserver", 80),
         }
@@ -286,6 +365,31 @@ class GlobalIpRateLimitIntegrationTest(unittest.IsolatedAsyncioTestCase):
             consume.call_args_list,
             [call("203.0.113.10"), call("203.0.113.10")],
         )
+
+    async def test_dependency_uses_forwarded_headers_when_provided(self):
+        app = FastAPI(
+            dependencies=[Depends(self.limiter.enforce_ip_rate_limit)]
+        )
+
+        @app.get("/test-ip")
+        async def test_ip():
+            return {"ok": True}
+
+        allowed = self.limiter.RateLimitData(True, 1, 0, 60)
+
+        with patch.object(
+            self.limiter,
+            "consume_ip_rate_limit",
+            return_value=allowed,
+        ) as consume:
+            await self._call_asgi(
+                app,
+                "/test-ip",
+                client_ip="127.0.0.1",
+                headers={"X-Forwarded-For": "198.51.100.99, 10.0.0.1"},
+            )
+
+        consume.assert_called_once_with("198.51.100.99")
 
 
 if __name__ == "__main__":
