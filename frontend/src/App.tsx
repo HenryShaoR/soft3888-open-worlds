@@ -13,6 +13,8 @@ import ProfilePage from './Pages/profile';
 import ViewWorldPage from './Pages/viewWorld';
 import CreateEntityPage from './Pages/createEntity';
 import ViewEntityPage from './Pages/viewEntity';
+import MyWorldsPage from './Pages/myWorlds';
+import WorldCollectionPage from './Pages/worldCollection';
 
 function RequireLogIn({
   children,
@@ -53,29 +55,15 @@ function App() {
           <Route path="/" element={<LandingPage />} />
           <Route element={<MainLayout />}>
             <Route path="/home" element={<Homepage />} />
+            <Route path="/worlds/mine" element={<RequireLogIn message="Log in to view your worlds."><MyWorldsPage /></RequireLogIn>} />
+            <Route path="/worlds/liked" element={<RequireLogIn message="Log in to view your liked worlds."><WorldCollectionPage mode="liked" /></RequireLogIn>} />
+            <Route path="/worlds/recent" element={<RequireLogIn message="Log in to view your recent worlds."><WorldCollectionPage mode="recent" /></RequireLogIn>} />
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
-            <Route
-              path="/worlds/:worldId/entities/new"
-              element={
-                <RequireLogIn message="Log in to add a codex entry.">
-                  <CreateEntityPage />
-                </RequireLogIn>
-              }
-            />
-            <Route
-              path="/worlds/:worldId/entities/:entityId"
-              element={<ViewEntityPage />}
-            />
-            <Route
-              path="/worlds/:worldId/entities/:entityId/edit"
-              element={
-                <RequireLogIn message="Log in to edit a codex entry.">
-                  <CreateEntityPage />
-                </RequireLogIn>
-              }
-            />
+            <Route path="/worlds/:worldId/entities/new" element={<RequireLogIn message="Log in to add a codex entry."><CreateEntityPage /></RequireLogIn>} />
+            <Route path="/worlds/:worldId/entities/:entityId" element={<ViewEntityPage />} />
+            <Route path="/worlds/:worldId/entities/:entityId/edit" element={<RequireLogIn message="Log in to edit a codex entry."><CreateEntityPage /></RequireLogIn>} />
             <Route path="/profile" element={<RequireLogIn message="Log in to view your profile."><ProfilePage /></RequireLogIn>}/>
           </Route>
           <Route path="/login" element={<LoginPage />} />

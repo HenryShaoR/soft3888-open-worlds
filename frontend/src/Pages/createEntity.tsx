@@ -33,11 +33,28 @@ import {
   entityTypeLabel,
   normaliseEntityType,
   type ApiEntity,
+  type ApiEntityRelation,
 } from "../Components/World/entityConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
 const NAME_MAX = 120;
 const DESCRIPTION_MAX = 4000;
+const RELATION_TYPE_MAX = 80;
+const DEFAULT_RELATION_COLOR = "#8d74ff";
+
+interface RelationDraft {
+  key: string;
+  relation_id?: number;
+  other_entity_id: number | null;
+  relation_type: string;
+  directed: boolean;
+  direction: "outgoing" | "incoming";
+  color: string;
+}
+
+function relationDraftKey(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `relation-${Date.now()}-${Math.random()}`;
+}
 
 export default function CreateEntityPage() {
   const { worldId, entityId } = useParams<{ worldId: string; entityId?: string }>();
@@ -53,7 +70,7 @@ export default function CreateEntityPage() {
   // Data / Loading State for Edit Mode
   const [originalEntity, setOriginalEntity] = useState<ApiEntity | null>(null);
   const [loadedEntityId, setLoadedEntityId] = useState<string | null>(null);
-  const isLoadingEntity = isEditMode && loadedEntityId !== (entityId ?? null);
+  const [loadedRelationsEntityId, setLoadedRelationsEntityId] = useState<string | null>(null);
 
   // Form State
   const [name, setName] = useState("");
@@ -61,6 +78,9 @@ export default function CreateEntityPage() {
   const [customType, setCustomType] = useState("");
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [worldTypes, setWorldTypes] = useState<string[]>([]);
+  const [availableEntities, setAvailableEntities] = useState<ApiEntity[]>([]);
+  const [relations, setRelations] = useState<RelationDraft[]>([]);
+  const [originalRelations, setOriginalRelations] = useState<RelationDraft[]>([]);
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
@@ -76,6 +96,10 @@ export default function CreateEntityPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isLoadingEntity =
+    isEditMode &&
+    (loadedEntityId !== (entityId ?? null) ||
+      loadedRelationsEntityId !== (entityId ?? null));
 
   // Fetch host world info to display realm context and current version
   useEffect(() => {
@@ -102,11 +126,13 @@ export default function CreateEntityPage() {
     let ignore = false;
     if (!worldId) return;
 
-    fetch(`${API_URL}/worlds/${worldId}/entities`, { credentials: "include" })
+    fetch(`${API_URL}/worlds/${worldId}/entities?limit=200`, { credentials: "include" })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => {
         if (ignore) return;
-        const used = ((data.entities as ApiEntity[]) ?? []).map((e) => e.entity_type);
+        const entities = (data.entities as ApiEntity[]) ?? [];
+        setAvailableEntities(entities);
+        const used = entities.map((e) => e.entity_type);
         setWorldTypes(
           Array.from(new Set(used)).filter(
             (type) => !ENTITY_TYPES.includes(type as (typeof ENTITY_TYPES)[number])
@@ -172,6 +198,53 @@ export default function CreateEntityPage() {
     };
   }, [API_URL, isEditMode, worldId, entityId, navigate, showToast, typeOptions]);
 
+  // Relations are edited with the entity and saved in the same backend transaction.
+  useEffect(() => {
+    let ignore = false;
+    if (!isEditMode || !worldId || !entityId) return;
+
+    fetch(`${API_URL}/worlds/${worldId}/entities/${entityId}/relations`, {
+      credentials: "include",
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (ignore) return;
+        const drafts = ((data.relations as ApiEntityRelation[]) ?? []).map((relation) => ({
+          key: `existing-${relation.relation_id}`,
+          relation_id: relation.relation_id,
+          other_entity_id:
+            relation.entity_1 === Number(entityId) ? relation.entity_2 : relation.entity_1,
+          relation_type: relation.relation_type,
+          directed: relation.directed,
+          direction:
+            relation.entity_1 === Number(entityId)
+              ? ("outgoing" as const)
+              : ("incoming" as const),
+          color: `#${relation.color.toString(16).padStart(6, "0")}`,
+        }));
+        setRelations(drafts);
+        setOriginalRelations(drafts);
+      })
+      .catch((err) => {
+        if (ignore) return;
+        console.error("Failed to load entity relations:", err);
+        showToast("Could not load this entry's relations.", "error");
+        navigate(`/worlds/${worldId}/entities/${entityId}`);
+      })
+      .finally(() => {
+        if (!ignore) setLoadedRelationsEntityId(entityId);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, isEditMode, worldId, entityId, navigate, showToast]);
+
+  const relationsHaveChanges = useMemo(
+    () => JSON.stringify(relations) !== JSON.stringify(originalRelations),
+    [relations, originalRelations]
+  );
+
   // Change detection for Edit mode
   const hasChanges = useMemo(() => {
     if (!isEditMode || !originalEntity) return true;
@@ -185,9 +258,48 @@ export default function CreateEntityPage() {
 
     const originalImages = (originalEntity.images || []).map((img) => img.image_url);
     if (JSON.stringify(images) !== JSON.stringify(originalImages)) return true;
+    if (relationsHaveChanges) return true;
 
     return false;
-  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images]);
+  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, relationsHaveChanges]);
+
+  const relatedEntityOptions = useMemo(
+    () => availableEntities.filter((entity) => entity.entity_id !== Number(entityId)),
+    [availableEntities, entityId]
+  );
+
+  const addRelation = () => {
+    const firstEntity = relatedEntityOptions[0];
+    if (!firstEntity) {
+      showToast("Create another entity before adding a relation.", "info");
+      return;
+    }
+    setRelations((current) => [
+      ...current,
+      {
+        key: relationDraftKey(),
+        other_entity_id: firstEntity.entity_id,
+        relation_type: "related to",
+        directed: false,
+        direction: "outgoing",
+        color: DEFAULT_RELATION_COLOR,
+      },
+    ]);
+  };
+
+  const updateRelation = (key: string, changes: Partial<RelationDraft>) => {
+    setRelations((current) =>
+      current.map((relation) =>
+        relation.key === key ? { ...relation, ...changes } : relation
+      )
+    );
+    setErrors((current) => ({ ...current, relations: "" }));
+  };
+
+  const removeRelation = (key: string) => {
+    setRelations((current) => current.filter((relation) => relation.key !== key));
+    setErrors((current) => ({ ...current, relations: "" }));
+  };
 
   // Image addition via URL
   const handleAddImageUrl = () => {
@@ -296,6 +408,21 @@ export default function CreateEntityPage() {
       newErrors.images = `At most ${MAX_ENTITY_IMAGES} images are allowed.`;
     }
 
+    for (const relation of relations) {
+      if (!relation.relation_id && !relation.other_entity_id) {
+        newErrors.relations = "Every relation must select another entity.";
+        break;
+      }
+      if (!relation.relation_type.trim()) {
+        newErrors.relations = "Every relation needs a type.";
+        break;
+      }
+      if (relation.relation_type.trim().length > RELATION_TYPE_MAX) {
+        newErrors.relations = `Relation types must be ${RELATION_TYPE_MAX} characters or less.`;
+        break;
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -376,6 +503,21 @@ export default function CreateEntityPage() {
           description: description.trim(),
           tags,
           images,
+          ...(!isEditMode || relationsHaveChanges
+            ? {
+                relations: relations.map((relation) => ({
+                  ...(relation.relation_id
+                    ? { relation_id: relation.relation_id }
+                    : {
+                        other_entity_id: relation.other_entity_id,
+                        direction: relation.direction,
+                      }),
+                  relation_type: relation.relation_type.trim(),
+                  directed: relation.directed,
+                  color: Number.parseInt(relation.color.slice(1), 16),
+                })),
+              }
+            : {}),
         }),
       });
 
@@ -847,6 +989,156 @@ export default function CreateEntityPage() {
                     minHeight="320px"
                   />
                 </FormField>
+              </Card>
+
+              {/* ------------------------------------------------------------- */}
+              {/* SECTION 4: Entity Relations                                  */}
+              {/* ------------------------------------------------------------- */}
+              <Card
+                id="relations"
+                title="4. Entity Relations"
+                subtitle="Optionally connect this entry to entities that already exist in the realm."
+                icon={<Link2 className="h-5 w-5" />}
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={addRelation}
+                    disabled={relatedEntityOptions.length === 0}
+                    leftIcon={<Plus className="h-3.5 w-3.5" />}
+                  >
+                    Add Relation
+                  </Button>
+                }
+              >
+                <div className="space-y-4">
+                  {relations.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-center text-xs text-[#7d8294]">
+                      {relatedEntityOptions.length > 0
+                        ? "No relations yet. This section is optional."
+                        : "Create another entity in this realm before adding a relation."}
+                    </div>
+                  ) : (
+                    relations.map((relation, index) => (
+                      <div
+                        key={relation.key}
+                        className="space-y-3 rounded-2xl border border-white/[0.09] bg-white/[0.03] p-4"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-white">
+                            Relation {index + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeRelation(relation.key)}
+                            className="rounded-lg p-1.5 text-[#8c91a0] transition hover:bg-rose-500/15 hover:text-rose-300"
+                            title="Remove relation"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                          <label className="space-y-1.5">
+                            <span className="text-[11px] font-semibold text-[#9ca1b1]">
+                              Related Entity
+                            </span>
+                            <select
+                              value={relation.other_entity_id ?? ""}
+                              disabled={Boolean(relation.relation_id)}
+                              onChange={(event) =>
+                                updateRelation(relation.key, {
+                                  other_entity_id: Number(event.target.value),
+                                })
+                              }
+                              className="w-full rounded-xl border border-white/10 bg-[#111520] px-3 py-2.5 text-xs text-white outline-none focus:border-[#8d74ff] disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {relatedEntityOptions.map((entity) => (
+                                <option key={entity.entity_id} value={entity.entity_id}>
+                                  {entity.name} ({entityTypeLabel(entity.entity_type)})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="space-y-1.5">
+                            <span className="text-[11px] font-semibold text-[#9ca1b1]">
+                              Relation Type
+                            </span>
+                            <input
+                              type="text"
+                              value={relation.relation_type}
+                              maxLength={RELATION_TYPE_MAX}
+                              onChange={(event) =>
+                                updateRelation(relation.key, {
+                                  relation_type: event.target.value,
+                                })
+                              }
+                              placeholder="ally, member of, located in..."
+                              className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-xs text-white outline-none focus:border-[#8d74ff]"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-4">
+                          <label className="flex items-center gap-2 text-xs text-[#aeb2c0]">
+                            <input
+                              type="checkbox"
+                              checked={relation.directed}
+                              onChange={(event) =>
+                                updateRelation(relation.key, {
+                                  directed: event.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 accent-[#8d74ff]"
+                            />
+                            Directed relation
+                          </label>
+
+                          <label className="flex items-center gap-2 text-xs text-[#aeb2c0]">
+                            <span>Direction</span>
+                            <select
+                              value={relation.direction}
+                              disabled={Boolean(relation.relation_id) || !relation.directed}
+                              onChange={(event) =>
+                                updateRelation(relation.key, {
+                                  direction: event.target.value as "outgoing" | "incoming",
+                                })
+                              }
+                              className="rounded-lg border border-white/10 bg-[#111520] px-2 py-1.5 text-xs text-white disabled:opacity-50"
+                            >
+                              <option value="outgoing">This entity → related entity</option>
+                              <option value="incoming">Related entity → this entity</option>
+                            </select>
+                          </label>
+
+                          <label className="flex items-center gap-2 text-xs text-[#aeb2c0]">
+                            <span>Color</span>
+                            <input
+                              type="color"
+                              value={relation.color}
+                              onChange={(event) =>
+                                updateRelation(relation.key, { color: event.target.value })
+                              }
+                              className="h-8 w-10 cursor-pointer rounded border border-white/10 bg-transparent"
+                            />
+                          </label>
+                        </div>
+
+                        {relation.relation_id && (
+                          <p className="text-[11px] text-[#6f7484]">
+                            To change the linked entity or arrow direction, remove this relation and add a new one.
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  )}
+
+                  {errors.relations && (
+                    <p className="text-xs font-medium text-rose-400">{errors.relations}</p>
+                  )}
+                </div>
               </Card>
             </div>
 

@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from database import database
 from endpoint.worlds import get_or_create_image_hash
+from endpoint.relations import read_entity_relations_payload, sync_entity_relations
 from utils.logger import log_endpoint
 from utils.session import require_session
 
@@ -158,6 +159,11 @@ async def create_entity(request: Request):
     entity, error = read_entity_payload(payload)
     if error:
         return JSONResponse(status_code=400, content={"error": error})
+    requested_relations = None
+    if "relations" in payload:
+        requested_relations, error = read_entity_relations_payload(payload["relations"])
+        if error:
+            return JSONResponse(status_code=400, content={"error": error})
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -222,6 +228,22 @@ async def create_entity(request: Request):
                     """,
                     (entity_id, version, image_hash),
                 )
+
+            if requested_relations is not None:
+                try:
+                    sync_entity_relations(
+                        cursor,
+                        world_id,
+                        entity_id,
+                        version,
+                        requested_relations,
+                    )
+                except ValueError as relation_error:
+                    conn.rollback()
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": str(relation_error)},
+                    )
 
             cursor.execute(
                 """
@@ -553,6 +575,12 @@ async def update_entity(request: Request):
             content={"error": "Invalid JSON body"},
         )
 
+    requested_relations = None
+    if "relations" in payload:
+        requested_relations, error = read_entity_relations_payload(payload["relations"])
+        if error:
+            return JSONResponse(status_code=400, content={"error": error})
+
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT can_edit_entity(%s, %s) AS allowed;", (entity_id, user_id))
@@ -640,6 +668,22 @@ async def update_entity(request: Request):
                         (entity_id, version, image_hash),
                     )
 
+            if requested_relations is not None:
+                try:
+                    sync_entity_relations(
+                        cursor,
+                        world_id,
+                        entity_id,
+                        version,
+                        requested_relations,
+                    )
+                except ValueError as relation_error:
+                    conn.rollback()
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": str(relation_error)},
+                    )
+
             cursor.execute(
                 """
                 UPDATE entities
@@ -725,6 +769,45 @@ async def delete_entity(request: Request):
                     database.to_jsonb(current["tags"]),
                     current["entity_type"],
                 ),
+            )
+            cursor.execute(
+                """
+                INSERT INTO entities_relations_blobs (
+                    relation_id, version, relation_type, directed, color, is_active
+                )
+                SELECT er.relation_id,
+                       %s,
+                       current.relation_type,
+                       current.directed,
+                       current.color,
+                       FALSE
+                FROM entities_relations er
+                JOIN LATERAL (
+                    SELECT rb.relation_type,
+                           rb.directed,
+                           rb.color,
+                           rb.is_active
+                    FROM entities_relations_blobs rb
+                    WHERE rb.relation_id = er.relation_id
+                      AND rb.version <= %s
+                    ORDER BY rb.version DESC
+                    LIMIT 1
+                ) current ON TRUE
+                WHERE er.world_id = %s
+                  AND (er.entity_1 = %s OR er.entity_2 = %s)
+                  AND current.is_active
+                ON CONFLICT (relation_id, version) DO UPDATE SET is_active = FALSE;
+                """,
+                (version, version, world_id, entity_id, entity_id),
+            )
+            cursor.execute(
+                """
+                UPDATE entities_relations
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE world_id = %s
+                  AND (entity_1 = %s OR entity_2 = %s);
+                """,
+                (world_id, entity_id, entity_id),
             )
             cursor.execute(
                 """

@@ -9,6 +9,7 @@ from endpoint.users import router as users_router
 from endpoint.worlds import router as worlds_router
 from endpoint.images import router as images_router
 from endpoint.entities import router as entities_router
+from endpoint.relations import router as relations_router
 from database import database, redis
 from utils.logger import log_endpoint
 from utils.rate_limiter import enforce_ip_rate_limit
@@ -23,7 +24,10 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "https://openworld.ruihengshao.workers.dev",
+        "https://openworld.wibecoders.site",
     ],
+    allow_origin_regex=r"^https://.*-openworld\.ruihengshao\.workers\.dev$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -34,6 +38,7 @@ app.include_router(users_router)
 app.include_router(worlds_router)
 app.include_router(images_router)
 app.include_router(entities_router)
+app.include_router(relations_router)
 
 @app.get("/health")
 @log_endpoint

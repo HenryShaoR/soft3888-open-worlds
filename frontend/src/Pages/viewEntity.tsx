@@ -19,6 +19,8 @@ import {
   ImageIcon,
   AlertTriangle,
   Trash2,
+  Link2,
+  ArrowRight,
 } from "lucide-react";
 
 import { useToast } from "../Context";
@@ -38,6 +40,7 @@ import {
   entityTypeLabel,
   entityTypeBadgeVariant,
   type ApiEntity,
+  type ApiEntityRelation,
 } from "../Components/World/entityConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
@@ -89,6 +92,11 @@ export default function ViewEntityPage() {
   const [entityVersions, setEntityVersions] = useState<ApiEntityVersion[]>([]);
   const [totalWorldVersions, setTotalWorldVersions] = useState<number>(0);
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
+
+  // Relations touching this entity in the currently displayed world version.
+  const [relations, setRelations] = useState<ApiEntityRelation[]>([]);
+  const [isLoadingRelations, setIsLoadingRelations] = useState(false);
+  const [relationsError, setRelationsError] = useState<string | null>(null);
 
   // UI Interactive States
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -230,6 +238,48 @@ export default function ViewEntityPage() {
       ignore = true;
     };
   }, [API_URL, worldId, entityId, refreshTrigger]);
+
+  // Fetch active Relations for the same version as the Entity snapshot.
+  useEffect(() => {
+    let ignore = false;
+    if (!worldId || !entityId) return;
+
+    const relationsUrl = versionQuery
+      ? `${API_URL}/worlds/${worldId}/entities/${entityId}/relations?version=${encodeURIComponent(versionQuery)}`
+      : `${API_URL}/worlds/${worldId}/entities/${entityId}/relations`;
+
+    async function loadRelations() {
+      setIsLoadingRelations(true);
+      setRelationsError(null);
+
+      try {
+        const response = await fetch(relationsUrl, { credentials: "include" });
+        const data = await response.json().catch(() => ({}));
+        if (ignore) return;
+
+        if (!response.ok) {
+          setRelations([]);
+          setRelationsError(data.error || "Unable to load relations");
+          return;
+        }
+
+        setRelations(data.relations || []);
+      } catch (error) {
+        if (ignore) return;
+        console.error("Fetch entity relations error:", error);
+        setRelations([]);
+        setRelationsError("Network error while loading relations");
+      } finally {
+        if (!ignore) setIsLoadingRelations(false);
+      }
+    }
+
+    loadRelations();
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId, entityId, versionQuery, refreshTrigger]);
 
   // Share action
   const handleShare = async () => {
@@ -647,6 +697,118 @@ export default function ViewEntityPage() {
                     </p>
                   )}
                 </div>
+              </Card>
+
+              {/* Relations active in the displayed world version */}
+              <Card
+                title={`Relations (${relations.length})`}
+                subtitle={
+                  versionQuery
+                    ? `Connections recorded in world version ${versionQuery}.`
+                    : "Active connections to other entities in this realm."
+                }
+                icon={<Link2 className="h-4 w-4 text-[#54d8e4]" />}
+              >
+                {isLoadingRelations ? (
+                  <div className="space-y-3" aria-label="Loading relations">
+                    {[0, 1].map((item) => (
+                      <div
+                        key={item}
+                        className="h-20 animate-pulse rounded-xl border border-white/[0.06] bg-white/[0.03]"
+                      />
+                    ))}
+                  </div>
+                ) : relationsError ? (
+                  <div className="rounded-xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-sm text-rose-200">
+                    {relationsError}
+                  </div>
+                ) : relations.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-10 text-center">
+                    <Link2 className="mb-3 h-7 w-7 text-[#626778]" />
+                    <p className="text-sm font-semibold text-[#b8b5c5]">
+                      No active relations in this version
+                    </p>
+                    <p className="mt-1 text-xs text-[#757a8a]">
+                      Relations can be added while creating or editing this entity.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {relations.map((relation) => {
+                      const currentEntityId = Number(entityId);
+                      const currentIsSource = relation.entity_1 === currentEntityId;
+                      const otherEntityId = currentIsSource
+                        ? relation.entity_2
+                        : relation.entity_1;
+                      const otherEntityName = currentIsSource
+                        ? relation.entity_2_name
+                        : relation.entity_1_name;
+                      const otherEntityType = currentIsSource
+                        ? relation.entity_2_type
+                        : relation.entity_1_type;
+                      const sourceName = currentIsSource
+                        ? entity.name
+                        : relation.entity_1_name || `Entity #${relation.entity_1}`;
+                      const targetName = currentIsSource
+                        ? relation.entity_2_name || `Entity #${relation.entity_2}`
+                        : entity.name;
+                      const relationColor = `#${Math.max(0, Math.min(0xffffff, relation.color))
+                        .toString(16)
+                        .padStart(6, "0")}`;
+                      const otherEntityUrl = versionQuery
+                        ? `/worlds/${worldId}/entities/${otherEntityId}?version=${encodeURIComponent(versionQuery)}`
+                        : `/worlds/${worldId}/entities/${otherEntityId}`;
+
+                      return (
+                        <article
+                          key={relation.relation_id}
+                          className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 transition-colors hover:border-white/[0.15] hover:bg-white/[0.04]"
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 w-1"
+                            style={{ backgroundColor: relationColor }}
+                            aria-hidden="true"
+                          />
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#858a9b]">
+                                {relation.directed ? "Directed relation" : "Mutual relation"}
+                              </p>
+                              <Link
+                                to={otherEntityUrl}
+                                className="mt-1 inline-flex max-w-full items-center gap-2 text-sm font-bold text-white hover:text-[#b9a7ff]"
+                              >
+                                <span className="truncate">
+                                  {otherEntityName || `Entity #${otherEntityId}`}
+                                </span>
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                              </Link>
+                            </div>
+                            {otherEntityType && (
+                              <Badge
+                                variant={entityTypeBadgeVariant(otherEntityType)}
+                                size="sm"
+                              >
+                                {entityTypeLabel(otherEntityType)}
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="mt-4 border-t border-white/[0.06] pt-3">
+                            <p className="text-xs font-semibold text-[#c8c4d4]">
+                              {relation.relation_type}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-[#7f8494]">
+                              {relation.directed
+                                ? `${sourceName} → ${targetName}`
+                                : `${entity.name} ↔ ${otherEntityName || `Entity #${otherEntityId}`}`}
+                            </p>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </Card>
 
 
