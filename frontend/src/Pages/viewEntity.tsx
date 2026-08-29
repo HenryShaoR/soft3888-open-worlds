@@ -145,6 +145,13 @@ export default function ViewEntityPage() {
 
   const requestKey = `${worldId}/${entityId}/${versionQuery ?? ""}/${refreshTrigger}`;
   const isLoading = loadedFor !== requestKey;
+  const encodedVersion = versionQuery ? encodeURIComponent(versionQuery) : null;
+  const worldVersionPath = encodedVersion
+    ? `/worlds/${worldId}?version=${encodedVersion}`
+    : `/worlds/${worldId}`;
+  const worldEntitiesPath = encodedVersion
+    ? `/worlds/${worldId}?tab=entities&version=${encodedVersion}`
+    : `/worlds/${worldId}?tab=entities`;
 
   // Fetch Entity and World
   useEffect(() => {
@@ -415,7 +422,7 @@ export default function ViewEntityPage() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Button
             variant="secondary"
-            onClick={() => navigate(`/worlds/${worldId}?tab=entities`)}
+            onClick={() => navigate(worldEntitiesPath)}
             leftIcon={<ArrowLeft className="h-4 w-4" />}
           >
             Back to Realm Codex
@@ -461,7 +468,7 @@ export default function ViewEntityPage() {
           {/* Breadcrumb & Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
             <Link
-              to={`/worlds/${worldId}?tab=entities`}
+              to={worldEntitiesPath}
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -525,7 +532,7 @@ export default function ViewEntityPage() {
 
                 {world && (
                   <Link
-                    to={`/worlds/${worldId}`}
+                    to={worldVersionPath}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm hover:border-[#8d74ff]/40 hover:text-white transition-colors"
                   >
                     <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
@@ -536,9 +543,8 @@ export default function ViewEntityPage() {
                 <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm">
                   <GitBranch className="h-3 w-3 text-[#8d74ff]" />
                   <span>
-                    {versionQuery
-                      ? `v${versionQuery}`
-                      : (entityVersions[0]?.version_name || "Active Version")}
+                    {world?.version_name ||
+                      (versionQuery ? `v${versionQuery}` : "Active Version")}
                   </span>
                 </span>
               </div>
@@ -636,7 +642,7 @@ export default function ViewEntityPage() {
         {versionQuery && entity && (
           <HistoricalSnapshotBanner
             versionIdentifier={versionQuery}
-            versionName={versionQuery}
+            versionName={world?.version_name || versionQuery}
             targetType="character"
             onReturnToActive={() => {
               setSearchParams({});
@@ -661,12 +667,7 @@ export default function ViewEntityPage() {
               totalWorldVersions={totalWorldVersions}
               activeVersion={versionQuery}
               onSelectVersion={(ver) => {
-                const isLatest = entityVersions[0]?.version === ver.version;
-                if (isLatest) {
-                  setSearchParams({});
-                } else {
-                  setSearchParams({ version: String(ver.version) });
-                }
+                setSearchParams({ version: String(ver.version) });
                 setActiveTab("lore");
                 showToast(`Switched view to version ${ver.version_name}`, "info");
               }}
@@ -883,9 +884,8 @@ export default function ViewEntityPage() {
                       onClick={() => setActiveTab("versions")}
                       className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
                     >
-                      {versionQuery
-                        ? `v${versionQuery}`
-                        : entityVersions[0]?.version_name || "Active"}
+                      {world?.version_name ||
+                        (versionQuery ? `v${versionQuery}` : "Active")}
                     </button>
                   }
                 />
@@ -932,7 +932,7 @@ export default function ViewEntityPage() {
                       setLikeCount(count);
                       setWorld((prev) => (prev ? { ...prev, is_liked: liked, likes: count } : prev));
                     }}
-                    onClick={() => navigate(`/worlds/${worldId}`)}
+                    onClick={() => navigate(worldVersionPath)}
                   />
                 </div>
               )}
