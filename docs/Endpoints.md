@@ -40,6 +40,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id)
   - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
   - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
+  - [`DELETE /worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id)
 - [Images & Media](#images--media)
   - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
@@ -222,6 +223,7 @@ type CodePurpose = "register" | "reset";
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
 | **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
+| **Entities** | `DELETE` | [`/worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id) | **Yes** | Soft-delete an entry from the current version |
 | **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
 ---
@@ -1147,7 +1149,7 @@ Edits — to world metadata, entities, or images — always write into a world's
 
 Entities are the codex entries inside a world: characters, locations, factions and anything else a world needs. Their content is versioned the same way world metadata is — the row lives in `entities`, and each version's text lives in `entities_blobs`, so past versions keep the entries they had.
 
-**Permission model.** Reading follows `can_view`; writing follows `can_edit`. Both are evaluated against the world's *current* creator and collaborator list, never against who authored the entry. A contributor removed from the world is refused even on entries they wrote themselves.
+**Permission model.** Reading follows `can_view`; creating and editing follow `can_edit`. These permissions are evaluated against the world's *current* creator and collaborator list. Deletion follows `can_delete`: the world creator may delete any entry, while the entry's original creator may delete it only while they remain a current world collaborator. A contributor removed from the world cannot edit or delete entries they previously wrote.
 
 **Entity types.** Six are offered as presets — `character`, `location`, `faction`, `item`, `event`, `concept` — but a world may define its own. Any value is accepted, folded to lowercase with runs of whitespace collapsed (`"  Star   Ship "` is stored as `star ship`) so one type cannot split into several that filters treat as unrelated. Maximum 40 characters.
 
@@ -1167,6 +1169,20 @@ Creates an entry in the world's current version.
   description?: string;  // Markdown, defaults to ""
   tags?: string[];       // Defaults to []
   images?: string[];     // Image URLs, max 10; each registered in `images` by SHA-256 hash
+  relations?: EntityRelationDraft[]; // Optional relations to existing active entities
+}
+```
+
+`relations` is saved in the same transaction as the new entity. A new relation
+draft uses this shape:
+
+```typescript
+{
+  other_entity_id: number;
+  relation_type: string;
+  directed?: boolean;
+  direction?: "outgoing" | "incoming"; // Defaults to outgoing
+  color?: number;                       // Defaults to 0x8D74FF
 }
 ```
 
@@ -1293,9 +1309,12 @@ Fetches a single entry, optionally as it stood at an earlier version.
       created_at: "2026-08-25T02:53:05.223186Z",
       updated_at: "2026-08-25T02:53:05.223186Z"
     },
-    version: 17
+    version: 17,
+    can_delete: true // False for historical versions or users without delete permission
   }
   ```
+
+`can_delete` is only true when the latest version is requested and the current user satisfies the deletion rules. Clients should use it to decide whether to display destructive controls.
 
 - **`400 Bad Request`**: Invalid world or entity ID.
 - **`403 Forbidden`**: The world is private and not shared with you.
@@ -1389,10 +1408,20 @@ If the current version already holds a blob for this entry it is updated in plac
   description?: string;
   tags?: string[];
   images?: string[];   // Omitted leaves images untouched; [] clears them
+  relations?: EntityRelationDraft[]; // Omitted leaves relations untouched
 }
 ```
 
 The distinction on `images` matters: without it, any partial edit would drop an entry's pictures.
+
+The same omission rule applies to `relations`. When supplied, the list is the
+desired complete active relation set for that entity:
+
+- an existing row includes `relation_id` and may update type, direction flag, or color;
+- a new row includes `other_entity_id` and `direction`;
+- an existing relation omitted from the list is soft-deleted in the current version;
+- changing an existing relation's endpoint requires removing it and adding a new row,
+  because endpoints are permanent relation identity rather than versioned content.
 
 #### Responses
 
@@ -1401,6 +1430,164 @@ The distinction on `images` matters: without it, any partial edit would drop an 
 - **`403 Forbidden`**: Not the creator or a current collaborator.
 - **`404 Not Found`**: No such entry in this world, or it has been removed.
 - **`409 Conflict`**: The world has no version to edit.
+
+---
+
+### `DELETE /worlds/{world_id}/entities/{entity_id}`
+
+Soft-deletes an entry from the world's current version. The base `entities` row is retained, and the current version's `entities_blobs.is_active` value is set to `false`. Earlier versions remain unchanged and can still be viewed through version history.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_delete` — granted to either:
+  - the world creator; or
+  - the entry's original creator, provided they are still a current collaborator on the world.
+
+This endpoint does not create a new world version. It records the deletion in the current working version.
+
+#### Responses
+
+- **`200 OK`**: Entry removed from the current version.
+  ```typescript
+  { success: true }
+  ```
+- **`400 Bad Request`**: Missing or invalid world or entity ID.
+- **`401 Unauthorized`**: User is not logged in.
+- **`403 Forbidden`**: User does not have permission to delete the entry.
+- **`404 Not Found`**: No such active entry exists in this world at the current version.
+- **`409 Conflict`**: The world has no current version to delete the entry from.
+
+---
+
+## Entity Relations
+
+### `GET /worlds/{world_id}/entities/{entity_id}/relations`
+
+Lists all active relations touching an entity at the selected version. It is
+used by the Entity edit form to reconstruct its optional Relation section.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_view_entity`
+- **Query parameter**: `version` (integer, defaults to the world's latest version)
+
+#### Responses
+
+- **`200 OK`**: `{ relations: EntityRelation[], version: number | null }`
+- **`400 Bad Request`**: Invalid world, entity, or version.
+- **`403 Forbidden`**: The user cannot view the entity's world.
+
+---
+
+### `GET /worlds/{world_id}/relations`
+
+Lists all active relations in a world as they stand at a version.
+
+- **Authentication**: **Required**
+- **Permission**: `can_view_world`
+- **Query parameters**:
+  - `version`: optional version ID; defaults to latest.
+  - `entity_id`: optional endpoint filter.
+
+Returns `{ relations: EntityRelation[], version: number | null }`.
+
+---
+
+### `GET /worlds/{world_id}/relations/{relation_id}`
+
+Returns one active relation, optionally at `?version=<id>`.
+
+- **Authentication**: **Required**
+- **Permission**: `can_view_world`
+- **`404 Not Found`**: The relation does not belong to this world, did not exist
+  at the requested version, or was inactive at that version.
+
+---
+
+### `PATCH /worlds/{world_id}/relations/{relation_id}`
+
+Partially updates a relation's versioned content in the current working version.
+Omitted fields keep their current values. Relation endpoints cannot be changed.
+
+```typescript
+{
+  relation_type?: string;
+  directed?: boolean;
+  color?: number;
+}
+```
+
+- **Authentication**: **Required**
+- **Permission**: `can_edit_world`
+- Uses an upsert, so repeated edits without a new World version overwrite the
+  current blob; editing after a new version creates a new snapshot.
+
+---
+
+### `DELETE /worlds/{world_id}/relations/{relation_id}`
+
+Soft-deletes a relation by writing `is_active = false` in the current working
+version. Older versions retain the active relation.
+
+- **Authentication**: **Required**
+- **Permission**: `can_edit_world`
+- **`200 OK`**: `{ success: true }`
+- **`404 Not Found`**: Missing or already inactive relation.
+- **`409 Conflict`**: The world has no version to record the deletion in.
+
+---
+
+### `POST /worlds/{world_id}/relations`
+
+Creates a relation between two active entities in the world's current version.
+Creating a relation does not create a new world version. When the user creates a
+new checkpoint first, the relation is attached to that new active version.
+
+For a directed relation, `entity_1` is the source and `entity_2` is the target.
+An undirected relation treats the two endpoints as peers.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: `can_edit_world`
+
+#### Request Body
+
+```typescript
+{
+  entity_1: number;       // Required positive entity ID
+  entity_2: number;       // Required positive entity ID, different from entity_1
+  relation_type: string;  // Required, non-blank, max 80 characters
+  directed?: boolean;     // Defaults to false
+  color?: number;         // RGB integer 0x000000..0xFFFFFF; defaults to 0x8D74FF
+}
+```
+
+Both entities must belong to the world in the URL and must be active at the
+world's current version.
+
+#### Responses
+
+- **`200 OK`**
+
+  ```typescript
+  {
+    relation: {
+      relation_id: 9,
+      world_id: 1,
+      entity_1: 10,
+      entity_2: 20,
+      version: 17,
+      relation_type: "member of",
+      directed: true,
+      color: 9270527,
+      is_active: true,
+      created_at: "2026-08-28T00:00:00Z",
+      updated_at: "2026-08-28T00:00:00Z"
+    }
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid IDs, self-relation, relation type, direction, or color.
+- **`403 Forbidden`**: The user cannot edit this world.
+- **`404 Not Found`**: Either endpoint is missing, inactive, or belongs to another world.
+- **`409 Conflict`**: The world has no version to attach the relation to.
 
 ---
 
@@ -1472,7 +1659,7 @@ FastAPI global dependency enforcing the shared per-IP request limit before endpo
 - **Location**: `backend/utils/rate_limiter.py`
 - **Registration**: Added to the application with `FastAPI(dependencies=[Depends(enforce_ip_rate_limit)])`.
 - **Mechanism**:
-  1. Reads the source address from `request.client.host`.
+  1. Resolves client IP address checking `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-For` (leftmost IP), falling back to `request.client.host` (or `"unknown"` if unavailable).
   2. Hashes the address before using it in the Redis key.
   3. Atomically increments the fixed-window counter.
   4. Raises `HTTPException(429)` with retry and limit headers when the configured request count is exceeded.

@@ -17,6 +17,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ImageIcon,
+  AlertTriangle,
+  Trash2,
+  Link2,
+  ArrowRight,
 } from "lucide-react";
 
 import { useToast } from "../Context";
@@ -36,6 +40,7 @@ import {
   entityTypeLabel,
   entityTypeBadgeVariant,
   type ApiEntity,
+  type ApiEntityRelation,
 } from "../Components/World/entityConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
@@ -74,6 +79,7 @@ export default function ViewEntityPage() {
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -87,11 +93,18 @@ export default function ViewEntityPage() {
   const [totalWorldVersions, setTotalWorldVersions] = useState<number>(0);
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
 
+  // Relations touching this entity in the currently displayed world version.
+  const [relations, setRelations] = useState<ApiEntityRelation[]>([]);
+  const [isLoadingRelations, setIsLoadingRelations] = useState(false);
+  const [relationsError, setRelationsError] = useState<string | null>(null);
+
   // UI Interactive States
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [modalImageIndex, setModalImageIndex] = useState(0);
   const [isCopied, setIsCopied] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Entity creator display name (author of the entity)
   const entityCreatorDisplayName = useMemo(() => {
@@ -132,6 +145,13 @@ export default function ViewEntityPage() {
 
   const requestKey = `${worldId}/${entityId}/${versionQuery ?? ""}/${refreshTrigger}`;
   const isLoading = loadedFor !== requestKey;
+  const encodedVersion = versionQuery ? encodeURIComponent(versionQuery) : null;
+  const worldVersionPath = encodedVersion
+    ? `/worlds/${worldId}?version=${encodedVersion}`
+    : `/worlds/${worldId}`;
+  const worldEntitiesPath = encodedVersion
+    ? `/worlds/${worldId}?tab=entities&version=${encodedVersion}`
+    : `/worlds/${worldId}?tab=entities`;
 
   // Fetch Entity and World
   useEffect(() => {
@@ -157,12 +177,14 @@ export default function ViewEntityPage() {
 
         if (!entityRes.ok) {
           setEntity(null);
+          setCanDelete(false);
           setErrorMessage(entityData.error || "Unable to load this codex entry");
           return;
         }
 
         const loadedEntity = entityData.entity as ApiEntity;
         setEntity(loadedEntity);
+        setCanDelete(Boolean(entityData.can_delete) && !versionQuery);
         setActiveImageIndex(0);
         setErrorMessage(null);
 
@@ -179,6 +201,7 @@ export default function ViewEntityPage() {
         if (ignore) return;
         console.error("Failed to load entity details:", err);
         setEntity(null);
+        setCanDelete(false);
         setErrorMessage("Network error while connecting to codex server");
       })
       .finally(() => {
@@ -223,6 +246,48 @@ export default function ViewEntityPage() {
     };
   }, [API_URL, worldId, entityId, refreshTrigger]);
 
+  // Fetch active Relations for the same version as the Entity snapshot.
+  useEffect(() => {
+    let ignore = false;
+    if (!worldId || !entityId) return;
+
+    const relationsUrl = versionQuery
+      ? `${API_URL}/worlds/${worldId}/entities/${entityId}/relations?version=${encodeURIComponent(versionQuery)}`
+      : `${API_URL}/worlds/${worldId}/entities/${entityId}/relations`;
+
+    async function loadRelations() {
+      setIsLoadingRelations(true);
+      setRelationsError(null);
+
+      try {
+        const response = await fetch(relationsUrl, { credentials: "include" });
+        const data = await response.json().catch(() => ({}));
+        if (ignore) return;
+
+        if (!response.ok) {
+          setRelations([]);
+          setRelationsError(data.error || "Unable to load relations");
+          return;
+        }
+
+        setRelations(data.relations || []);
+      } catch (error) {
+        if (ignore) return;
+        console.error("Fetch entity relations error:", error);
+        setRelations([]);
+        setRelationsError("Network error while loading relations");
+      } finally {
+        if (!ignore) setIsLoadingRelations(false);
+      }
+    }
+
+    loadRelations();
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_URL, worldId, entityId, versionQuery, refreshTrigger]);
+
   // Share action
   const handleShare = async () => {
     const shareUrl = new URL(window.location.href);
@@ -246,6 +311,39 @@ export default function ViewEntityPage() {
   const handleOpenLightbox = (index = 0) => {
     setModalImageIndex(index);
     setIsLightboxOpen(true);
+  };
+
+  const handleDeleteEntity = async () => {
+    if (!worldId || !entityId || isDeleting) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/worlds/${worldId}/entities/${entityId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        showToast(data.error || "Unable to delete this codex entry", "error");
+        return;
+      }
+
+      setIsDeleteModalOpen(false);
+      showToast(
+        "Entry removed from the current version. Previous versions are preserved.",
+        "success"
+      );
+      navigate(`/worlds/${worldId}?tab=entities`);
+    } catch (err) {
+      console.error("Failed to delete entity:", err);
+      showToast("Network error while deleting this codex entry", "error");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   // Keyboard navigation for image modal
@@ -324,7 +422,7 @@ export default function ViewEntityPage() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Button
             variant="secondary"
-            onClick={() => navigate(`/worlds/${worldId}?tab=entities`)}
+            onClick={() => navigate(worldEntitiesPath)}
             leftIcon={<ArrowLeft className="h-4 w-4" />}
           >
             Back to Realm Codex
@@ -370,14 +468,14 @@ export default function ViewEntityPage() {
           {/* Breadcrumb & Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
             <Link
-              to={`/worlds/${worldId}?tab=entities`}
+              to={worldEntitiesPath}
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to {world?.name || "Realm"} Codex</span>
             </Link>
 
-            {/* Action Buttons: Share, Edit */}
+            {/* Action Buttons: Share, Edit, Delete */}
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -403,6 +501,17 @@ export default function ViewEntityPage() {
                   <span>Edit Entry</span>
                 </button>
               )}
+
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/15 px-3.5 py-1.5 text-xs font-semibold text-[#ff9292] backdrop-blur-md hover:bg-red-500/25 hover:text-[#ffadad] transition-all cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Entry</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -423,7 +532,7 @@ export default function ViewEntityPage() {
 
                 {world && (
                   <Link
-                    to={`/worlds/${worldId}`}
+                    to={worldVersionPath}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm hover:border-[#8d74ff]/40 hover:text-white transition-colors"
                   >
                     <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
@@ -434,9 +543,8 @@ export default function ViewEntityPage() {
                 <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm">
                   <GitBranch className="h-3 w-3 text-[#8d74ff]" />
                   <span>
-                    {versionQuery
-                      ? `v${versionQuery}`
-                      : (entityVersions[0]?.version_name || "Active Version")}
+                    {world?.version_name ||
+                      (versionQuery ? `v${versionQuery}` : "Active Version")}
                   </span>
                 </span>
 
@@ -543,7 +651,7 @@ export default function ViewEntityPage() {
         {versionQuery && entity && (
           <HistoricalSnapshotBanner
             versionIdentifier={versionQuery}
-            versionName={versionQuery}
+            versionName={world?.version_name || versionQuery}
             targetType="character"
             onReturnToActive={() => {
               setSearchParams({});
@@ -568,12 +676,7 @@ export default function ViewEntityPage() {
               totalWorldVersions={totalWorldVersions}
               activeVersion={versionQuery}
               onSelectVersion={(ver) => {
-                const isLatest = entityVersions[0]?.version === ver.version;
-                if (isLatest) {
-                  setSearchParams({});
-                } else {
-                  setSearchParams({ version: String(ver.version) });
-                }
+                setSearchParams({ version: String(ver.version) });
                 setActiveTab("lore");
                 showToast(`Switched view to version ${ver.version_name}`, "info");
               }}
@@ -604,6 +707,118 @@ export default function ViewEntityPage() {
                     </p>
                   )}
                 </div>
+              </Card>
+
+              {/* Relations active in the displayed world version */}
+              <Card
+                title={`Relations (${relations.length})`}
+                subtitle={
+                  versionQuery
+                    ? `Connections recorded in world version ${versionQuery}.`
+                    : "Active connections to other entities in this realm."
+                }
+                icon={<Link2 className="h-4 w-4 text-[#54d8e4]" />}
+              >
+                {isLoadingRelations ? (
+                  <div className="space-y-3" aria-label="Loading relations">
+                    {[0, 1].map((item) => (
+                      <div
+                        key={item}
+                        className="h-20 animate-pulse rounded-xl border border-white/[0.06] bg-white/[0.03]"
+                      />
+                    ))}
+                  </div>
+                ) : relationsError ? (
+                  <div className="rounded-xl border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-sm text-rose-200">
+                    {relationsError}
+                  </div>
+                ) : relations.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-10 text-center">
+                    <Link2 className="mb-3 h-7 w-7 text-[#626778]" />
+                    <p className="text-sm font-semibold text-[#b8b5c5]">
+                      No active relations in this version
+                    </p>
+                    <p className="mt-1 text-xs text-[#757a8a]">
+                      Relations can be added while creating or editing this entity.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {relations.map((relation) => {
+                      const currentEntityId = Number(entityId);
+                      const currentIsSource = relation.entity_1 === currentEntityId;
+                      const otherEntityId = currentIsSource
+                        ? relation.entity_2
+                        : relation.entity_1;
+                      const otherEntityName = currentIsSource
+                        ? relation.entity_2_name
+                        : relation.entity_1_name;
+                      const otherEntityType = currentIsSource
+                        ? relation.entity_2_type
+                        : relation.entity_1_type;
+                      const sourceName = currentIsSource
+                        ? entity.name
+                        : relation.entity_1_name || `Entity #${relation.entity_1}`;
+                      const targetName = currentIsSource
+                        ? relation.entity_2_name || `Entity #${relation.entity_2}`
+                        : entity.name;
+                      const relationColor = `#${Math.max(0, Math.min(0xffffff, relation.color))
+                        .toString(16)
+                        .padStart(6, "0")}`;
+                      const otherEntityUrl = versionQuery
+                        ? `/worlds/${worldId}/entities/${otherEntityId}?version=${encodeURIComponent(versionQuery)}`
+                        : `/worlds/${worldId}/entities/${otherEntityId}`;
+
+                      return (
+                        <article
+                          key={relation.relation_id}
+                          className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 transition-colors hover:border-white/[0.15] hover:bg-white/[0.04]"
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 w-1"
+                            style={{ backgroundColor: relationColor }}
+                            aria-hidden="true"
+                          />
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#858a9b]">
+                                {relation.directed ? "Directed relation" : "Mutual relation"}
+                              </p>
+                              <Link
+                                to={otherEntityUrl}
+                                className="mt-1 inline-flex max-w-full items-center gap-2 text-sm font-bold text-white hover:text-[#b9a7ff]"
+                              >
+                                <span className="truncate">
+                                  {otherEntityName || `Entity #${otherEntityId}`}
+                                </span>
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                              </Link>
+                            </div>
+                            {otherEntityType && (
+                              <Badge
+                                variant={entityTypeBadgeVariant(otherEntityType)}
+                                size="sm"
+                              >
+                                {entityTypeLabel(otherEntityType)}
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="mt-4 border-t border-white/[0.06] pt-3">
+                            <p className="text-xs font-semibold text-[#c8c4d4]">
+                              {relation.relation_type}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-[#7f8494]">
+                              {relation.directed
+                                ? `${sourceName} → ${targetName}`
+                                : `${entity.name} ↔ ${otherEntityName || `Entity #${otherEntityId}`}`}
+                            </p>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </Card>
 
 
@@ -678,9 +893,8 @@ export default function ViewEntityPage() {
                       onClick={() => setActiveTab("versions")}
                       className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
                     >
-                      {versionQuery
-                        ? `v${versionQuery}`
-                        : entityVersions[0]?.version_name || "Active"}
+                      {world?.version_name ||
+                        (versionQuery ? `v${versionQuery}` : "Active")}
                     </button>
                   }
                 />
@@ -727,7 +941,7 @@ export default function ViewEntityPage() {
                       setLikeCount(count);
                       setWorld((prev) => (prev ? { ...prev, is_liked: liked, likes: count } : prev));
                     }}
-                    onClick={() => navigate(`/worlds/${worldId}`)}
+                    onClick={() => navigate(worldVersionPath)}
                   />
                 </div>
               )}
@@ -735,6 +949,46 @@ export default function ViewEntityPage() {
           </div>
         )}
       </main>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          if (!isDeleting) setIsDeleteModalOpen(false);
+        }}
+        title="Delete entry"
+        description="Remove this entry from the current version?"
+        maxWidth="md"
+        showCloseButton={!isDeleting}
+      >
+        <div className="space-y-5">
+          <div className="flex gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+            <p className="text-sm leading-relaxed text-[#c9c6d6]">
+              <span className="font-semibold text-white">{entity.name}</span> will no
+              longer appear in the current version. Saved previous versions will remain
+              unchanged.
+            </p>
+          </div>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setIsDeleteModalOpen(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleDeleteEntity}
+              isLoading={isDeleting}
+              leftIcon={<Trash2 className="h-4 w-4" />}
+            >
+              Delete Entry
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Visual Gallery Lightbox Modal */}
       {isLightboxOpen && entity.images && entity.images.length > 0 && (

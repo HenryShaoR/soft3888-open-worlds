@@ -172,6 +172,39 @@ def _format_response_for_log(response: Any) -> Any:
     return {"_string_response": str(response)}
 
 
+def get_client_ip(request: Request | None) -> str | None:
+    """Extract client IP address with priority: CF-Connecting-IP > X-Real-IP > X-Forwarded-For > request.client.host."""
+    if request is None:
+        return None
+
+    headers = getattr(request, "headers", None)
+    if headers is not None and hasattr(headers, "get"):
+        # 1. Cloudflare connecting IP
+        cf_ip = headers.get("cf-connecting-ip") or headers.get("CF-Connecting-IP")
+        if cf_ip and isinstance(cf_ip, str) and cf_ip.strip():
+            return cf_ip.strip()
+
+        # 2. Nginx validated Real IP
+        real_ip = headers.get("x-real-ip") or headers.get("X-Real-IP")
+        if real_ip and isinstance(real_ip, str) and real_ip.strip():
+            return real_ip.strip()
+
+        # 3. X-Forwarded-For (leftmost client IP)
+        forwarded_for = headers.get("x-forwarded-for") or headers.get("X-Forwarded-For")
+        if forwarded_for and isinstance(forwarded_for, str):
+            ips = [ip.strip() for ip in forwarded_for.split(",") if ip.strip()]
+            if ips:
+                return ips[0]
+
+    client = getattr(request, "client", None)
+    if client is not None:
+        host = getattr(client, "host", None)
+        if host:
+            return host
+
+    return None
+
+
 def log_endpoint(func: Callable) -> Callable:
     """Decorator to log endpoint requests and responses asynchronously using FastAPI BackgroundTasks."""
     sig = inspect.signature(func)
@@ -188,7 +221,7 @@ def log_endpoint(func: Callable) -> Callable:
         created_at = datetime.now(timezone.utc)
         payload = truncate_long_fields(hash_sensitive_fields(await _extract_request_payload(request)))
         url = f"{request.method}: {request.url}" if request is not None else "UNKNOWN"
-        ip_address = request.client.host if (request is not None and request.client is not None) else None
+        ip_address = get_client_ip(request)
 
         func_kwargs = dict(kwargs)
         if not has_bg and not has_var_kw:

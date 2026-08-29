@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 from typing import Any
 
@@ -69,12 +70,16 @@ class FakeConnection:
     def __init__(self, cursor: FakeCursor):
         self.cursor_instance = cursor
         self.commit_count = 0
+        self.rollback_count = 0
 
     def cursor(self) -> FakeCursor:
         return self.cursor_instance
 
     def commit(self) -> None:
         self.commit_count += 1
+
+    def rollback(self) -> None:
+        self.rollback_count += 1
 
     def __enter__(self) -> "FakeConnection":
         return self
@@ -290,6 +295,19 @@ class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
         linked = [q for q, _ in result.cursor.queries if "entities_images" in q and "INSERT" in q]
         self.assertEqual(linked, [])
 
+    async def test_relation_sync_failure_rolls_back_entity_creation(self):
+        payload = {**VALID_PAYLOAD, "relations": []}
+        with patch.object(
+            entities,
+            "sync_entity_relations",
+            side_effect=ValueError("bad relation"),
+        ):
+            result = await self._call(payload=payload)
+
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(result.connection.commit_count, 0)
+        self.assertEqual(result.connection.rollback_count, 1)
+
 
 class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
     async def _call(self, results=None, query_params=None, world_id="1", user_id=1):
@@ -424,11 +442,18 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_returns_the_entity_with_its_images(self):
         images = [{"image_hash": "h", "image_url": "u", "caption": None, "alt": None}]
-        result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, images])
+        result = await self._call(
+            results=[ALLOWED, VERSION_3, EXISTING_ENTITY, images, ALLOWED]
+        )
 
         self.assertEqual(result.response["entity"]["name"], "Alcazar")
         self.assertEqual(result.response["entity"]["images"], images)
         self.assertEqual(result.response["version"], 3)
+        self.assertTrue(result.response["can_delete"])
+
+        delete_permission_query = result.cursor.queries[-1]
+        self.assertIn("can_delete_entity(%s, %s)", delete_permission_query[0])
+        self.assertEqual(delete_permission_query[1], (42, 1))
 
     async def test_reading_only_needs_view_rights(self):
         result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
@@ -455,9 +480,31 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_entity_must_belong_to_the_world_in_the_path(self):
         result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
 
-        lookup, params = result.cursor.queries[-2]
+        lookup, params = next(
+            query for query in result.cursor.queries if "AND e.world_id = %s" in query[0]
+        )
         self.assertIn("AND e.world_id = %s", lookup)
         self.assertEqual(params, (3, 42, 1))
+
+    async def test_delete_permission_can_be_denied_without_hiding_the_entity(self):
+        result = await self._call(
+            results=[ALLOWED, VERSION_3, EXISTING_ENTITY, [], DENIED]
+        )
+
+        self.assertEqual(result.response["entity"]["name"], "Alcazar")
+        self.assertFalse(result.response["can_delete"])
+
+    async def test_historical_entity_versions_cannot_be_deleted(self):
+        result = await self._call(
+            results=[ALLOWED, EXISTING_ENTITY, []],
+            query_params={"version": "2"},
+        )
+
+        self.assertEqual(result.response["version"], 2)
+        self.assertFalse(result.response["can_delete"])
+        self.assertFalse(
+            any("can_delete_entity" in query for query, _ in result.cursor.queries)
+        )
 
     async def test_invalid_ids_are_rejected(self):
         for world_id, entity_id in (("abc", "42"), ("1", "abc")):
@@ -686,6 +733,12 @@ class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(insert[1][0], 42)
         self.assertEqual(insert[1][1], 3)
+        self.assertTrue(
+            any(
+                "INSERT INTO entities_relations_blobs" in query
+                for query, _ in result.cursor.queries
+            )
+        )
 
     async def test_delete_entity_forbidden(self):
         result = await self._call(results=[DENIED])
@@ -695,6 +748,4 @@ class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
         inactive = {**EXISTING_ENTITY, "is_active": False}
         result = await self._call(results=[ALLOWED, VERSION_3, inactive])
         self.assertEqual(result.response.status_code, 404)
-
-
 
