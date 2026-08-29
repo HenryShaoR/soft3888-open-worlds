@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 from typing import Any
 
@@ -69,12 +70,16 @@ class FakeConnection:
     def __init__(self, cursor: FakeCursor):
         self.cursor_instance = cursor
         self.commit_count = 0
+        self.rollback_count = 0
 
     def cursor(self) -> FakeCursor:
         return self.cursor_instance
 
     def commit(self) -> None:
         self.commit_count += 1
+
+    def rollback(self) -> None:
+        self.rollback_count += 1
 
     def __enter__(self) -> "FakeConnection":
         return self
@@ -289,6 +294,19 @@ class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
 
         linked = [q for q, _ in result.cursor.queries if "entities_images" in q and "INSERT" in q]
         self.assertEqual(linked, [])
+
+    async def test_relation_sync_failure_rolls_back_entity_creation(self):
+        payload = {**VALID_PAYLOAD, "relations": []}
+        with patch.object(
+            entities,
+            "sync_entity_relations",
+            side_effect=ValueError("bad relation"),
+        ):
+            result = await self._call(payload=payload)
+
+        self.assertEqual(result.response.status_code, 400)
+        self.assertEqual(result.connection.commit_count, 0)
+        self.assertEqual(result.connection.rollback_count, 1)
 
 
 class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
@@ -686,6 +704,12 @@ class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(insert[1][0], 42)
         self.assertEqual(insert[1][1], 3)
+        self.assertTrue(
+            any(
+                "INSERT INTO entities_relations_blobs" in query
+                for query, _ in result.cursor.queries
+            )
+        )
 
     async def test_delete_entity_forbidden(self):
         result = await self._call(results=[DENIED])
@@ -695,6 +719,4 @@ class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
         inactive = {**EXISTING_ENTITY, "is_active": False}
         result = await self._call(results=[ALLOWED, VERSION_3, inactive])
         self.assertEqual(result.response.status_code, 404)
-
-
 
