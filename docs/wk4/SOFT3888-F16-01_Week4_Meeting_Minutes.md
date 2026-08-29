@@ -194,11 +194,24 @@ NA
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Complete Entity deletion issue #90.
+- Implement frontend deletion controls and integrate them with the soft-delete API.
+- Ensure deleted entities remain accessible in historical world versions.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+- Collaborated with Chengye Li on Entity deletion.
+- Implemented the delete button, confirmation dialog, permission checking, and soft-delete API integration.
+- Updated the Entity deletion endpoint documentation.
+- Fixed historical-version navigation so deleted entities can still be viewed in previous versions.
+- Completed backend and frontend validation. PR #111 was reviewed and merged into main, closing issues #90 and #113.
+
+**Blockers to Progress/Issues**
+
+- The original relation deletion task depended on unfinished Entity relation functionality, so the task was changed to Entity deletion.
+- No remaining blockers for Entity deletion.
 
 
 ## Xieyu Huang (540313453)
