@@ -49,6 +49,17 @@ fake_database = types.ModuleType("database.database")
 fake_database.get_db = lambda: None
 fake_database.to_jsonb = lambda val: val
 fake_database_package.database = fake_database
+fake_database_s3 = types.ModuleType("database.s3")
+fake_database_s3.store_image = lambda key, data, content_type="image/webp": key
+fake_database_s3.get_presigned_url = lambda key, expires_in=3600: f"https://s3.example.com/{key}"
+fake_database_s3.delete_image = lambda key: True
+fake_database_s3.test_connection = lambda: True
+fake_database_package.s3 = fake_database_s3
+fake_database_package.store_image = fake_database_s3.store_image
+fake_database_package.get_presigned_url = fake_database_s3.get_presigned_url
+fake_database_package.delete_image = fake_database_s3.delete_image
+fake_database_package.test_s3_connection = fake_database_s3.test_connection
+
 
 
 # Pure function with no I/O, so the fake tree just re-exports the real behaviour.
@@ -254,6 +265,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
         "database.redis": sys.modules.get("database.redis"),
+        "database.s3": sys.modules.get("database.s3"),
         "redis": sys.modules.get("redis"),
         "endpoint.auth": sys.modules.get("endpoint.auth"),
         "endpoint.users": sys.modules.get("endpoint.users"),
@@ -274,6 +286,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
     sys.modules["database.redis"] = fake_database_redis
+    sys.modules["database.s3"] = fake_database_s3
     sys.modules["redis"] = fake_redis
     sys.modules.pop("endpoint.auth", None)
     sys.modules.pop("endpoint.users", None)
@@ -309,8 +322,10 @@ EMAIL_FAKE_MODULES = {
     "utils.rate_limiter": fake_utils_rate_limiter,
     "database": fake_database_package,
     "database.redis": fake_database_redis,
+    "database.s3": fake_database_s3,
     "redis": fake_redis,
 }
+
 
 
 def import_real(module_name: str) -> types.ModuleType:
