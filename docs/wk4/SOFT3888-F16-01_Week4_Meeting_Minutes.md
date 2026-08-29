@@ -223,10 +223,19 @@ NA
 
 ## Xieyu Huang (540313453)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Implement rate limits for authentication endpoints.
+- Implement entity relation functionality.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
 
+- Added IP and email rate limits using Redis.
+- Added tests and endpoint documentation for rate limits.
+- Implemented entity relation CRUD for backend and frontend.
+- Added tests and endpoint documentation for entity relations.
+
+**Blockers to Progress/Issues**
+
+None
 
