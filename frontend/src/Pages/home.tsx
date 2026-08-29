@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useRef, useCallback, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
-import { Sparkles, Compass, Plus, RotateCcw, ChevronDown, Check, Tag } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Sparkles, Compass, Plus, RotateCcw, ChevronDown, Check, Tag, X } from "lucide-react";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import { useAuth, useToast } from "../Context";
 
@@ -237,13 +237,15 @@ function EmptyMyWorldsPlaceholder({ onForge }: { onForge: () => void }) {
 function EmptyExploreWorldsPlaceholder({
   filter,
   tag,
+  searchTerm,
   onResetFilter,
 }: {
   filter: string;
   tag: string;
+  searchTerm: string;
   onResetFilter: () => void;
 }) {
-  const isFiltered = filter !== "All" || tag !== "All";
+  const isFiltered = filter !== "All" || tag !== "All" || Boolean(searchTerm);
   const filterLabel = tag !== "All" ? `tag "${tag}"` : `category "${filter}"`;
 
   return (
@@ -252,12 +254,18 @@ function EmptyExploreWorldsPlaceholder({
         <Compass className="h-7 w-7 text-[#9b67ff]" />
       </div>
       <h3 className="text-lg font-bold text-white">
-        {isFiltered ? `No worlds found for ${filterLabel}` : "No worlds discovered yet"}
+        {searchTerm
+          ? `No worlds found for “${searchTerm}”`
+          : isFiltered
+            ? `No worlds found for ${filterLabel}`
+            : "No worlds discovered yet"}
       </h3>
       <p className="mt-1.5 max-w-md text-xs sm:text-sm text-[#8c909f] leading-relaxed">
-        {isFiltered
-          ? `We couldn't find any public realms matching the ${filterLabel}. Try clearing the filter to explore all available worlds!`
-          : "There are no public realms crafted yet. Check back soon or create your own realm from the menu."}
+        {searchTerm
+          ? "Try a different name, genre, or tag, or clear the search to explore all public worlds."
+          : isFiltered
+            ? `We couldn't find any public realms matching the ${filterLabel}. Try clearing the filter to explore all available worlds!`
+            : "There are no public realms crafted yet. Check back soon or create your own realm from the menu."}
       </p>
       {isFiltered && (
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -278,6 +286,8 @@ export default function HomePage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const { user, isLoading } = useAuth();
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchTerm = (searchParams.get("search") ?? "").trim();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [selectedTag, setSelectedTag] = useState("All");
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
@@ -319,9 +329,12 @@ export default function HomePage() {
     if (selectedTag !== "All") {
       params.set("tags", JSON.stringify([selectedTag]));
     }
+    if (searchTerm) {
+      params.set("name", searchTerm);
+    }
 
     return params.toString();
-  }, [activeFilter, selectedTag]);
+  }, [activeFilter, searchTerm, selectedTag]);
 
   const isLoadingAllWorlds = loadedExploreQuery !== exploreQuery;
 
@@ -359,6 +372,18 @@ export default function HomePage() {
 
     navigate("/worlds/new");
   }, [navigate, showToast, user?.user_id]);
+
+  const clearSearch = useCallback(() => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("search");
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const resetExploreFilters = useCallback(() => {
+    setSelectedFilter("All");
+    setSelectedTag("All");
+    clearSearch();
+  }, [clearSearch]);
 
   useEffect(() => {
     let ignore = false;
@@ -434,9 +459,9 @@ export default function HomePage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10">
+    <div className="mx-auto flex max-w-[1500px] flex-col px-6 py-10 lg:px-10">
       {/* Hero Welcome Banner */}
-      <section className="overflow-hidden rounded-[18px] border border-white/[0.08] bg-[linear-gradient(110deg,#21104a_0%,#15174d_48%,#092126_100%)] px-7 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.30)] md:px-10">
+      <section className="order-1 overflow-hidden rounded-[18px] border border-white/[0.08] bg-[linear-gradient(110deg,#21104a_0%,#15174d_48%,#092126_100%)] px-7 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.30)] md:px-10">
         <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-3xl font-bold text-white md:text-4xl">
@@ -473,7 +498,7 @@ export default function HomePage() {
       </section>
 
       {/* Continue Building Section */}
-      <section className="mt-12">
+      <section className="order-3 mt-12">
         <div className="mb-6 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold text-[#f2f2f6]">
@@ -525,12 +550,29 @@ export default function HomePage() {
       </section>
 
       {/* Explore Worlds Section */}
-      <section className="mt-14">
-        <div>
-          <h2 className="text-2xl font-bold text-[#f2f2f6]">Explore Worlds</h2>
-          <p className="text-xs text-[#8c909f] mt-0.5">
-            Discover multiverse realms crafted by the community.
-          </p>
+      <section className={searchTerm ? "order-2 mt-10" : "order-4 mt-14"}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold text-[#f2f2f6]">
+              {searchTerm ? "Search Results" : "Explore Worlds"}
+            </h2>
+            <p className="text-xs text-[#8c909f] mt-0.5">
+              {searchTerm
+                ? `Worlds matching “${searchTerm}”.`
+                : "Discover multiverse realms crafted by the community."}
+            </p>
+          </div>
+
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.045] px-3.5 py-2 text-xs font-semibold text-[#b8bbc5] transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+              Cancel search
+            </button>
+          )}
         </div>
 
         {/* Filter and Tag Dropdown Controls */}
@@ -631,12 +673,10 @@ export default function HomePage() {
           </HorizontalScrollContainer>
         ) : exploreWorlds.length === 0 ? (
           <EmptyExploreWorldsPlaceholder
-            filter={selectedFilter}
+            filter={activeFilter}
             tag={selectedTag}
-            onResetFilter={() => {
-              setSelectedFilter("All");
-              setSelectedTag("All");
-            }}
+            searchTerm={searchTerm}
+            onResetFilter={resetExploreFilters}
           />
         ) : (
           <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
@@ -665,6 +705,3 @@ export default function HomePage() {
     </div>
   );
 }
-
-
-

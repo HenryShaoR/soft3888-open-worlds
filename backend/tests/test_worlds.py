@@ -521,6 +521,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         expected_params = (
             1,       # requester user_id for is_liked
+            1,       # requester user_id for last_viewed_at
             "",      # relevance keyword check
             "",      # similarity name
             "",      # similarity tags
@@ -566,6 +567,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         expected_params = (
             3,
+            3,
             "Eldoria",
             "Eldoria",
             "Eldoria",
@@ -586,7 +588,15 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params, expected_params)
 
     async def test_get_worlds_order_by_allowed_fields(self):
-        allowed_fields = ["relevance", "likes", "views", "created_at", "updated_at", "name"]
+        allowed_fields = [
+            "relevance",
+            "likes",
+            "views",
+            "created_at",
+            "updated_at",
+            "name",
+            "last_viewed_at",
+        ]
         for field in allowed_fields:
             cursor = FakeCursor(returned_worlds=[])
             connection = FakeConnection(cursor)
@@ -618,9 +628,56 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 1)
         sql_query, params = cursor.queries[0]
         self.assertIn("ORDER BY relevance DESC", sql_query)
-        self.assertEqual(params[1], "Cyber")
         self.assertEqual(params[2], "Cyber")
         self.assertEqual(params[3], "Cyber")
+        self.assertEqual(params[4], "Cyber")
+
+    async def test_get_worlds_can_filter_to_current_users_likes(self):
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=7,
+            query_params={"liked": "true", "order_by": '["updated_at"]'},
+        )
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        sql_query, params = cursor.queries[0]
+        self.assertIn("FROM worlds_likes own_like", sql_query)
+        self.assertIn("own_like.user_id = %s", sql_query)
+        self.assertEqual(params[0:2], (7, 7))
+        self.assertEqual(params[8], 7)
+
+    async def test_get_worlds_can_filter_to_last_seven_days(self):
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=9, query_params={"recent": "true"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        sql_query, params = cursor.queries[0]
+        self.assertIn("FROM worlds_view_history own_history", sql_query)
+        self.assertIn("CURRENT_TIMESTAMP - INTERVAL '7 days'", sql_query)
+        self.assertIn("ORDER BY last_viewed_at DESC", sql_query)
+        self.assertEqual(params[0:2], (9, 9))
+        self.assertEqual(params[8], 9)
+
+    async def test_get_worlds_rejects_invalid_collection_filters(self):
+        liked_response = await worlds.get_worlds(
+            request=FakeRequest(user_id=1, query_params={"liked": "yes"}),
+        )
+        recent_response = await worlds.get_worlds(
+            request=FakeRequest(user_id=1, query_params={"recent": "last-week"}),
+        )
+
+        self.assertEqual(liked_response.status_code, 400)
+        self.assertEqual(recent_response.status_code, 400)
+        self.assertEqual(json.loads(liked_response.body), {"error": "Invalid liked value"})
+        self.assertEqual(json.loads(recent_response.body), {"error": "Invalid recent value"})
 
     async def test_get_worlds_invalid_creator_id(self):
         request = FakeRequest(user_id=1, query_params={"creator_id": "invalid"})
