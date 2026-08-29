@@ -4,7 +4,8 @@ import json
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from database import database, resolve_image_url, store_image
+from database import database, delete_image, resolve_image_url, store_image
+
 from utils.images import is_base64_image, process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
@@ -528,6 +529,37 @@ async def delete_world(request: Request):
                     content={"error": "You are not authorized to delete this world"},
                 )
 
+            # 1. Identify all images belonging to this world and its entities that are NOT used anywhere else
+            cursor.execute(
+                """
+                WITH world_images AS (
+                    SELECT DISTINCT wb.image_hash
+                    FROM worlds_blobs wb
+                    WHERE wb.world_id = %s AND wb.image_hash IS NOT NULL
+                    UNION
+                    SELECT DISTINCT ei.image_hash
+                    FROM entities_images ei
+                    JOIN entities e ON e.entity_id = ei.entity_id
+                    WHERE e.world_id = %s AND ei.image_hash IS NOT NULL
+                )
+                SELECT wi.image_hash, img.s3_key
+                FROM world_images wi
+                JOIN images img ON img.image_hash = wi.image_hash
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM worlds_blobs wb
+                    WHERE wb.image_hash = wi.image_hash AND wb.world_id <> %s
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM entities_images ei
+                    JOIN entities e ON e.entity_id = ei.entity_id
+                    WHERE ei.image_hash = wi.image_hash AND e.world_id <> %s
+                );
+                """,
+                (world_id, world_id, world_id, world_id),
+            )
+            releasable_images = cursor.fetchall() or []
+
+            # 2. Delete the world (CASCADE removes worlds_blobs, entities, entities_blobs, entities_images)
             cursor.execute(
                 """
                 DELETE FROM worlds
@@ -535,9 +567,27 @@ async def delete_world(request: Request):
                 """,
                 (world_id, ),
             )
+
+            # 3. Delete unreferenced images from database
+            if releasable_images:
+                hashes_to_delete = [row["image_hash"] for row in releasable_images]
+                cursor.execute(
+                    """
+                    DELETE FROM images
+                    WHERE image_hash = ANY(%s);
+                    """,
+                    (hashes_to_delete,),
+                )
+
             conn.commit()
 
+            # 4. Remove released S3 objects
+            for img in releasable_images:
+                if img.get("s3_key"):
+                    delete_image(img["s3_key"])
+
     return {"success": True}
+
 
 
 @router.patch("/worlds/{world_id}")

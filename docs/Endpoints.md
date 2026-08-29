@@ -1010,7 +1010,8 @@ All fields are optional. Only include fields that should be modified:
 
 ### `DELETE /worlds/{world_id}`
 
-Permanently deletes a world entity and cascades deletion to all related versions, entities, entity relations, likes, collaborator associations, and comments. Only the creator of the world can delete it.
+Permanently deletes a world entity and cascades deletion to all related versions, entities, entity relations, likes, collaborator associations, and comments. Automatically identifies images associated with this world/entities that are not referenced by any other world/entity, and deletes them from both the database and AWS S3 storage. Only the creator of the world can delete it.
+
 
 - **Authentication**: **Required** (`@require_session`)
 - **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
