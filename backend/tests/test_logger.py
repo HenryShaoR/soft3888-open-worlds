@@ -24,6 +24,7 @@ from utils import logger
 from utils.logger import (
     _extract_request_payload,
     _format_response_for_log,
+    get_client_ip,
     insert_api_log,
     is_already_hashed,
     log_endpoint,
@@ -779,6 +780,75 @@ class TestLongFieldIntegrationWithLogEndpoint(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(logged_response["image_url"], expected_str)
         self.assertEqual(logged_response["url"], expected_str)
         self.assertEqual(logged_response["format"], "webp")
+
+    async def test_endpoint_logging_with_cf_connecting_ip(self):
+        """CF-Connecting-IP header is prioritized for logging."""
+        app = FastAPI()
+
+        @app.get("/cf-test")
+        @log_endpoint
+        def cf_test():
+            return {"status": "ok"}
+
+        status, body = await self._call_asgi(
+            app,
+            "GET",
+            "/cf-test",
+            client_ip="127.0.0.1",
+            headers={
+                "CF-Connecting-IP": "203.0.113.88",
+                "X-Real-IP": "10.0.0.1",
+                "X-Forwarded-For": "10.0.0.2",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.spy_db.queries), 1)
+        self.assertEqual(self.spy_db.last_params[7], "203.0.113.88")
+
+    async def test_endpoint_logging_with_x_real_ip(self):
+        """X-Real-IP header is logged when CF-Connecting-IP is absent."""
+        app = FastAPI()
+
+        @app.get("/real-ip-test")
+        @log_endpoint
+        def real_ip_test():
+            return {"status": "ok"}
+
+        status, body = await self._call_asgi(
+            app,
+            "GET",
+            "/real-ip-test",
+            client_ip="127.0.0.1",
+            headers={
+                "X-Real-IP": "198.51.100.77",
+                "X-Forwarded-For": "10.0.0.2, 10.0.0.3",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.spy_db.queries), 1)
+        self.assertEqual(self.spy_db.last_params[7], "198.51.100.77")
+
+    async def test_endpoint_logging_with_x_forwarded_for(self):
+        """Leftmost IP in X-Forwarded-For is logged when CF and Real-IP are absent."""
+        app = FastAPI()
+
+        @app.get("/xff-test")
+        @log_endpoint
+        def xff_test():
+            return {"status": "ok"}
+
+        status, body = await self._call_asgi(
+            app,
+            "GET",
+            "/xff-test",
+            client_ip="127.0.0.1",
+            headers={
+                "X-Forwarded-For": " 192.0.2.66 , 10.0.0.2 ",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self.spy_db.queries), 1)
+        self.assertEqual(self.spy_db.last_params[7], "192.0.2.66")
 
 
 if __name__ == "__main__":
