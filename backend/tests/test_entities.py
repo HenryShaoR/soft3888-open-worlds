@@ -442,11 +442,18 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_returns_the_entity_with_its_images(self):
         images = [{"image_hash": "h", "image_url": "u", "caption": None, "alt": None}]
-        result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, images])
+        result = await self._call(
+            results=[ALLOWED, VERSION_3, EXISTING_ENTITY, images, ALLOWED]
+        )
 
         self.assertEqual(result.response["entity"]["name"], "Alcazar")
         self.assertEqual(result.response["entity"]["images"], images)
         self.assertEqual(result.response["version"], 3)
+        self.assertTrue(result.response["can_delete"])
+
+        delete_permission_query = result.cursor.queries[-1]
+        self.assertIn("can_delete_entity(%s, %s)", delete_permission_query[0])
+        self.assertEqual(delete_permission_query[1], (42, 1))
 
     async def test_reading_only_needs_view_rights(self):
         result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
@@ -473,9 +480,31 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_entity_must_belong_to_the_world_in_the_path(self):
         result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
 
-        lookup, params = result.cursor.queries[-2]
+        lookup, params = next(
+            query for query in result.cursor.queries if "AND e.world_id = %s" in query[0]
+        )
         self.assertIn("AND e.world_id = %s", lookup)
         self.assertEqual(params, (3, 42, 1))
+
+    async def test_delete_permission_can_be_denied_without_hiding_the_entity(self):
+        result = await self._call(
+            results=[ALLOWED, VERSION_3, EXISTING_ENTITY, [], DENIED]
+        )
+
+        self.assertEqual(result.response["entity"]["name"], "Alcazar")
+        self.assertFalse(result.response["can_delete"])
+
+    async def test_historical_entity_versions_cannot_be_deleted(self):
+        result = await self._call(
+            results=[ALLOWED, EXISTING_ENTITY, []],
+            query_params={"version": "2"},
+        )
+
+        self.assertEqual(result.response["version"], 2)
+        self.assertFalse(result.response["can_delete"])
+        self.assertFalse(
+            any("can_delete_entity" in query for query, _ in result.cursor.queries)
+        )
 
     async def test_invalid_ids_are_rejected(self):
         for world_id, entity_id in (("abc", "42"), ("1", "abc")):

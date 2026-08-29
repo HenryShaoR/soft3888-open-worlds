@@ -17,6 +17,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ImageIcon,
+  AlertTriangle,
+  Trash2,
   Link2,
   ArrowRight,
 } from "lucide-react";
@@ -77,6 +79,7 @@ export default function ViewEntityPage() {
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -100,6 +103,8 @@ export default function ViewEntityPage() {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [modalImageIndex, setModalImageIndex] = useState(0);
   const [isCopied, setIsCopied] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Entity creator display name (author of the entity)
   const entityCreatorDisplayName = useMemo(() => {
@@ -140,6 +145,13 @@ export default function ViewEntityPage() {
 
   const requestKey = `${worldId}/${entityId}/${versionQuery ?? ""}/${refreshTrigger}`;
   const isLoading = loadedFor !== requestKey;
+  const encodedVersion = versionQuery ? encodeURIComponent(versionQuery) : null;
+  const worldVersionPath = encodedVersion
+    ? `/worlds/${worldId}?version=${encodedVersion}`
+    : `/worlds/${worldId}`;
+  const worldEntitiesPath = encodedVersion
+    ? `/worlds/${worldId}?tab=entities&version=${encodedVersion}`
+    : `/worlds/${worldId}?tab=entities`;
 
   // Fetch Entity and World
   useEffect(() => {
@@ -165,12 +177,14 @@ export default function ViewEntityPage() {
 
         if (!entityRes.ok) {
           setEntity(null);
+          setCanDelete(false);
           setErrorMessage(entityData.error || "Unable to load this codex entry");
           return;
         }
 
         const loadedEntity = entityData.entity as ApiEntity;
         setEntity(loadedEntity);
+        setCanDelete(Boolean(entityData.can_delete) && !versionQuery);
         setActiveImageIndex(0);
         setErrorMessage(null);
 
@@ -187,6 +201,7 @@ export default function ViewEntityPage() {
         if (ignore) return;
         console.error("Failed to load entity details:", err);
         setEntity(null);
+        setCanDelete(false);
         setErrorMessage("Network error while connecting to codex server");
       })
       .finally(() => {
@@ -298,6 +313,39 @@ export default function ViewEntityPage() {
     setIsLightboxOpen(true);
   };
 
+  const handleDeleteEntity = async () => {
+    if (!worldId || !entityId || isDeleting) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/worlds/${worldId}/entities/${entityId}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        showToast(data.error || "Unable to delete this codex entry", "error");
+        return;
+      }
+
+      setIsDeleteModalOpen(false);
+      showToast(
+        "Entry removed from the current version. Previous versions are preserved.",
+        "success"
+      );
+      navigate(`/worlds/${worldId}?tab=entities`);
+    } catch (err) {
+      console.error("Failed to delete entity:", err);
+      showToast("Network error while deleting this codex entry", "error");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   // Keyboard navigation for image modal
   useEffect(() => {
     if (!isLightboxOpen || !entity?.images || entity.images.length <= 1) return;
@@ -374,7 +422,7 @@ export default function ViewEntityPage() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Button
             variant="secondary"
-            onClick={() => navigate(`/worlds/${worldId}?tab=entities`)}
+            onClick={() => navigate(worldEntitiesPath)}
             leftIcon={<ArrowLeft className="h-4 w-4" />}
           >
             Back to Realm Codex
@@ -420,14 +468,14 @@ export default function ViewEntityPage() {
           {/* Breadcrumb & Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
             <Link
-              to={`/worlds/${worldId}?tab=entities`}
+              to={worldEntitiesPath}
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to {world?.name || "Realm"} Codex</span>
             </Link>
 
-            {/* Action Buttons: Share, Edit */}
+            {/* Action Buttons: Share, Edit, Delete */}
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -453,6 +501,17 @@ export default function ViewEntityPage() {
                   <span>Edit Entry</span>
                 </button>
               )}
+
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/15 px-3.5 py-1.5 text-xs font-semibold text-[#ff9292] backdrop-blur-md hover:bg-red-500/25 hover:text-[#ffadad] transition-all cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Entry</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -473,7 +532,7 @@ export default function ViewEntityPage() {
 
                 {world && (
                   <Link
-                    to={`/worlds/${worldId}`}
+                    to={worldVersionPath}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm hover:border-[#8d74ff]/40 hover:text-white transition-colors"
                   >
                     <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
@@ -484,9 +543,8 @@ export default function ViewEntityPage() {
                 <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm">
                   <GitBranch className="h-3 w-3 text-[#8d74ff]" />
                   <span>
-                    {versionQuery
-                      ? `v${versionQuery}`
-                      : (entityVersions[0]?.version_name || "Active Version")}
+                    {world?.version_name ||
+                      (versionQuery ? `v${versionQuery}` : "Active Version")}
                   </span>
                 </span>
               </div>
@@ -584,7 +642,7 @@ export default function ViewEntityPage() {
         {versionQuery && entity && (
           <HistoricalSnapshotBanner
             versionIdentifier={versionQuery}
-            versionName={versionQuery}
+            versionName={world?.version_name || versionQuery}
             targetType="character"
             onReturnToActive={() => {
               setSearchParams({});
@@ -609,12 +667,7 @@ export default function ViewEntityPage() {
               totalWorldVersions={totalWorldVersions}
               activeVersion={versionQuery}
               onSelectVersion={(ver) => {
-                const isLatest = entityVersions[0]?.version === ver.version;
-                if (isLatest) {
-                  setSearchParams({});
-                } else {
-                  setSearchParams({ version: String(ver.version) });
-                }
+                setSearchParams({ version: String(ver.version) });
                 setActiveTab("lore");
                 showToast(`Switched view to version ${ver.version_name}`, "info");
               }}
@@ -831,9 +884,8 @@ export default function ViewEntityPage() {
                       onClick={() => setActiveTab("versions")}
                       className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
                     >
-                      {versionQuery
-                        ? `v${versionQuery}`
-                        : entityVersions[0]?.version_name || "Active"}
+                      {world?.version_name ||
+                        (versionQuery ? `v${versionQuery}` : "Active")}
                     </button>
                   }
                 />
@@ -880,7 +932,7 @@ export default function ViewEntityPage() {
                       setLikeCount(count);
                       setWorld((prev) => (prev ? { ...prev, is_liked: liked, likes: count } : prev));
                     }}
-                    onClick={() => navigate(`/worlds/${worldId}`)}
+                    onClick={() => navigate(worldVersionPath)}
                   />
                 </div>
               )}
@@ -888,6 +940,46 @@ export default function ViewEntityPage() {
           </div>
         )}
       </main>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        isOpen={isDeleteModalOpen}
+        onClose={() => {
+          if (!isDeleting) setIsDeleteModalOpen(false);
+        }}
+        title="Delete entry"
+        description="Remove this entry from the current version?"
+        maxWidth="md"
+        showCloseButton={!isDeleting}
+      >
+        <div className="space-y-5">
+          <div className="flex gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+            <p className="text-sm leading-relaxed text-[#c9c6d6]">
+              <span className="font-semibold text-white">{entity.name}</span> will no
+              longer appear in the current version. Saved previous versions will remain
+              unchanged.
+            </p>
+          </div>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setIsDeleteModalOpen(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleDeleteEntity}
+              isLoading={isDeleting}
+              leftIcon={<Trash2 className="h-4 w-4" />}
+            >
+              Delete Entry
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Visual Gallery Lightbox Modal */}
       {isLightboxOpen && entity.images && entity.images.length > 0 && (

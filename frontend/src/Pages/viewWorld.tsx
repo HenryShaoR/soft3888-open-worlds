@@ -1021,7 +1021,15 @@ export default function ViewWorldPage() {
                     description={entity.description}
                     imageUrl={entity.images?.[0]?.image_url || null}
                     imageCount={entity.images?.length || 0}
-                    onClick={() => navigate(`/worlds/${worldId}/entities/${entity.entity_id}`)}
+                    onClick={() =>
+                      navigate(
+                        `/worlds/${worldId}/entities/${entity.entity_id}${
+                          versionQuery
+                            ? `?version=${encodeURIComponent(versionQuery)}`
+                            : ""
+                        }`
+                      )
+                    }
                   />
                 ))}
               </div>
