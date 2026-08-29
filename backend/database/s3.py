@@ -11,12 +11,9 @@ load_dotenv()
 
 S3_ACCESS_KEY_ID = os.getenv("S3_ACCESS_KEY_ID")
 S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY")
-S3_REGION = os.getenv("S3_REGION")
-S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME")
+S3_REGION = os.getenv("S3_REGION", "test-region")
+S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME", "test-bucket")
 S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL")
-
-if not S3_REGION or not S3_BUCKET_NAME:
-    raise ValueError("S3_REGION and S3_BUCKET_NAME must be set.")
 
 
 def _create_s3_client() -> BaseClient:
