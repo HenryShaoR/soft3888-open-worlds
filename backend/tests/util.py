@@ -49,6 +49,23 @@ fake_database = types.ModuleType("database.database")
 fake_database.get_db = lambda: None
 fake_database.to_jsonb = lambda val: val
 fake_database_package.database = fake_database
+fake_database_s3 = types.ModuleType("database.s3")
+fake_database_s3.store_image = lambda key, data, content_type="image/webp": key
+fake_database_s3.get_presigned_url = lambda key, expires_in=3600: f"https://s3.example.com/{key}"
+fake_database_s3.presign_image_url = lambda url_or_key, expires_in=3600: f"https://s3.example.com/{url_or_key}" if url_or_key else None
+fake_database_s3.resolve_image_url = lambda image_url=None, s3_key=None, expires_in=3600: image_url if image_url is not None else (f"https://s3.example.com/{s3_key}" if s3_key is not None else None)
+fake_database_s3.delete_image = lambda key: True
+fake_database_s3.test_connection = lambda: True
+fake_database_package.s3 = fake_database_s3
+fake_database_package.store_image = fake_database_s3.store_image
+fake_database_package.get_presigned_url = fake_database_s3.get_presigned_url
+fake_database_package.presign_image_url = fake_database_s3.presign_image_url
+fake_database_package.resolve_image_url = fake_database_s3.resolve_image_url
+fake_database_package.delete_image = fake_database_s3.delete_image
+fake_database_package.test_s3_connection = fake_database_s3.test_connection
+
+
+
 
 
 # Pure function with no I/O, so the fake tree just re-exports the real behaviour.
@@ -63,8 +80,6 @@ fake_utils_hashing.hash_long_string = lambda val, preview_length=100: (
 fake_utils.hashing = fake_utils_hashing
 
 
-# Pure string building with no I/O either, so the fake tree loads the genuine
-# templates straight from disk rather than restating their copy.
 _templates_spec = importlib.util.spec_from_file_location(
     "utils.email_templates",
     os.path.join(BACKEND_DIR, "utils", "email_templates.py"),
@@ -72,6 +87,16 @@ _templates_spec = importlib.util.spec_from_file_location(
 fake_utils_email_templates = importlib.util.module_from_spec(_templates_spec)
 _templates_spec.loader.exec_module(fake_utils_email_templates)
 fake_utils.email_templates = fake_utils_email_templates
+
+_images_spec = importlib.util.spec_from_file_location(
+    "utils.images",
+    os.path.join(BACKEND_DIR, "utils", "images.py"),
+)
+fake_utils_images = importlib.util.module_from_spec(_images_spec)
+_images_spec.loader.exec_module(fake_utils_images)
+fake_utils.images = fake_utils_images
+sys.modules["utils.images"] = fake_utils_images
+
 
 
 # --- email verification fakes -------------------------------------------------
@@ -254,6 +279,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
         "database.redis": sys.modules.get("database.redis"),
+        "database.s3": sys.modules.get("database.s3"),
         "redis": sys.modules.get("redis"),
         "endpoint.auth": sys.modules.get("endpoint.auth"),
         "endpoint.users": sys.modules.get("endpoint.users"),
@@ -274,6 +300,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
     sys.modules["database.redis"] = fake_database_redis
+    sys.modules["database.s3"] = fake_database_s3
     sys.modules["redis"] = fake_redis
     sys.modules.pop("endpoint.auth", None)
     sys.modules.pop("endpoint.users", None)
@@ -309,8 +336,10 @@ EMAIL_FAKE_MODULES = {
     "utils.rate_limiter": fake_utils_rate_limiter,
     "database": fake_database_package,
     "database.redis": fake_database_redis,
+    "database.s3": fake_database_s3,
     "redis": fake_redis,
 }
+
 
 
 def import_real(module_name: str) -> types.ModuleType:

@@ -327,7 +327,7 @@ export default function CreateEntityPage() {
     setErrors((prev) => ({ ...prev, images: "" }));
   };
 
-  // Image Upload handler
+  // Image Upload handler - Read as Base64 Data URL locally; stored to S3 upon Entity submit
   const handleUploadFile = async (file: File) => {
     if (images.length >= MAX_ENTITY_IMAGES) {
       showToast(`Maximum limit of ${MAX_ENTITY_IMAGES} images reached.`, "error");
@@ -341,34 +341,26 @@ export default function CreateEntityPage() {
 
     setIsUploadingImage(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await fetch(`${API_URL}/images/upload`, {
-        method: "POST",
-        credentials: "include",
-        body: formData,
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
       });
 
-      const data = await response.json();
-      if (!response.ok) {
-        showToast(data.error || "Failed to upload image.", "error");
-        return;
-      }
-
-      const uploadedUrl = data.image_url || data.url;
-      if (uploadedUrl) {
-        setImages((prev) => [...prev, uploadedUrl]);
+      if (dataUrl) {
+        setImages((prev) => [...prev, dataUrl]);
         setErrors((prev) => ({ ...prev, images: "" }));
-        showToast("Image uploaded successfully!", "success");
+        showToast("Image added to gallery!", "success");
       }
     } catch (err) {
-      console.error("Image upload failed:", err);
-      showToast("Could not upload image to server.", "error");
+      console.error("Image read failed:", err);
+      showToast("Could not read image file.", "error");
     } finally {
       setIsUploadingImage(false);
     }
   };
+
 
   const handleRemoveImage = (urlToRemove: string) => {
     setImages(images.filter((url) => url !== urlToRemove));

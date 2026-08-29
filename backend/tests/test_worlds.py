@@ -78,7 +78,10 @@ class FakeCursor:
         return self.returned_world
 
     def fetchall(self) -> list[dict[str, Any]]:
+        if self.fetch_results and isinstance(self.fetch_results[0], list):
+            return self.fetch_results.pop(0)
         return self.returned_worlds
+
 
     def __enter__(self) -> "FakeCursor":
         return self
@@ -137,7 +140,7 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "description": "# Lore",
             "genre": "Fantasy",
             "tags": ["Fantasy", "Magic"],
-            "image_url": "data:image/webp;base64,abc",
+            "image_url": "https://example.com/aethelgard.webp",
             "is_private": False,
         }
         request = FakeRequest(payload=payload, user_id=1)
@@ -158,9 +161,10 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "genre": "Fantasy",
             "tags": ["Fantasy", "Magic"],
             "image_hash": "hash_abc",
-            "image_url": "data:image/webp;base64,abc",
+            "image_url": "https://example.com/aethelgard.webp",
             "is_private": False,
         }
+
         self.assertEqual(response, {"world": expected_world})
         self.assertEqual(len(cursor.queries), 4)  # images, worlds, versions, worlds_blobs
         self.assertIn("INSERT INTO images", cursor.queries[0][0])
@@ -746,7 +750,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
 class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_delete_world_success(self):
-        cursor = FakeCursor(returned_world={"creator_id": 1})
+        cursor = FakeCursor(fetch_results=[{"creator_id": 1, "can_delete": True}, []])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -754,16 +758,41 @@ class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             response = await worlds.delete_world(request=request)
 
         self.assertEqual(response, {"success": True})
-        self.assertEqual(len(cursor.queries), 2)
+        self.assertEqual(len(cursor.queries), 3)
 
         select_query, select_params = cursor.queries[0]
         self.assertIn("SELECT can_delete_world", select_query)
         self.assertEqual(select_params, (1, 42))
 
-        delete_query, delete_params = cursor.queries[1]
+        images_query, _ = cursor.queries[1]
+        self.assertIn("WITH world_images AS", images_query)
+
+        delete_query, delete_params = cursor.queries[2]
         self.assertIn("DELETE FROM worlds", delete_query)
         self.assertEqual(delete_params, (42,))
         self.assertEqual(connection.commit_count, 1)
+
+    async def test_delete_world_releases_orphan_images(self):
+        orphan_image = {"image_hash": "hash_only_used_by_this_world", "s3_key": "images/hash1.webp"}
+        cursor = FakeCursor(fetch_results=[
+            {"creator_id": 1, "can_delete": True},
+            [orphan_image],
+        ])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection), \
+             patch.object(worlds, "delete_image") as mock_delete_image:
+            response = await worlds.delete_world(request=request)
+
+        self.assertEqual(response, {"success": True})
+        self.assertEqual(len(cursor.queries), 4)
+
+        delete_imgs_query, delete_imgs_params = cursor.queries[3]
+        self.assertIn("DELETE FROM images", delete_imgs_query)
+        self.assertEqual(delete_imgs_params, (["hash_only_used_by_this_world"],))
+        mock_delete_image.assert_called_once_with("images/hash1.webp")
+
 
     async def test_delete_world_returns_401_for_guest_user(self):
         request = FakeRequest(user_id=None, path_params={"world_id": "42"})
