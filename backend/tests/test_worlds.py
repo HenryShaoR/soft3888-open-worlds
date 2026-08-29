@@ -137,7 +137,7 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "description": "# Lore",
             "genre": "Fantasy",
             "tags": ["Fantasy", "Magic"],
-            "image_url": "data:image/webp;base64,abc",
+            "image_url": "https://example.com/aethelgard.webp",
             "is_private": False,
         }
         request = FakeRequest(payload=payload, user_id=1)
@@ -158,9 +158,10 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "genre": "Fantasy",
             "tags": ["Fantasy", "Magic"],
             "image_hash": "hash_abc",
-            "image_url": "data:image/webp;base64,abc",
+            "image_url": "https://example.com/aethelgard.webp",
             "is_private": False,
         }
+
         self.assertEqual(response, {"world": expected_world})
         self.assertEqual(len(cursor.queries), 4)  # images, worlds, versions, worlds_blobs
         self.assertIn("INSERT INTO images", cursor.queries[0][0])

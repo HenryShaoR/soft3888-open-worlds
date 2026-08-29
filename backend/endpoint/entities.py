@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from database import database
+from database import database, resolve_image_url
 from endpoint.worlds import get_or_create_image_hash
 from endpoint.relations import read_entity_relations_payload, sync_entity_relations
 from utils.logger import log_endpoint
@@ -75,7 +75,7 @@ def latest_world_version(cursor, world_id: int) -> int | None:
 def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
     cursor.execute(
         """
-        SELECT img.image_hash, img.image_url, img.caption, img.alt
+        SELECT img.image_hash, img.image_url, img.s3_key, img.caption, img.alt
         FROM entities_images ei
                  INNER JOIN images img ON img.image_hash = ei.image_hash
         WHERE ei.entity_id = %s
@@ -84,7 +84,17 @@ def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
         """,
         (entity_id, version),
     )
-    return cursor.fetchall()
+    rows = cursor.fetchall()
+    return [
+        {
+            "image_hash": row["image_hash"],
+            "image_url": resolve_image_url(row.get("image_url"), row.get("s3_key")),
+            "caption": row["caption"],
+            "alt": row["alt"],
+        }
+        for row in rows
+    ]
+
 
 
 def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:

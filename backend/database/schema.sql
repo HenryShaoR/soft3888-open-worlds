@@ -37,12 +37,16 @@ CREATE TABLE IF NOT EXISTS api_logs (
 
 CREATE TABLE IF NOT EXISTS images (
     image_hash      TEXT NOT NULL PRIMARY KEY,
-    image_url       TEXT NOT NULL,
+    image_url       TEXT,
+    s3_key          TEXT,
     caption         TEXT,
     alt             TEXT,
     uploaded_by     BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT check_image_source CHECK ((image_url IS NULL) <> (s3_key IS NULL))
 );
+
 
 
 CREATE TABLE IF NOT EXISTS worlds (

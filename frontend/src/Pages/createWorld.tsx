@@ -292,35 +292,23 @@ export default function CreateWorldPage() {
     setIsSubmitting(true);
     let finalImageUrl: string | null = imageUrl.trim() || null;
 
-    // Step 1: Upload custom file if selected
+    // Step 1: Convert custom file to Base64 Data URL if selected
     if (selectedFile) {
       try {
-        const formData = new FormData();
-        formData.append("file", selectedFile);
-
-        const uploadResponse = await fetch(`${API_URL}/images/upload`, {
-          method: "POST",
-          credentials: "include",
-          body: formData,
+        finalImageUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(selectedFile);
         });
-
-        const uploadData = await uploadResponse.json();
-
-        if (!uploadResponse.ok) {
-          const errMsg = uploadData?.error || "Failed to upload and compress image.";
-          showToast(errMsg, "error");
-          setIsSubmitting(false);
-          return;
-        }
-
-        finalImageUrl = uploadData.image_url || uploadData.url;
       } catch (uploadErr) {
-        console.error("Image upload request failed:", uploadErr);
-        showToast("Could not process image on the server. Please try again.", "error");
+        console.error("Failed to read image file:", uploadErr);
+        showToast("Could not read the selected image file. Please try again.", "error");
         setIsSubmitting(false);
         return;
       }
     }
+
 
     // Step 2: Handle Edit Mode via PATCH (Only send modified fields)
     if (isEditMode && worldId) {

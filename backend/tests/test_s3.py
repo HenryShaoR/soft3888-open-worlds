@@ -16,7 +16,14 @@ if os.path.exists(_user_site) and _user_site not in sys.path:
     sys.path.append(_user_site)
 
 import database.s3 as s3
-from database.s3 import delete_image, get_presigned_url, store_image, test_connection
+from database.s3 import (
+    delete_image,
+    get_presigned_url,
+    presign_image_url,
+    resolve_image_url,
+    store_image,
+    test_connection,
+)
 
 
 class S3ImageStorageTestCase(unittest.TestCase):
@@ -83,6 +90,53 @@ class S3ImageStorageTestCase(unittest.TestCase):
             Params={"Bucket": s3.S3_BUCKET_NAME, "Key": "images/avatar.webp"},
             ExpiresIn=7200,
         )
+
+    def test_resolve_image_url_prefers_image_url(self):
+        # When image_url is not None (external URL), it is returned directly
+        res = resolve_image_url(image_url="https://external.cdn/photo.jpg", s3_key="images/abc.webp")
+        self.assertEqual(res, "https://external.cdn/photo.jpg")
+
+    def test_resolve_image_url_presigns_when_image_url_is_none(self):
+        # When image_url is None, presigns s3_key
+        self.mock_client.generate_presigned_url.return_value = "https://presigned.s3/images/abc.webp"
+        res = resolve_image_url(image_url=None, s3_key="images/abc.webp")
+        self.assertEqual(res, "https://presigned.s3/images/abc.webp")
+        self.mock_client.generate_presigned_url.assert_called_once_with(
+            ClientMethod="get_object",
+            Params={"Bucket": s3.S3_BUCKET_NAME, "Key": "images/abc.webp"},
+            ExpiresIn=3600,
+        )
+
+    def test_resolve_image_url_returns_none_when_both_none(self):
+        self.assertIsNone(resolve_image_url(None, None))
+
+    def test_presign_image_url_with_s3_key(self):
+        self.mock_client.generate_presigned_url.return_value = "https://fresh-signed-url"
+
+        res = presign_image_url("images/test_image.webp")
+
+        self.assertEqual(res, "https://fresh-signed-url")
+        self.mock_client.generate_presigned_url.assert_called_once_with(
+            ClientMethod="get_object",
+            Params={"Bucket": s3.S3_BUCKET_NAME, "Key": "images/test_image.webp"},
+            ExpiresIn=3600,
+        )
+
+    def test_presign_image_url_with_existing_s3_url(self):
+        self.mock_client.generate_presigned_url.return_value = "https://fresh-signed-url"
+
+        res = presign_image_url("https://open-world.s3.amazonaws.com/images/banner.webp?X-Amz-Signature=old")
+
+        self.assertEqual(res, "https://fresh-signed-url")
+        self.mock_client.generate_presigned_url.assert_called_once_with(
+            ClientMethod="get_object",
+            Params={"Bucket": s3.S3_BUCKET_NAME, "Key": "images/banner.webp"},
+            ExpiresIn=3600,
+        )
+
+    def test_presign_image_url_with_none_or_external_url(self):
+        self.assertIsNone(presign_image_url(None))
+        self.assertEqual(presign_image_url("https://external-cdn.com/pic.jpg"), "https://external-cdn.com/pic.jpg")
 
     def test_delete_image_success(self):
         self.mock_client.delete_object.return_value = {}

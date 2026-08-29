@@ -4,7 +4,8 @@ import json
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from database import database
+from database import database, resolve_image_url, store_image
+from utils.images import is_base64_image, process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
 
@@ -12,17 +13,56 @@ from utils.session import require_session
 router = APIRouter()
 
 
-def get_or_create_image_hash(cursor, image_url: str | None, user_id: int | None) -> str | None:
-    if not image_url or not image_url.strip():
+def get_or_create_image_hash(cursor, image_source: str | None, user_id: int | None) -> str | None:
+    if not image_source or not image_source.strip():
         return None
-    image_hash = hashlib.sha256(image_url.encode("utf-8")).hexdigest()
+
+    # 1. If Base64 image data URL or raw base64 string, compress to WebP & store in S3
+    if is_base64_image(image_source):
+        try:
+            compressed_bytes, _, _ = process_and_compress_image(image_source)
+            image_hash = hashlib.sha256(compressed_bytes).hexdigest()
+            s3_key = f"images/{image_hash}.webp"
+            store_image(key=s3_key, data=compressed_bytes, content_type="image/webp")
+        except Exception:
+            image_hash = hashlib.sha256(image_source.encode("utf-8")).hexdigest()
+            s3_key = f"images/{image_hash}.webp"
+            try:
+                store_image(key=s3_key, data=image_source.encode("utf-8"), content_type="image/webp")
+            except Exception:
+                pass
+        cursor.execute(
+            """
+            INSERT INTO images (image_hash, image_url, s3_key, uploaded_by)
+            VALUES (%s, NULL, %s, %s)
+            ON CONFLICT (image_hash) DO NOTHING;
+            """,
+            (image_hash, s3_key, user_id),
+        )
+        return image_hash
+
+    # 2. If it's already an S3 key directly
+    if image_source.startswith("images/"):
+        image_hash = hashlib.sha256(image_source.encode("utf-8")).hexdigest()
+        cursor.execute(
+            """
+            INSERT INTO images (image_hash, image_url, s3_key, uploaded_by)
+            VALUES (%s, NULL, %s, %s)
+            ON CONFLICT (image_hash) DO NOTHING;
+            """,
+            (image_hash, image_source, user_id),
+        )
+        return image_hash
+
+    # 3. External image URL
+    image_hash = hashlib.sha256(image_source.encode("utf-8")).hexdigest()
     cursor.execute(
         """
-        INSERT INTO images (image_hash, image_url, uploaded_by)
-        VALUES (%s, %s, %s)
+        INSERT INTO images (image_hash, image_url, s3_key, uploaded_by)
+        VALUES (%s, %s, NULL, %s)
         ON CONFLICT (image_hash) DO NOTHING;
         """,
-        (image_hash, image_url, user_id),
+        (image_hash, image_source, user_id),
     )
     return image_hash
 
@@ -109,6 +149,15 @@ async def create_world(request: Request):
             world_blob = cursor.fetchone()
             conn.commit()
 
+    if image_hash:
+        if image_url and not is_base64_image(image_url):
+            resolved_image_url = image_url
+        else:
+            resolved_image_url = resolve_image_url(None, f"images/{image_hash}.webp")
+    else:
+        resolved_image_url = None
+
+
     combined_world = {
         "world_id": world_meta["world_id"],
         "creator_id": world_meta["creator_id"],
@@ -122,11 +171,12 @@ async def create_world(request: Request):
         "genre": world_blob["genre"],
         "tags": world_blob["tags"],
         "image_hash": world_blob["image_hash"],
-        "image_url": image_url,
+        "image_url": resolved_image_url,
         "is_private": world_blob["is_private"],
     }
 
     return {"world": combined_world}
+
 
 
 @router.get("/worlds/{world_id}")
@@ -169,6 +219,7 @@ async def get_world(request: Request):
                                wb.image_hash,
                                wb.is_private,
                                img.image_url,
+                               img.s3_key,
                                u.username AS creator_username,
                                COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                                EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
@@ -214,6 +265,7 @@ async def get_world(request: Request):
                                wb.image_hash,
                                wb.is_private,
                                img.image_url,
+                               img.s3_key,
                                u.username AS creator_username,
                                COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                                EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
@@ -260,6 +312,7 @@ async def get_world(request: Request):
                         wb.image_hash,
                         wb.is_private,
                         img.image_url,
+                        img.s3_key,
                         u.username AS creator_username,
                         COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
                         EXISTS (
@@ -335,8 +388,11 @@ async def get_world(request: Request):
 
             conn.commit()
             world["views"] += 1
+            world["image_url"] = resolve_image_url(world.get("image_url"), world.get("s3_key"))
+            world.pop("s3_key", None)
 
     return {"world": world}
+
 
 
 @router.get("/worlds/{world_id}/versions")
@@ -403,7 +459,8 @@ async def get_world_versions(request: Request):
                     wb.genre AS snapshot_genre,
                     wb.tags AS snapshot_tags,
                     wb.image_hash,
-                    img.image_url
+                    img.image_url,
+                    img.s3_key
                 FROM world_versions wv
                 LEFT JOIN users u ON u.user_id = wv.edited_by
                 LEFT JOIN LATERAL (
@@ -419,8 +476,12 @@ async def get_world_versions(request: Request):
                 (world_id,),
             )
             versions = cursor.fetchall()
+            for v in versions:
+                v["image_url"] = resolve_image_url(v.get("image_url"), v.get("s3_key"))
+                v.pop("s3_key", None)
 
     return {"versions": versions}
+
 
 
 @router.delete("/worlds/{world_id}")
@@ -575,7 +636,7 @@ async def patch_world(request: Request):
 
             cursor.execute(
                 """
-                SELECT v.version, v.version_name, wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private, img.image_url
+                SELECT v.version, v.version_name, wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private, img.image_url, img.s3_key
                 FROM versions v
                 JOIN worlds_blobs wb ON wb.world_id = v.world_id AND wb.version = v.version
                 LEFT JOIN images img ON img.image_hash = wb.image_hash
@@ -598,7 +659,10 @@ async def patch_world(request: Request):
                     (world_id, ),
                 )
                 current_meta = cursor.fetchone()
-                return {"world": {**current_meta, **(current_state or {})}}
+                full_world = {**current_meta, **(current_state or {})}
+                full_world["image_url"] = resolve_image_url(full_world.get("image_url"), full_world.get("s3_key"))
+                full_world.pop("s3_key", None)
+                return {"world": full_world}
 
             # Handle image_url if provided
             if "image_url" in update_data:
@@ -732,12 +796,12 @@ async def patch_world(request: Request):
             resolved_image_url = None
             if new_blob and new_blob.get("image_hash"):
                 cursor.execute(
-                    "SELECT image_url FROM images WHERE image_hash = %s LIMIT 1;",
+                    "SELECT image_url, s3_key FROM images WHERE image_hash = %s LIMIT 1;",
                     (new_blob["image_hash"],),
                 )
                 img_row = cursor.fetchone()
                 if img_row:
-                    resolved_image_url = img_row.get("image_url")
+                    resolved_image_url = resolve_image_url(img_row.get("image_url"), img_row.get("s3_key"))
 
             cursor.execute(
                 """
@@ -932,6 +996,7 @@ async def get_worlds(request: Request):
                wb.genre,
                wb.image_hash,
                img.image_url,
+               img.s3_key,
                wb.is_private,
                w.created_at,
                w.updated_at,
@@ -971,7 +1036,7 @@ async def get_worlds(request: Request):
                             ON u.user_id = w.creator_id
 
                  LEFT JOIN worlds_likes wl
-                           ON wl.world_id = w.world_id
+                            ON wl.world_id = w.world_id
 
                  LEFT JOIN LATERAL (
                     SELECT v.version, v.version_name
@@ -1023,6 +1088,7 @@ async def get_worlds(request: Request):
                  wb.genre,
                  wb.image_hash,
                  img.image_url,
+                 img.s3_key,
                  wb.is_private
 
         ORDER BY {}
@@ -1082,8 +1148,12 @@ async def get_worlds(request: Request):
         with conn.cursor() as cursor:
             cursor.execute(query, params)
             worlds = cursor.fetchall()
+            for w in worlds:
+                w["image_url"] = resolve_image_url(w.get("image_url"), w.get("s3_key"))
+                w.pop("s3_key", None)
 
     return {"worlds": worlds}
+
 
 
 @router.post("/worlds/{world_id}/like")

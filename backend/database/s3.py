@@ -1,5 +1,6 @@
 import os
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Optional
+from urllib.parse import urlparse
 
 import boto3
 from botocore.client import BaseClient
@@ -49,12 +50,59 @@ def store_image(key: str, data: bytes | BinaryIO, content_type: str = "image/web
     return key
 
 
-def get_presigned_url(key: str, expires_in: int = 3600,) -> str:
+def get_presigned_url(key: str, expires_in: int = 3600) -> str:
     return s3_client.generate_presigned_url(
         ClientMethod="get_object",
         Params={"Bucket": S3_BUCKET_NAME, "Key": key},
         ExpiresIn=expires_in,
     )
+
+
+def resolve_image_url(
+    image_url: Optional[str] = None,
+    s3_key: Optional[str] = None,
+    expires_in: int = 3600,
+) -> Optional[str]:
+    """
+    Inspects image_url first; if is NULL, presigns s3_key and uses that instead.
+    """
+    if image_url is not None:
+        return image_url
+    if s3_key is not None:
+        try:
+            return get_presigned_url(s3_key, expires_in=expires_in)
+        except Exception:
+            return None
+    return None
+
+
+def presign_image_url(url_or_key: Optional[str], expires_in: int = 3600) -> Optional[str]:
+    """
+    Given an S3 key or existing S3 URL, returns a fresh presigned GET URL.
+    If None or not an S3 asset, returns url_or_key unchanged.
+    """
+    if not url_or_key:
+        return None
+
+    if url_or_key.startswith("images/"):
+        try:
+            return get_presigned_url(url_or_key, expires_in=expires_in)
+        except Exception:
+            return url_or_key
+
+    if "/images/" in url_or_key:
+        try:
+            parsed = urlparse(url_or_key)
+            path = parsed.path.lstrip("/")
+            if S3_BUCKET_NAME and path.startswith(f"{S3_BUCKET_NAME}/"):
+                path = path[len(S3_BUCKET_NAME) + 1:]
+            if path.startswith("images/"):
+                return get_presigned_url(path, expires_in=expires_in)
+        except Exception:
+            pass
+
+    return url_or_key
+
 
 
 def delete_image(key: str) -> bool:

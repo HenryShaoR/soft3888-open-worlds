@@ -52,13 +52,19 @@ fake_database_package.database = fake_database
 fake_database_s3 = types.ModuleType("database.s3")
 fake_database_s3.store_image = lambda key, data, content_type="image/webp": key
 fake_database_s3.get_presigned_url = lambda key, expires_in=3600: f"https://s3.example.com/{key}"
+fake_database_s3.presign_image_url = lambda url_or_key, expires_in=3600: f"https://s3.example.com/{url_or_key}" if url_or_key else None
+fake_database_s3.resolve_image_url = lambda image_url=None, s3_key=None, expires_in=3600: image_url if image_url is not None else (f"https://s3.example.com/{s3_key}" if s3_key is not None else None)
 fake_database_s3.delete_image = lambda key: True
 fake_database_s3.test_connection = lambda: True
 fake_database_package.s3 = fake_database_s3
 fake_database_package.store_image = fake_database_s3.store_image
 fake_database_package.get_presigned_url = fake_database_s3.get_presigned_url
+fake_database_package.presign_image_url = fake_database_s3.presign_image_url
+fake_database_package.resolve_image_url = fake_database_s3.resolve_image_url
 fake_database_package.delete_image = fake_database_s3.delete_image
 fake_database_package.test_s3_connection = fake_database_s3.test_connection
+
+
 
 
 
@@ -74,8 +80,6 @@ fake_utils_hashing.hash_long_string = lambda val, preview_length=100: (
 fake_utils.hashing = fake_utils_hashing
 
 
-# Pure string building with no I/O either, so the fake tree loads the genuine
-# templates straight from disk rather than restating their copy.
 _templates_spec = importlib.util.spec_from_file_location(
     "utils.email_templates",
     os.path.join(BACKEND_DIR, "utils", "email_templates.py"),
@@ -83,6 +87,16 @@ _templates_spec = importlib.util.spec_from_file_location(
 fake_utils_email_templates = importlib.util.module_from_spec(_templates_spec)
 _templates_spec.loader.exec_module(fake_utils_email_templates)
 fake_utils.email_templates = fake_utils_email_templates
+
+_images_spec = importlib.util.spec_from_file_location(
+    "utils.images",
+    os.path.join(BACKEND_DIR, "utils", "images.py"),
+)
+fake_utils_images = importlib.util.module_from_spec(_images_spec)
+_images_spec.loader.exec_module(fake_utils_images)
+fake_utils.images = fake_utils_images
+sys.modules["utils.images"] = fake_utils_images
+
 
 
 # --- email verification fakes -------------------------------------------------

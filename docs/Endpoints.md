@@ -41,9 +41,9 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
   - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
   - [`DELETE /worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id)
-- [Images & Media](#images--media)
-  - [`POST /images/upload`](#post-imagesupload)
+- [Images & Media Storage](#images--media-storage)
 - [Middleware & Decorators](#middleware--decorators)
+
   - [`enforce_ip_rate_limit`](#enforce_ip_rate_limit)
   - [`consume_email_rate_limit`](#consume_email_rate_limit)
   - [`require_session`](#require_session)
@@ -224,7 +224,6 @@ type CodePurpose = "register" | "reset";
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
 | **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
 | **Entities** | `DELETE` | [`/worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id) | **Yes** | Soft-delete an entry from the current version |
-| **Images** | `POST` | [`/images/upload`](#post-imagesupload) | **Yes** | Upload, sanitize, compress, and convert image to WebP |
 
 ---
 
@@ -1591,64 +1590,41 @@ world's current version.
 
 ---
 
-## Images & Media
+## Images & Media Storage
 
-### `POST /images/upload`
+Image assets in OpenWorld are stored and managed during world and entity creation/updates rather than uploaded beforehand through a separate endpoint.
 
-Uploads an image file, strips all EXIF and non-image metadata for security, applies auto-rotation from EXIF orientation, automatically scales dimensions down to a maximum of 1600px (preserving aspect ratio), compresses to WebP format (`quality=82`), and returns a base64 data URL.
+### Architecture & Storage Flow
 
-- **Authentication**: **Required** (`@require_session`)
-- **Content-Type**: `multipart/form-data`
-- **File Limits**:
-  - Max Size: **10 MB**
-  - Allowed Formats: **JPG, PNG, WEBP, GIF**
-- **Form Data**:
-  - `file`: Binary image file (`File` / `Blob`)
+1. **Payload Submission**: Clients include image data directly in the `image_url` property (or `images` array for entities):
+   - **Base64 Data URL** (e.g. `data:image/png;base64,...`) or raw base64 data string.
+   - **External URL** (e.g. `https://example.com/art.png`).
+2. **Sanitization, Compression & S3 Storage**:
+   - For Base64 images: sanitized, stripped of EXIF metadata, auto-rotated, downscaled to a max dimension of 1600px, compressed to WebP (`quality=82`), and uploaded to AWS S3 under `images/<sha256>.webp`.
+   - Stored in the `images` table with `image_url = NULL` and `s3_key = 'images/<sha256>.webp'`.
+   - For external URLs: stored with `image_url = '<url>'` and `s3_key = NULL`.
+3. **Database Constraint (`images` table)**:
+   ```sql
+   CREATE TABLE IF NOT EXISTS images (
+       image_hash      TEXT NOT NULL PRIMARY KEY,
+       image_url       TEXT,
+       s3_key          TEXT,
+       caption         TEXT,
+       alt             TEXT,
+       uploaded_by     BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
+       created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-#### Responses
-
-- **`200 OK`**: Image processed, sanitized, and compressed.
-  ```typescript
-  {
-    image_url: "data:image/webp;base64,UklGRm...",
-    url: "data:image/webp;base64,UklGRm...",
-    format: "webp",
-    width: 1200,
-    height: 800,
-    size_bytes: 84320,
-    original_name: "cover_art.png"
-  }
-  ```
-
-- **`400 Bad Request`**: No file provided, empty file, or corrupted format.
-  ```typescript
-  {
-    error: "Invalid or corrupted image format. Allowed: JPG, PNG, WEBP, GIF."
-  }
-  ```
-
-- **`401 Unauthorized`**: User is not logged in.
-  ```typescript
-  {
-    error: "Missing Access Token"
-  }
-  ```
-
-- **`413 Payload Too Large`**: File exceeds the 10 MB maximum allowed limit.
-  ```typescript
-  {
-    error: "File exceeds maximum allowed size (10MB)"
-  }
-  ```
-
-- **`500 Internal Server Error`**: Image compression or processing failed.
-  ```typescript
-  {
-    error: "Failed to process and compress image: <details>"
-  }
-  ```
+       CONSTRAINT check_image_source CHECK ((image_url IS NULL) <> (s3_key IS NULL))
+   );
+   ```
+   Exactly one of `image_url` or `s3_key` must be non-null.
+4. **Resolution on Retrieval**:
+   - When world/entity endpoints return image information to the client, the backend inspects `image_url` first:
+     - If `image_url` is NOT NULL: returned as-is.
+     - If `image_url` is NULL: generates a fresh presigned S3 GET URL from `s3_key` (valid for 1 hour) and returns it in `image_url`.
 
 ---
+
 
 ## Middleware & Decorators
 
