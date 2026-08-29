@@ -31,7 +31,7 @@ Everyone automatically gets the roles of developer and tester
 | **1** | What has been completed?  | Email system | All is approved and merged to main branch. | Fudong Chen | NA |
 | **1** | What has been completed?  | Toast notification and world creation | All is approved and merged to main branch. | Ruiheng Shao | NA |
 | **1** | What has been completed?  | Recommendation System | All is approved and merged to main branch. | Oscar Li | NA |
-| **2** | What is in progress?  | UI improvement aross multiples pages and systems | still in progress, not merged to main | Owen, Jason , Tristen, Henry | updated UI for email, landing page and home page|
+| **2** | What is in progress?  | UI improvement aross multiples pages and systems | still in progress, not merged to main | Xuhao, Jason , Tristen, Henry | updated UI for email, landing page and home page|
 | **3** | What is working well?  | We have well-utilised Agile and can deploy prototype on a weekly basis. | NA | All team members | NA |
 | **4** | What needs improvement?  | Team involvement |  |  |  |
 | **5** | Reminders  | NA | NA | NA | NA |
@@ -51,7 +51,7 @@ Everyone automatically gets the roles of developer and tester
 
 **Meeting Minute Taker:** Yuchen Liu
 
-**Attendances:** Qiu Xuhao, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
+**Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
 
 **Apologies:** 
 
@@ -66,9 +66,10 @@ NA
 ### What Happened
 
 1. Tristan implement the user profile page
-2. Owen added rate limit on endpoints
-3. Owen refractor the position of the toast
+2. Xieyu added rate limit on endpoints
+3. Xuhao refractor the position of the toast
 4. Oscar finished the recommendation algorithm
+5. Xuhao implement the landing page
 
 ### What’s Next
 
@@ -185,12 +186,18 @@ NA
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Complete the landing page
+- complete the home page
+- prepare the demo
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- complete the landing page which supports the animation
+- complete the home page functions including my worlds, liked, recent, search
+- refactor the toast message
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
-
+**Blockers to Progress/Issues** 
+NA
 
 ## Xiang Li (530216124)
 
