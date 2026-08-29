@@ -12,10 +12,10 @@ import {
   GitBranch,
   List,
   Maximize2,
+  Minimize2,
   Network,
   Share2,
   Shield,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 
@@ -26,6 +26,7 @@ import {
   entityTypeBadgeVariant,
   entityTypeLabel,
   type ApiEntity,
+  type ApiEntityRelation,
 } from "../Components/World/entityConstants";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
@@ -42,17 +43,19 @@ interface WikiEntityVersion {
   is_active?: boolean;
 }
 
-interface WikiEntityRelation {
-  relation_id: number;
-  entity_1: number;
-  entity_2: number;
+interface WikiEntityRelation extends ApiEntityRelation {
   related_entity_id: number;
-  relation_type: string;
-  directed: boolean;
-  color: number;
-  blob_version: number;
   related_entity_name: string;
   related_entity_type: string;
+}
+
+interface RadarGraphNode {
+  entity_id: number;
+  name: string;
+  entity_type: string;
+  color: number;
+  relation_type: string;
+  hop_distance: number;
 }
 
 interface WikiHeading {
@@ -61,7 +64,8 @@ interface WikiHeading {
   label: string;
 }
 
-type GraphLayout = "tree" | "radar" | "ai";
+type GraphLayout = "tree" | "radar";
+type GraphScope = "direct" | "extended";
 
 interface GraphFilterOption {
   value: string;
@@ -104,14 +108,14 @@ function GraphMultiFilter({
       <button
         type="button"
         onClick={isOpen ? onClose : onOpen}
-        className="flex h-9 min-w-40 items-center justify-between gap-3 rounded-lg border border-[#8a52ff]/30 bg-[#8a52ff]/15 px-3 text-left text-xs text-[#c7abff] shadow-[0_2px_8px_rgba(138,82,255,0.15)] transition hover:border-[#8a52ff]/55 hover:bg-[#8a52ff]/25"
+        className="flex h-9 min-w-40 items-center justify-between gap-3 rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 px-3 text-left text-xs text-[#8de7f2] shadow-[0_2px_8px_rgba(0,180,216,0.1)] transition hover:border-[#00b4d8]/55 hover:bg-[#00b4d8]/15"
         aria-expanded={isOpen}
       >
         <span>
-          <span className="text-[#aa8ee0]">{label}:</span>{" "}
-          <strong className="text-[#c7abff]">{selectedLabel}</strong>
+          <span className="text-[#78bfc9]">{label}:</span>{" "}
+          <strong className="text-[#a7edf5]">{selectedLabel}</strong>
         </span>
-        <ChevronRight className={`h-3.5 w-3.5 text-[#c7abff] transition ${isOpen ? "-rotate-90" : "rotate-90"}`} />
+        <ChevronRight className={`h-3.5 w-3.5 text-[#8de7f2] transition ${isOpen ? "-rotate-90" : "rotate-90"}`} />
       </button>
 
       {isOpen && (
@@ -122,8 +126,8 @@ function GraphMultiFilter({
               onClick={onSelectAll}
               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-bold text-[#e5e1ec] hover:bg-white/[0.06]"
             >
-              <span className={`flex h-4 w-4 items-center justify-center rounded border ${selected.length === 0 ? "border-[#8d74ff] bg-[#8d74ff] text-white" : "border-white/20"}`}>
-                {selected.length === 0 && <Check className="h-3 w-3" />}
+              <span className={`flex h-4 w-4 items-center justify-center rounded border ${draft.length === 0 ? "border-[#00b4d8] bg-[#00b4d8] text-white" : "border-white/20"}`}>
+                {draft.length === 0 && <Check className="h-3 w-3" />}
               </span>
               ALL
             </button>
@@ -139,7 +143,7 @@ function GraphMultiFilter({
                   onClick={() => onToggleOption(option.value)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-[#c3bfcc] hover:bg-white/[0.06] hover:text-white"
                 >
-                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[#8d74ff] bg-[#8d74ff] text-white" : "border-white/20"}`}>
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[#00b4d8] bg-[#00b4d8] text-white" : "border-white/20"}`}>
                     {checked && <Check className="h-3 w-3" />}
                   </span>
                   <span className="truncate">{option.label}</span>
@@ -156,7 +160,7 @@ function GraphMultiFilter({
               type="button"
               onClick={onApply}
               disabled={draft.length === 0}
-              className="rounded-md bg-[#8d74ff] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#9d88ff] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-md bg-[#00a8c8] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#00bddd] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Apply
             </button>
@@ -196,6 +200,52 @@ function graphLabel(value: string, maxLength = 22) {
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
 
+function normaliseWikiRelations(
+  rawRelations: ApiEntityRelation[],
+  currentEntityId: number,
+): WikiEntityRelation[] {
+  return rawRelations.flatMap((relation) => {
+    const currentIsSource = relation.entity_1 === currentEntityId;
+    const derivedRelatedId = currentIsSource ? relation.entity_2 : relation.entity_1;
+    const relatedEntityId = relation.related_entity_id ?? derivedRelatedId;
+
+    if (!Number.isFinite(relatedEntityId) || relatedEntityId < 1) return [];
+
+    const derivedName = currentIsSource
+      ? relation.entity_2_name
+      : relation.entity_1_name;
+    const derivedType = currentIsSource
+      ? relation.entity_2_type
+      : relation.entity_1_type;
+
+    return [{
+      ...relation,
+      related_entity_id: relatedEntityId,
+      related_entity_name:
+        relation.related_entity_name || derivedName || `Entity #${relatedEntityId}`,
+      related_entity_type:
+        relation.related_entity_type || derivedType || "entity",
+    }];
+  });
+}
+
+function pointOnCircleEdge(
+  fromX: number,
+  fromY: number,
+  towardX: number,
+  towardY: number,
+  radius: number,
+) {
+  const deltaX = towardX - fromX;
+  const deltaY = towardY - fromY;
+  const distance = Math.hypot(deltaX, deltaY) || 1;
+
+  return {
+    x: fromX + (deltaX / distance) * radius,
+    y: fromY + (deltaY / distance) * radius,
+  };
+}
+
 function WikiInfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t border-white/[0.07] px-4 py-3 text-xs">
@@ -219,6 +269,8 @@ export default function WikiEntity() {
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
   const [versions, setVersions] = useState<WikiEntityVersion[]>([]);
   const [relations, setRelations] = useState<WikiEntityRelation[]>([]);
+  const [worldRelations, setWorldRelations] = useState<ApiEntityRelation[]>([]);
+  const [worldEntities, setWorldEntities] = useState<ApiEntity[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,12 +278,13 @@ export default function WikiEntity() {
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [graphLayout, setGraphLayout] = useState<GraphLayout>("radar");
-  const [openGraphMenu, setOpenGraphMenu] = useState<"layout" | "relation" | "entity" | null>(null);
+  const [graphScope, setGraphScope] = useState<GraphScope>("direct");
+  const [openGraphMenu, setOpenGraphMenu] = useState<"layout" | "scope" | "relation" | "entity" | null>(null);
   const [selectedRelationTypes, setSelectedRelationTypes] = useState<string[]>([]);
   const [draftRelationTypes, setDraftRelationTypes] = useState<string[]>([]);
   const [selectedEntityTypes, setSelectedEntityTypes] = useState<string[]>([]);
   const [draftEntityTypes, setDraftEntityTypes] = useState<string[]>([]);
-  const [aiGraphPrompt, setAiGraphPrompt] = useState("");
+  const [isGraphExpanded, setIsGraphExpanded] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const requestKey = `${worldId}/${entityId}/${versionQuery || "current"}/${refreshKey}`;
   const isLoading = loadedFor !== requestKey;
@@ -243,6 +296,9 @@ export default function WikiEntity() {
     const versionSuffix = versionQuery
       ? `?version=${encodeURIComponent(versionQuery)}`
       : "";
+    const worldEntitiesSuffix = versionQuery
+      ? `?version=${encodeURIComponent(versionQuery)}&limit=200`
+      : "?limit=200";
 
     Promise.all([
       fetch(`${API_URL}/worlds/${worldId}/entities/${entityId}${versionSuffix}`, {
@@ -257,29 +313,67 @@ export default function WikiEntity() {
       fetch(`${API_URL}/worlds/${worldId}/entities/${entityId}/relations${versionSuffix}`, {
         credentials: "include",
       }),
+      fetch(`${API_URL}/worlds/${worldId}/relations${versionSuffix}`, {
+        credentials: "include",
+      }).catch(() => null),
+      fetch(`${API_URL}/worlds/${worldId}/entities${worldEntitiesSuffix}`, {
+        credentials: "include",
+      }).catch(() => null),
     ])
-      .then(async ([entityResponse, worldResponse, versionsResponse, relationsResponse]) => {
+      .then(async ([
+        entityResponse,
+        worldResponse,
+        versionsResponse,
+        relationsResponse,
+        worldRelationsResponse,
+        worldEntitiesResponse,
+      ]) => {
         const entityData = await entityResponse.json().catch(() => ({}));
         if (!entityResponse.ok) {
           throw new Error(entityData.error || "Unable to load this wiki entry");
         }
 
-        const [worldData, versionsData, relationsData] = await Promise.all([
+        const [
+          worldData,
+          versionsData,
+          relationsData,
+          worldRelationsData,
+          worldEntitiesData,
+        ] = await Promise.all([
           worldResponse.json().catch(() => ({})),
           versionsResponse.json().catch(() => ({})),
           relationsResponse.json().catch(() => ({})),
+          worldRelationsResponse?.json().catch(() => ({})) ?? Promise.resolve({}),
+          worldEntitiesResponse?.json().catch(() => ({})) ?? Promise.resolve({}),
         ]);
         if (ignore) return;
 
         setEntity(entityData.entity as ApiEntity);
         setWorld(worldResponse.ok ? (worldData.world as ApiWorldDetails) : null);
         setVersions(versionsResponse.ok ? versionsData.versions || [] : []);
-        setRelations(relationsResponse.ok ? relationsData.relations || [] : []);
+        setRelations(
+          relationsResponse.ok
+            ? normaliseWikiRelations(
+                (relationsData.relations as ApiEntityRelation[]) || [],
+                Number(entityId),
+              )
+            : [],
+        );
+        setWorldRelations(
+          worldRelationsResponse?.ok
+            ? (worldRelationsData.relations as ApiEntityRelation[]) || []
+            : [],
+        );
+        setWorldEntities(
+          worldEntitiesResponse?.ok
+            ? (worldEntitiesData.entities as ApiEntity[]) || []
+            : [],
+        );
         setSelectedRelationTypes([]);
         setDraftRelationTypes([]);
         setSelectedEntityTypes([]);
         setDraftEntityTypes([]);
-        setAiGraphPrompt("");
+        setGraphScope("direct");
         setOpenGraphMenu(null);
         setCanEdit(Boolean(worldData.world?.can_edit) && !versionQuery);
         setActiveImageIndex(0);
@@ -298,6 +392,22 @@ export default function WikiEntity() {
       ignore = true;
     };
   }, [API_URL, entityId, requestKey, versionQuery, worldId]);
+
+  useEffect(() => {
+    if (!isGraphExpanded) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsGraphExpanded(false);
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isGraphExpanded]);
 
   const description = entity?.description || "";
   const headings: WikiHeading[] = description
@@ -324,25 +434,146 @@ export default function WikiEntity() {
 
   const activeImage = entity?.images?.[activeImageIndex] || entity?.images?.[0];
   const badgeVariant = entityTypeBadgeVariant(entity?.entity_type || "");
+  const currentEntityId = Number(entityId);
+  const allGraphEdges = worldRelations.length > 0 ? worldRelations : relations;
+  const relationFilteredWorldEdges = allGraphEdges.filter((relation) => (
+    selectedRelationTypes.length === 0 || selectedRelationTypes.includes(relation.relation_type)
+  ));
+  const maxRadarDistance = graphScope === "extended" ? 2 : 1;
+  const graphAdjacency = new Map<number, ApiEntityRelation[]>();
+  relationFilteredWorldEdges.forEach((relation) => {
+    const firstNeighbours = graphAdjacency.get(relation.entity_1) || [];
+    const secondNeighbours = graphAdjacency.get(relation.entity_2) || [];
+    firstNeighbours.push(relation);
+    secondNeighbours.push(relation);
+    graphAdjacency.set(relation.entity_1, firstNeighbours);
+    graphAdjacency.set(relation.entity_2, secondNeighbours);
+  });
+  graphAdjacency.forEach((adjacentRelations) => {
+    adjacentRelations.sort((first, second) => (
+      first.relation_type.localeCompare(second.relation_type) || first.relation_id - second.relation_id
+    ));
+  });
+  const radarDistances = new Map<number, number>([[currentEntityId, 0]]);
+  const radarDiscoveryRelations = new Map<number, ApiEntityRelation>();
+  let radarFrontier = [currentEntityId];
+  for (let distance = 1; distance <= maxRadarDistance; distance += 1) {
+    const nextFrontier: number[] = [];
+    radarFrontier.forEach((nodeId) => {
+      graphAdjacency.get(nodeId)?.forEach((relation) => {
+        const neighbourId = relation.entity_1 === nodeId ? relation.entity_2 : relation.entity_1;
+        if (radarDistances.has(neighbourId)) return;
+        radarDistances.set(neighbourId, distance);
+        radarDiscoveryRelations.set(neighbourId, relation);
+        nextFrontier.push(neighbourId);
+      });
+    });
+    radarFrontier = nextFrontier;
+  }
+  const directNodeMetadata = new Map(
+    relations.map((relation) => [relation.related_entity_id, relation]),
+  );
+  const worldEntityMetadata = new Map(
+    worldEntities.map((worldEntity) => [worldEntity.entity_id, worldEntity]),
+  );
+  const unfilteredRadarNodes: RadarGraphNode[] = Array.from(radarDistances.entries())
+    .filter(([nodeId, distance]) => nodeId !== currentEntityId && distance <= maxRadarDistance)
+    .map(([nodeId, distance]) => {
+      const directMetadata = directNodeMetadata.get(nodeId);
+      const worldEntityMetadataRow = worldEntityMetadata.get(nodeId);
+      const discoveryRelation = radarDiscoveryRelations.get(nodeId);
+      return {
+        entity_id: nodeId,
+        name: worldEntityMetadataRow?.name || directMetadata?.related_entity_name || `Entity #${nodeId}`,
+        entity_type: worldEntityMetadataRow?.entity_type || directMetadata?.related_entity_type || "entity",
+        color: discoveryRelation?.color ?? directMetadata?.color ?? 0x8D74FF,
+        relation_type: discoveryRelation?.relation_type || directMetadata?.relation_type || "related",
+        hop_distance: distance,
+      };
+    });
   const graphEntityTypes = Array.from(
-    new Set(relations.map((relation) => relation.related_entity_type).filter(Boolean)),
+    new Set(unfilteredRadarNodes.map((node) => node.entity_type).filter(Boolean)),
   ).sort((first, second) => entityTypeLabel(first).localeCompare(entityTypeLabel(second)));
+  const entityTypeOptions = graphEntityTypes.map((entityType) => ({
+    value: entityType,
+    label: entityTypeLabel(entityType),
+  }));
+  const radarNodes = unfilteredRadarNodes.filter((node) => (
+    selectedEntityTypes.length === 0 || selectedEntityTypes.includes(node.entity_type)
+  ));
+  const entityFilteredGraphRelations = relations.filter((relation) => (
+    selectedEntityTypes.length === 0 || selectedEntityTypes.includes(relation.related_entity_type)
+  ));
+  const displayedGraphNodeIds = new Set([
+    currentEntityId,
+    ...radarNodes.map((node) => node.entity_id),
+  ]);
+  const graphEdgeCandidates = relationFilteredWorldEdges.filter((relation) => (
+    displayedGraphNodeIds.has(relation.entity_1) &&
+    displayedGraphNodeIds.has(relation.entity_2)
+  ));
   const graphRelationTypes = Array.from(
-    new Set(relations.map((relation) => relation.relation_type).filter(Boolean)),
+    new Set(
+      allGraphEdges
+        .filter((relation) => (
+          graphScope === "extended" ||
+          relation.entity_1 === currentEntityId ||
+          relation.entity_2 === currentEntityId
+        ))
+        .map((relation) => relation.relation_type)
+        .filter(Boolean),
+    ),
   ).sort((first, second) => first.localeCompare(second));
   const relationTypeOptions = graphRelationTypes.map((relationType) => ({
     value: relationType,
     label: relationType,
   }));
-  const entityTypeOptions = graphEntityTypes.map((entityType) => ({
-    value: entityType,
-    label: entityTypeLabel(entityType),
-  }));
-  const filteredGraphRelations = relations.filter((relation) => (
-    (selectedRelationTypes.length === 0 || selectedRelationTypes.includes(relation.relation_type)) &&
-    (selectedEntityTypes.length === 0 || selectedEntityTypes.includes(relation.related_entity_type))
+  const radarEdges = graphEdgeCandidates.filter((relation) => (
+    graphScope === "extended" || relation.entity_1 === currentEntityId || relation.entity_2 === currentEntityId
   ));
-  const graphRelations = filteredGraphRelations.slice(0, 10);
+  const filteredGraphRelations = entityFilteredGraphRelations.filter((relation) => (
+    selectedRelationTypes.length === 0 || selectedRelationTypes.includes(relation.relation_type)
+  ));
+  const hasActiveGraphFilters =
+    selectedRelationTypes.length > 0 || selectedEntityTypes.length > 0;
+  const radarRingTypes = Array.from(
+    new Set(radarNodes.map((node) => node.relation_type)),
+  ).sort((first, second) => first.localeCompare(second));
+  const radarFirstRingRadius = radarRingTypes.length === 1 ? 220 : 135;
+  const radarRingGap = 95;
+  const radarRingRadius = new Map(
+    radarRingTypes.map((relationType, index) => [
+      relationType,
+      radarFirstRingRadius + index * radarRingGap,
+    ]),
+  );
+  const radarOuterRadius = Math.max(
+    220,
+    radarFirstRingRadius + Math.max(0, radarRingTypes.length - 1) * radarRingGap,
+  );
+  const radarCanvasSize = Math.max(670, (radarOuterRadius + 115) * 2);
+  const radarCenter = { x: radarCanvasSize / 2, y: radarCanvasSize / 2 };
+  const radarNodeRadius = 48;
+  const radarRootRadius = 58;
+  const radarNodePositions = new Map<number, { x: number; y: number }>([
+    [currentEntityId, radarCenter],
+  ]);
+  const radarGoldenAngle = Math.PI * (3 - Math.sqrt(5));
+  let radarAngularIndex = 0;
+  radarRingTypes.forEach((relationType) => {
+    const ringNodes = radarNodes
+      .filter((node) => node.relation_type === relationType)
+      .sort((first, second) => first.entity_id - second.entity_id);
+    const radius = radarRingRadius.get(relationType) || radarFirstRingRadius;
+    ringNodes.forEach((node) => {
+      const angle = -Math.PI / 2 + radarAngularIndex * radarGoldenAngle;
+      radarAngularIndex += 1;
+      radarNodePositions.set(node.entity_id, {
+        x: radarCenter.x + Math.cos(angle) * radius,
+        y: radarCenter.y + Math.sin(angle) * radius,
+      });
+    });
+  });
   const relationTreeGroups = Array.from(
     filteredGraphRelations.reduce<Map<string, WikiEntityRelation[]>>((groups, relation) => {
       const existingRelations = groups.get(relation.relation_type) || [];
@@ -368,6 +599,33 @@ export default function WikiEntity() {
     ),
   );
   const relationTreeRootY = relationTreeHeight / 2;
+  const treeNodePositions = new Map<number, number>();
+  relationTreeLayout.forEach((group) => {
+    group.relations.forEach((relation, index) => {
+      if (!treeNodePositions.has(relation.related_entity_id)) {
+        treeNodePositions.set(relation.related_entity_id, group.entityPositions[index]);
+      }
+    });
+  });
+  const treeNodeIds = new Set([Number(entityId), ...treeNodePositions.keys()]);
+  const treeCrossEdges = (worldRelations.length > 0 ? worldRelations : relations)
+    .filter((relation) => (
+      graphScope === "extended" &&
+      relation.entity_1 !== Number(entityId) &&
+      relation.entity_2 !== Number(entityId) &&
+      treeNodeIds.has(relation.entity_1) &&
+      treeNodeIds.has(relation.entity_2) &&
+      (selectedRelationTypes.length === 0 || selectedRelationTypes.includes(relation.relation_type))
+    ));
+  const treeDirectedEdges = Array.from(
+    [...filteredGraphRelations, ...treeCrossEdges]
+      .filter((relation) => relation.directed)
+      .reduce<Map<number, ApiEntityRelation>>((edges, relation) => {
+        edges.set(relation.relation_id, relation);
+        return edges;
+      }, new Map())
+      .values(),
+  );
 
   const scrollToArticleHeading = (index: number) => {
     const nodes = articleRef.current?.querySelectorAll("h1, h2, h3");
@@ -576,36 +834,58 @@ export default function WikiEntity() {
               </div>
             </section>
 
-            <section id="wiki-knowledge-graph" className="scroll-mt-24 mt-7 rounded-xl border border-white/[0.08] bg-[#0e121a] p-5 sm:p-7">
+            <section
+              id="wiki-knowledge-graph"
+              className={`scroll-mt-24 rounded-xl border border-white/[0.08] bg-[#0e121a] p-5 shadow-[0_22px_70px_rgba(0,0,0,0.35)] sm:p-7 ${
+                isGraphExpanded
+                  ? "fixed inset-3 z-50 mt-0 overflow-y-auto sm:inset-6"
+                  : "mt-7"
+              }`}
+            >
               <div className="mb-5 border-b border-white/[0.08] pb-4">
-                <div>
-                  <h2 className="font-serif text-2xl font-bold text-white">Knowledge Graph</h2>
-                  <p className="mt-1 text-xs text-[#858a9b]">
-                    A visual map of connections active at {currentVersionLabel}.
-                  </p>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="font-serif text-2xl font-bold text-white">Knowledge Graph</h2>
+                    <p className="mt-1 text-xs text-[#858a9b]">
+                      A visual map of connections active at {currentVersionLabel}.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenGraphMenu(null);
+                      setIsGraphExpanded((current) => !current);
+                    }}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-[#aeb3c3] transition hover:border-[#8d74ff]/50 hover:bg-[#8d74ff]/10 hover:text-white"
+                    aria-label={isGraphExpanded ? "Exit expanded graph" : "Expand knowledge graph"}
+                    title={isGraphExpanded ? "Exit expanded view (Esc)" : "Expand graph"}
+                  >
+                    {isGraphExpanded
+                      ? <Minimize2 className="h-4 w-4" />
+                      : <Maximize2 className="h-4 w-4" />}
+                  </button>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <div className="relative">
                     <button
                       type="button"
                       onClick={() => setOpenGraphMenu((current) => current === "layout" ? null : "layout")}
-                      className="flex h-9 min-w-40 items-center justify-between gap-3 rounded-lg border border-[#8a52ff]/30 bg-[#8a52ff]/15 px-3 text-left text-xs text-[#c7abff] shadow-[0_2px_8px_rgba(138,82,255,0.15)] transition hover:border-[#8a52ff]/55 hover:bg-[#8a52ff]/25"
+                      className="flex h-9 min-w-40 items-center justify-between gap-3 rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 px-3 text-left text-xs text-[#8de7f2] shadow-[0_2px_8px_rgba(0,180,216,0.1)] transition hover:border-[#00b4d8]/55 hover:bg-[#00b4d8]/15"
                       aria-expanded={openGraphMenu === "layout"}
                     >
                       <span>
-                        <span className="text-[#aa8ee0]">Graph Type:</span>{" "}
-                        <strong className="text-[#c7abff]">
-                          {graphLayout === "ai" ? "AI generated" : graphLayout === "tree" ? "Tree" : "Radar"}
+                        <span className="text-[#78bfc9]">Graph Type:</span>{" "}
+                        <strong className="text-[#a7edf5]">
+                          {graphLayout === "tree" ? "Tree" : "Radar"}
                         </strong>
                       </span>
-                      <ChevronRight className={`h-3.5 w-3.5 text-[#c7abff] transition ${openGraphMenu === "layout" ? "-rotate-90" : "rotate-90"}`} />
+                      <ChevronRight className={`h-3.5 w-3.5 text-[#8de7f2] transition ${openGraphMenu === "layout" ? "-rotate-90" : "rotate-90"}`} />
                     </button>
                     {openGraphMenu === "layout" && (
                       <div className="absolute left-0 top-11 z-30 w-52 rounded-xl border border-white/10 bg-[#11151e] p-2 shadow-[0_18px_50px_rgba(0,0,0,0.55)]">
                         {([
                           ["tree", "Tree"],
                           ["radar", "Radar"],
-                          ["ai", "AI generated"],
                         ] as const).map(([value, label]) => (
                           <button
                             key={value}
@@ -617,15 +897,55 @@ export default function WikiEntity() {
                             className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#c3bfcc] hover:bg-white/[0.06] hover:text-white"
                           >
                             {label}
-                            {graphLayout === value && <Check className="h-3.5 w-3.5 text-[#9d86ff]" />}
+                            {graphLayout === value && <Check className="h-3.5 w-3.5 text-[#65ddeb]" />}
                           </button>
                         ))}
                       </div>
                     )}
                   </div>
 
-                  {graphLayout !== "ai" && (
-                    <>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setOpenGraphMenu((current) => current === "scope" ? null : "scope")}
+                      className="flex h-9 min-w-44 items-center justify-between gap-3 rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 px-3 text-left text-xs text-[#8de7f2] shadow-[0_2px_8px_rgba(0,180,216,0.1)] transition hover:border-[#00b4d8]/55 hover:bg-[#00b4d8]/15"
+                      aria-expanded={openGraphMenu === "scope"}
+                    >
+                      <span>
+                        <span className="text-[#78bfc9]">Scope:</span>{" "}
+                        <strong className="text-[#a7edf5]">
+                          {graphScope === "direct" ? "Direct only" : "Extended"}
+                        </strong>
+                      </span>
+                      <ChevronRight className={`h-3.5 w-3.5 text-[#8de7f2] transition ${openGraphMenu === "scope" ? "-rotate-90" : "rotate-90"}`} />
+                    </button>
+                    {openGraphMenu === "scope" && (
+                      <div className="absolute left-0 top-11 z-30 w-64 rounded-xl border border-white/10 bg-[#11151e] p-2 shadow-[0_18px_50px_rgba(0,0,0,0.55)]">
+                        {([
+                          ["direct", "Direct only", "Relations touching this entity"],
+                          ["extended", "Extended", "Also show relations between visible nodes"],
+                        ] as const).map(([value, label, description]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => {
+                              setGraphScope(value);
+                              setOpenGraphMenu(null);
+                            }}
+                            className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/[0.06]"
+                          >
+                            <span>
+                              <span className="block text-xs font-semibold text-[#d4d1dc]">{label}</span>
+                              <span className="mt-0.5 block text-[10px] leading-4 text-[#777d8e]">{description}</span>
+                            </span>
+                            {graphScope === value && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#65ddeb]" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <>
                       <GraphMultiFilter
                         label="Relation Type"
                         options={relationTypeOptions}
@@ -681,39 +1001,19 @@ export default function WikiEntity() {
                       />
 
                       <Badge variant="slate" icon={<Network className="h-3 w-3" />}>
-                        {filteredGraphRelations.length}
+                        {graphLayout === "radar"
+                          ? `${radarRingTypes.length} relation rings · ${radarNodes.length} nodes · ${radarEdges.length} edges`
+                          : `${filteredGraphRelations.length} branches · ${treeCrossEdges.length} cross-links`}
                       </Badge>
-                    </>
-                  )}
+                  </>
                 </div>
-
-                {graphLayout === "ai" && (
-                  <div className="mt-3 flex overflow-hidden rounded-lg border border-[#8a52ff]/30 bg-[#090c12] shadow-[0_2px_8px_rgba(138,82,255,0.12)] focus-within:border-[#8a52ff]/65">
-                    <Sparkles className="ml-3 mt-2.5 h-4 w-4 shrink-0 text-[#b99cff]" />
-                    <input
-                      type="text"
-                      value={aiGraphPrompt}
-                      onChange={(event) => setAiGraphPrompt(event.target.value)}
-                      placeholder="Describe the knowledge graph you want AI to generate..."
-                      className="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm text-[#e8e3f0] outline-none placeholder:text-[#666c7d]"
-                      aria-label="AI graph prompt"
-                    />
-                    <button
-                      type="button"
-                      disabled={!aiGraphPrompt.trim()}
-                      className="m-1 rounded-md bg-[#8a52ff] px-4 text-xs font-bold text-white transition hover:bg-[#9a68ff] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Generate
-                    </button>
-                  </div>
-                )}
               </div>
 
-              {graphLayout === "radar" && (graphRelations.length > 0 ? (
+              {graphLayout === "radar" && (radarNodes.length > 0 ? (
                 <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#090c12]">
                   <svg
-                    viewBox="0 0 780 480"
-                    className="min-w-[680px] w-full"
+                    viewBox={`0 0 ${radarCanvasSize} ${radarCanvasSize}`}
+                    className="min-w-[720px] w-full"
                     role="img"
                     aria-label={`Knowledge graph for ${entity.name}`}
                   >
@@ -722,7 +1022,7 @@ export default function WikiEntity() {
                         <stop offset="0%" stopColor="#8d74ff" stopOpacity="0.09" />
                         <stop offset="100%" stopColor="#090c12" stopOpacity="0" />
                       </radialGradient>
-                      {graphRelations.map((relation) => {
+                      {radarEdges.filter((relation) => relation.directed).map((relation) => {
                         const color = relationColor(relation.color);
                         return (
                           <marker
@@ -741,34 +1041,106 @@ export default function WikiEntity() {
                       })}
                     </defs>
 
-                    <rect width="780" height="480" fill="url(#wiki-graph-background)" />
+                    <rect width={radarCanvasSize} height={radarCanvasSize} fill="url(#wiki-graph-background)" />
+                    {radarRingTypes.map((relationType) => {
+                      const radius = radarRingRadius.get(relationType) || radarFirstRingRadius;
+                      const ringNode = radarNodes.find((node) => node.relation_type === relationType);
+                      const color = relationColor(ringNode?.color ?? 0x8D74FF);
 
-                    {graphRelations.map((relation, index) => {
-                      const angle = -Math.PI / 2 + (index * Math.PI * 2) / graphRelations.length;
-                      const relatedX = 390 + Math.cos(angle) * 270;
-                      const relatedY = 240 + Math.sin(angle) * 165;
-                      const isOutgoing = relation.entity_1 === entity.entity_id;
-                      const lineStartX = relation.directed && !isOutgoing ? relatedX : 390;
-                      const lineStartY = relation.directed && !isOutgoing ? relatedY : 240;
-                      const lineEndX = relation.directed && !isOutgoing ? 390 : relatedX;
-                      const lineEndY = relation.directed && !isOutgoing ? 240 : relatedY;
+                      return (
+                        <circle
+                          key={`radar-ring-${relationType}`}
+                          aria-hidden="true"
+                          cx={radarCenter.x}
+                          cy={radarCenter.y}
+                          r={radius}
+                          fill="none"
+                          stroke={color}
+                          strokeOpacity="0.34"
+                          strokeWidth="1.5"
+                          strokeDasharray="4 7"
+                        />
+                      );
+                    })}
+
+                    {radarEdges.map((relation) => {
+                      const sourcePosition = radarNodePositions.get(relation.entity_1);
+                      const targetPosition = radarNodePositions.get(relation.entity_2);
+                      if (!sourcePosition || !targetPosition) return null;
+
+                      const sourceIsRoot = relation.entity_1 === Number(entityId);
+                      const targetIsRoot = relation.entity_2 === Number(entityId);
+                      const isExtendedRelation = !sourceIsRoot && !targetIsRoot;
+                      const connectionX = targetPosition.x - sourcePosition.x;
+                      const connectionY = targetPosition.y - sourcePosition.y;
+                      const connectionLength = Math.hypot(connectionX, connectionY) || 1;
+                      const perpendicularX = -connectionY / connectionLength;
+                      const perpendicularY = connectionX / connectionLength;
+                      const midpointX = (sourcePosition.x + targetPosition.x) / 2;
+                      const midpointY = (sourcePosition.y + targetPosition.y) / 2;
+                      const sameEndpointEdges = radarEdges.filter((candidate) => (
+                        Math.min(candidate.entity_1, candidate.entity_2) ===
+                          Math.min(relation.entity_1, relation.entity_2) &&
+                        Math.max(candidate.entity_1, candidate.entity_2) ===
+                          Math.max(relation.entity_1, relation.entity_2)
+                      ));
+                      const parallelIndex = sameEndpointEdges.findIndex(
+                        (candidate) => candidate.relation_id === relation.relation_id,
+                      );
+                      const parallelOffset =
+                        (parallelIndex - (sameEndpointEdges.length - 1) / 2) * 34;
+
+                      let curveOffsetX = perpendicularX * parallelOffset;
+                      let curveOffsetY = perpendicularY * parallelOffset;
+                      if (!sourceIsRoot && !targetIsRoot) {
+                        const awayFromRootX = midpointX - radarCenter.x;
+                        const awayFromRootY = midpointY - radarCenter.y;
+                        const awayLength = Math.hypot(awayFromRootX, awayFromRootY);
+
+                        if (awayLength > 1) {
+                          curveOffsetX += (awayFromRootX / awayLength) * 72;
+                          curveOffsetY += (awayFromRootY / awayLength) * 72;
+                        } else {
+                          const outwardSign = perpendicularX < 0 ? -1 : 1;
+                          curveOffsetX += perpendicularX * outwardSign * 82;
+                          curveOffsetY += perpendicularY * outwardSign * 82;
+                        }
+                      }
+
+                      const controlPoint = {
+                        x: midpointX + curveOffsetX,
+                        y: midpointY + curveOffsetY,
+                      };
+                      const lineStart = pointOnCircleEdge(
+                        sourcePosition.x,
+                        sourcePosition.y,
+                        controlPoint.x,
+                        controlPoint.y,
+                        sourceIsRoot ? radarRootRadius : radarNodeRadius,
+                      );
+                      const lineEnd = pointOnCircleEdge(
+                        targetPosition.x,
+                        targetPosition.y,
+                        controlPoint.x,
+                        controlPoint.y,
+                        targetIsRoot ? radarRootRadius : radarNodeRadius,
+                      );
                       const color = relationColor(relation.color);
                       const label = graphLabel(relation.relation_type, 18);
-                      const labelWidth = Math.max(54, label.length * 6.5 + 16);
-                      const labelX = (390 + relatedX) / 2;
-                      const labelY = (240 + relatedY) / 2;
+                      const labelWidth = Math.max(46, label.length * 6.5 + 12);
+                      const labelX = (lineStart.x + controlPoint.x * 2 + lineEnd.x) / 4;
+                      const labelY = (lineStart.y + controlPoint.y * 2 + lineEnd.y) / 4;
 
                       return (
                         <g key={`edge-${relation.relation_id}`}>
-                          <line
-                            x1={lineStartX}
-                            y1={lineStartY}
-                            x2={lineEndX}
-                            y2={lineEndY}
+                          <title>{`${relation.relation_type}${relation.directed ? " · directed" : ""}`}</title>
+                          <path
+                            d={`M ${lineStart.x} ${lineStart.y} Q ${controlPoint.x} ${controlPoint.y} ${lineEnd.x} ${lineEnd.y}`}
+                            fill="none"
                             stroke={color}
                             strokeOpacity="0.72"
                             strokeWidth="2"
-                            strokeDasharray={relation.directed ? undefined : "6 5"}
+                            strokeDasharray={isExtendedRelation ? "6 5" : undefined}
                             markerEnd={relation.directed ? `url(#wiki-graph-arrow-${relation.relation_id})` : undefined}
                           />
                           <rect
@@ -778,8 +1150,9 @@ export default function WikiEntity() {
                             height="20"
                             rx="10"
                             fill="#11151e"
+                            fillOpacity="0.38"
                             stroke={color}
-                            strokeOpacity="0.45"
+                            strokeOpacity="0.62"
                           />
                           <text
                             x={labelX}
@@ -795,21 +1168,21 @@ export default function WikiEntity() {
                       );
                     })}
 
-                    {graphRelations.map((relation, index) => {
-                      const angle = -Math.PI / 2 + (index * Math.PI * 2) / graphRelations.length;
-                      const x = 390 + Math.cos(angle) * 270;
-                      const y = 240 + Math.sin(angle) * 165;
-                      const color = relationColor(relation.color);
-                      const relatedUrl = `/worlds/${worldId}/entities/${relation.related_entity_id}/wiki${
+                    {radarNodes.map((node) => {
+                      const position = radarNodePositions.get(node.entity_id);
+                      if (!position) return null;
+                      const { x, y } = position;
+                      const color = relationColor(node.color);
+                      const relatedUrl = `/worlds/${worldId}/entities/${node.entity_id}/wiki${
                         versionQuery ? `?version=${encodeURIComponent(versionQuery)}` : ""
                       }`;
 
                       return (
                         <g
-                          key={`node-${relation.relation_id}`}
+                          key={`node-${node.entity_id}`}
                           role="link"
                           tabIndex={0}
-                          aria-label={`Open ${relation.related_entity_name}`}
+                          aria-label={`Open ${node.name}`}
                           className="cursor-pointer outline-none"
                           onClick={() => navigate(relatedUrl)}
                           onKeyDown={(event) => {
@@ -819,42 +1192,40 @@ export default function WikiEntity() {
                             }
                           }}
                         >
-                          <title>{relation.related_entity_name}</title>
-                          <rect
-                            x={x - 76}
-                            y={y - 29}
-                            width="152"
-                            height="58"
-                            rx="12"
+                          <title>{`${node.name} · ${node.relation_type} ring · ${node.hop_distance} hop${node.hop_distance === 1 ? "" : "s"} away`}</title>
+                          <circle
+                            cx={x}
+                            cy={y}
+                            r={radarNodeRadius}
                             fill="#151a24"
                             stroke={color}
                             strokeWidth="1.5"
                           />
-                          <circle cx={x - 53} cy={y} r="13" fill={color} fillOpacity="0.18" stroke={color} />
-                          <text x={x - 53} y={y + 4} textAnchor="middle" fill={color} fontSize="11" fontWeight="800">
-                            {relation.related_entity_name.charAt(0).toUpperCase()}
+                          <circle cx={x} cy={y - 15} r="11" fill={color} fillOpacity="0.18" stroke={color} />
+                          <text x={x} y={y - 11} textAnchor="middle" fill={color} fontSize="10" fontWeight="800">
+                            {node.name.charAt(0).toUpperCase()}
                           </text>
-                          <text x={x - 33} y={y - 2} fill="#f0edf5" fontSize="12" fontWeight="700">
-                            {graphLabel(relation.related_entity_name, 17)}
+                          <text x={x} y={y + 9} textAnchor="middle" fill="#f0edf5" fontSize="11" fontWeight="700">
+                            {graphLabel(node.name, 12)}
                           </text>
-                          <text x={x - 33} y={y + 14} fill="#858a9b" fontSize="9.5">
-                            {graphLabel(entityTypeLabel(relation.related_entity_type), 18)}
+                          <text x={x} y={y + 25} textAnchor="middle" fill="#858a9b" fontSize="9">
+                            {graphLabel(node.relation_type, 12)}
                           </text>
                         </g>
                       );
                     })}
 
                     <g>
-                      <rect x="302" y="205" width="176" height="70" rx="15" fill="#211b39" stroke="#9d86ff" strokeWidth="2" />
-                      <circle cx="330" cy="240" r="16" fill="#8d74ff" fillOpacity="0.24" stroke="#a995ff" />
-                      <text x="330" y="245" textAnchor="middle" fill="#d8ceff" fontSize="13" fontWeight="800">
+                      <circle cx={radarCenter.x} cy={radarCenter.y} r={radarRootRadius} fill="#211b39" stroke="#9d86ff" strokeWidth="2" />
+                      <circle cx={radarCenter.x} cy={radarCenter.y - 18} r="14" fill="#8d74ff" fillOpacity="0.24" stroke="#a995ff" />
+                      <text x={radarCenter.x} y={radarCenter.y - 13} textAnchor="middle" fill="#d8ceff" fontSize="12" fontWeight="800">
                         {entity.name.charAt(0).toUpperCase()}
                       </text>
-                      <text x="354" y="237" fill="#ffffff" fontSize="13" fontWeight="800">
-                        {graphLabel(entity.name, 17)}
+                      <text x={radarCenter.x} y={radarCenter.y + 12} textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="800">
+                        {graphLabel(entity.name, 14)}
                       </text>
-                      <text x="354" y="254" fill="#aaa0c8" fontSize="10">
-                        {graphLabel(entityTypeLabel(entity.entity_type), 18)}
+                      <text x={radarCenter.x} y={radarCenter.y + 30} textAnchor="middle" fill="#aaa0c8" fontSize="9.5">
+                        {graphLabel(entityTypeLabel(entity.entity_type), 14)}
                       </text>
                     </g>
                   </svg>
@@ -862,41 +1233,39 @@ export default function WikiEntity() {
               ) : (
                 <div className="rounded-lg border border-dashed border-white/10 bg-[#090c12] px-5 py-10 text-center">
                   <Network className="mx-auto h-9 w-9 text-[#626879]" />
-                  <p className="mt-3 text-sm font-semibold text-[#a6aaba]">No graph connections yet</p>
-                  <p className="mt-1 text-xs text-[#707687]">Add relations to build this entity&apos;s knowledge graph.</p>
+                  <p className="mt-3 text-sm font-semibold text-[#a6aaba]">
+                    {hasActiveGraphFilters ? "No connections match these filters" : "No graph connections yet"}
+                  </p>
+                  <p className="mt-1 text-xs text-[#707687]">
+                    {hasActiveGraphFilters
+                      ? "Reset the filters to show every documented connection."
+                      : "Add relations to build this entity's knowledge graph."}
+                  </p>
+                  {hasActiveGraphFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRelationTypes([]);
+                        setSelectedEntityTypes([]);
+                      }}
+                      className="mt-4 rounded-lg border border-[#8d74ff]/35 bg-[#8d74ff]/10 px-3 py-2 text-xs font-bold text-[#cfc5ff] hover:bg-[#8d74ff]/20"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                 </div>
               ))}
 
-              {graphLayout === "radar" && filteredGraphRelations.length > graphRelations.length && (
-                <p className="mt-3 text-center text-[11px] text-[#74798a]">
-                  Showing 10 of {filteredGraphRelations.length} connections for readability.
-                </p>
-              )}
-
-              {graphLayout === "ai" && (
-                <div className="flex min-h-80 items-center justify-center rounded-lg border border-dashed border-[#8d74ff]/25 bg-[#090c12] px-6 text-center">
-                  <div className="max-w-md">
-                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#8d74ff]/12 text-[#a995ff]">
-                      <Sparkles className="h-6 w-6" />
-                    </span>
-                    <h3 className="mt-4 text-base font-bold text-[#e5e1ec]">AI-generated graph</h3>
-                    <p className="mt-2 text-xs leading-5 text-[#7f8494]">
-                      Your AI graph is generating, it may cost some times, please wait.
-                    </p>
-                  </div>
-                </div>
-              )}
-
               {graphLayout === "tree" && (relationTreeLayout.length > 0 ? (
                 <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#090c12]">
-                  <div className="grid min-w-[760px] grid-cols-3 border-b border-white/[0.07] bg-white/[0.025] px-8 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.16em] text-[#74798a]">
+                  <div className="grid min-w-[880px] grid-cols-3 border-b border-white/[0.07] bg-white/[0.025] px-8 py-2.5 text-center text-[10px] font-bold uppercase tracking-[0.16em] text-[#74798a]">
                     <span>Current entity</span>
                     <span>Relation type</span>
                     <span>Related entity</span>
                   </div>
                   <svg
-                    viewBox={`0 0 920 ${relationTreeHeight}`}
-                    className="min-w-[760px] w-full"
+                    viewBox={`0 0 1120 ${relationTreeHeight}`}
+                    className="min-w-[880px] w-full"
                     role="img"
                     aria-label={`Relation tree for ${entity.name}`}
                   >
@@ -906,8 +1275,25 @@ export default function WikiEntity() {
                         <stop offset="50%" stopColor="#00b4d8" stopOpacity="0.025" />
                         <stop offset="100%" stopColor="#090c12" stopOpacity="0" />
                       </linearGradient>
+                      {treeDirectedEdges.map((relation) => {
+                          const color = relationColor(relation.color);
+                          return (
+                            <marker
+                              key={`tree-marker-${relation.relation_id}`}
+                              id={`wiki-tree-arrow-${relation.relation_id}`}
+                              viewBox="0 0 10 10"
+                              refX="9"
+                              refY="5"
+                              markerWidth="7"
+                              markerHeight="7"
+                              orient="auto-start-reverse"
+                            >
+                              <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
+                            </marker>
+                          );
+                        })}
                     </defs>
-                    <rect width="920" height={relationTreeHeight} fill="url(#wiki-relation-tree-background)" />
+                    <rect width="1120" height={relationTreeHeight} fill="url(#wiki-relation-tree-background)" />
 
                     {relationTreeLayout.map((group) => {
                       const groupColor = relationColor(group.relations[0].color);
@@ -923,17 +1309,80 @@ export default function WikiEntity() {
                           {group.relations.map((relation, index) => {
                             const entityY = group.entityPositions[index];
                             const color = relationColor(relation.color);
+                            const isOutgoing = relation.entity_1 === entity.entity_id;
+                            const arrowMarker = `url(#wiki-tree-arrow-${relation.relation_id})`;
                             return (
-                              <polyline
-                                key={`tree-line-${relation.relation_id}`}
-                                points={`545,${group.relationY} 616,${group.relationY} 616,${entityY} 685,${entityY}`}
-                                fill="none"
-                                stroke={color}
-                                strokeOpacity="0.62"
-                                strokeWidth="2"
-                              />
+                              <g key={`tree-line-${relation.relation_id}`}>
+                                <polyline
+                                  points={`545,${group.relationY} 616,${group.relationY} 616,${entityY}`}
+                                  fill="none"
+                                  stroke={color}
+                                  strokeOpacity="0.62"
+                                  strokeWidth="2"
+                                />
+                                <line
+                                  x1={isOutgoing || !relation.directed ? 616 : 685}
+                                  y1={entityY}
+                                  x2={isOutgoing || !relation.directed ? 685 : 616}
+                                  y2={entityY}
+                                  stroke={color}
+                                  strokeOpacity="0.62"
+                                  strokeWidth="2"
+                                  markerEnd={relation.directed ? arrowMarker : undefined}
+                                />
+                              </g>
                             );
                           })}
+                        </g>
+                      );
+                    })}
+
+                    {treeCrossEdges.map((relation, index) => {
+                      const sourceY = treeNodePositions.get(relation.entity_1);
+                      const targetY = treeNodePositions.get(relation.entity_2);
+                      if (sourceY === undefined || targetY === undefined) return null;
+
+                      const color = relationColor(relation.color);
+                      const routeX = 930 + (index % 5) * 18;
+                      const label = graphLabel(relation.relation_type, 14);
+                      const labelWidth = Math.max(52, label.length * 6 + 14);
+                      const labelX = routeX + 10 + labelWidth / 2;
+                      const labelY = (sourceY + targetY) / 2;
+
+                      return (
+                        <g key={`tree-cross-edge-${relation.relation_id}`}>
+                          <title>{relation.relation_type}</title>
+                          <path
+                            d={`M 885 ${sourceY} C ${routeX} ${sourceY}, ${routeX} ${targetY}, 885 ${targetY}`}
+                            fill="none"
+                            stroke={color}
+                            strokeOpacity="0.72"
+                            strokeWidth="2"
+                            strokeDasharray="6 5"
+                            markerEnd={relation.directed
+                              ? `url(#wiki-tree-arrow-${relation.relation_id})`
+                              : undefined}
+                          />
+                          <rect
+                            x={labelX - labelWidth / 2}
+                            y={labelY - 9}
+                            width={labelWidth}
+                            height="18"
+                            rx="9"
+                            fill="#11151e"
+                            stroke={color}
+                            strokeOpacity="0.5"
+                          />
+                          <text
+                            x={labelX}
+                            y={labelY + 3}
+                            textAnchor="middle"
+                            fill={color}
+                            fontSize="9"
+                            fontWeight="700"
+                          >
+                            {label}
+                          </text>
                         </g>
                       );
                     })}
@@ -1043,8 +1492,26 @@ export default function WikiEntity() {
               ) : (
                 <div className="rounded-lg border border-dashed border-white/10 bg-[#090c12] px-5 py-10 text-center">
                   <GitBranch className="mx-auto h-9 w-9 text-[#626879]" />
-                  <p className="mt-3 text-sm font-semibold text-[#a6aaba]">No documented relations</p>
-                  <p className="mt-1 text-xs text-[#707687]">New relationships will appear here as tree branches.</p>
+                  <p className="mt-3 text-sm font-semibold text-[#a6aaba]">
+                    {hasActiveGraphFilters ? "No connections match these filters" : "No documented relations"}
+                  </p>
+                  <p className="mt-1 text-xs text-[#707687]">
+                    {hasActiveGraphFilters
+                      ? "Reset the filters to show every documented connection."
+                      : "New relationships will appear here as tree branches."}
+                  </p>
+                  {hasActiveGraphFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRelationTypes([]);
+                        setSelectedEntityTypes([]);
+                      }}
+                      className="mt-4 rounded-lg border border-[#8d74ff]/35 bg-[#8d74ff]/10 px-3 py-2 text-xs font-bold text-[#cfc5ff] hover:bg-[#8d74ff]/20"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                 </div>
               ))}
             </section>

@@ -85,4 +85,7 @@ export interface ApiEntityRelation {
   entity_1_type?: string | null;
   entity_2_name?: string | null;
   entity_2_type?: string | null;
+  related_entity_id?: number;
+  related_entity_name?: string | null;
+  related_entity_type?: string | null;
 }

@@ -308,7 +308,17 @@ class SyncEntityRelationsTest(unittest.TestCase):
 
 class ListEntityRelationsTest(unittest.IsolatedAsyncioTestCase):
     async def test_lists_relations_at_latest_version(self):
-        rows = [{"relation_id": 9, "entity_1": 10, "entity_2": 20}]
+        rows = [
+            {
+                "relation_id": 9,
+                "entity_1": 10,
+                "entity_2": 20,
+                "entity_1_name": "Kimberly",
+                "entity_1_type": "character",
+                "entity_2_name": "The Citadel",
+                "entity_2_type": "location",
+            }
+        ]
         cursor = FakeCursor([ALLOWED, VERSION_3, rows])
         connection = FakeConnection(cursor)
         relations.database.get_db = lambda: connection
@@ -319,6 +329,9 @@ class ListEntityRelationsTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response["version"], 3)
         self.assertEqual(response["relations"], rows)
+        self.assertEqual(response["relations"][0]["related_entity_id"], 20)
+        self.assertEqual(response["relations"][0]["related_entity_name"], "The Citadel")
+        self.assertEqual(response["relations"][0]["related_entity_type"], "location")
 
         relation_query, params = cursor.queries[-1]
         self.assertIn("entity_1_blob.name AS entity_1_name", relation_query)
