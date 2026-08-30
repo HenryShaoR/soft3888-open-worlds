@@ -713,12 +713,18 @@ export default function ViewWorldPage() {
                 {world.name}
               </h1>
 
-              <div className="flex items-center gap-2 font-medium">
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-[11px] font-bold text-white shadow-sm">
+              <Link
+                to={`/users/${world.creator_id}`}
+                className="group/creator inline-flex w-fit items-center gap-2 rounded-full px-1 py-0.5 font-medium transition hover:bg-white/[0.06]"
+                title={`View ${creatorDisplayName}'s profile`}
+              >
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-[11px] font-bold text-white shadow-sm transition group-hover/creator:scale-110">
                   {creatorDisplayName.charAt(0).toUpperCase()}
                 </div>
-                <span className="text-[#e2deef]">by {creatorDisplayName}</span>
-              </div>
+                <span className="text-[#e2deef] group-hover/creator:text-white group-hover/creator:underline">
+                  by {creatorDisplayName}
+                </span>
+              </Link>
 
               {/* Tags Pills */}
               {tagsList.length > 0 && (
@@ -840,17 +846,21 @@ export default function ViewWorldPage() {
                 title="Realm Specifications"
                 icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
                 footer={
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md">
+                  <Link
+                    to={`/users/${world.creator_id}`}
+                    className="group/creator flex items-center gap-3 rounded-xl p-1 -m-1 transition hover:bg-white/[0.05]"
+                    title={`View ${creatorDisplayName}'s profile`}
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md transition group-hover/creator:scale-105">
                       {creatorDisplayName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-bold text-white">{creatorDisplayName}</span>
+                        <span className="truncate text-xs font-bold text-white group-hover/creator:underline">{creatorDisplayName}</span>
                       </div>
                       <p className="text-[11px] text-[#848796]">Realm Architect</p>
                     </div>
-                  </div>
+                  </Link>
                 }
               >
                 <SpecsRow

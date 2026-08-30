@@ -591,6 +591,52 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(params, expected_params)
 
+    async def test_get_worlds_for_one_creator_stays_access_gated(self):
+        """The exact call the creator profile page makes for a creator's realms."""
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        query_params = {
+            "creator_id": "7",
+            "order_by": '["updated_at"]',
+            "order": "desc",
+            "max_results": "120",
+        }
+        request = FakeRequest(user_id=3, query_params=query_params)
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        sql_query, params = cursor.queries[0]
+
+        self.assertIn("ORDER BY w.updated_at DESC", sql_query)
+        # A stranger browsing a creator's page must never be handed their
+        # private realms, so the listing stays behind can_view_world.
+        self.assertIn("WHERE can_view_world(w.world_id, %s)", sql_query)
+        self.assertIn("AND (%s = -1 OR w.creator_id = %s)", sql_query)
+
+        expected_params = (
+            3,       # viewer, for is_liked
+            3,       # viewer, for last_viewed_at
+            "",      # relevance keyword check
+            "",      # similarity name
+            "",      # similarity tags
+            3,       # viewer, for can_view_world
+            7,       # creator_id sentinel check
+            7,       # creator_id filter
+            "",      # keyword check
+            "",      # name ILIKE keyword
+            "",      # tag ILIKE keyword
+            "",      # genre check
+            "",      # genre filter
+            "[]",    # tags JSON
+            "[]",    # tags JSON
+            "[]",    # tags JSON matched against genre
+            120,     # max_results
+            0,       # offset default
+        )
+        self.assertEqual(params, expected_params)
+
     async def test_get_worlds_order_by_allowed_fields(self):
         allowed_fields = [
             "relevance",

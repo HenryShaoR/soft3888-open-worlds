@@ -373,6 +373,19 @@ export default function HomePage() {
     navigate("/worlds/new");
   }, [navigate, showToast, user?.user_id]);
 
+  // "My worlds" is the viewer's own creator page now, and a guest has none.
+  const handleViewMyWorlds = useCallback(() => {
+    if (!user?.user_id) {
+      showToast("You are not logged in", "warning", 6000, {
+        label: "Login",
+        onClick: () => navigate("/login"),
+      });
+      return;
+    }
+
+    navigate(`/users/${user?.user_id}`);
+  }, [navigate, showToast, user?.user_id]);
+
   const clearSearch = useCallback(() => {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("search");
@@ -509,7 +522,7 @@ export default function HomePage() {
             </p>
           </div>
           <button
-            onClick={() => navigate("/worlds/mine")}
+            onClick={handleViewMyWorlds}
             className="text-sm font-semibold text-[#9b67ff] hover:text-[#b996ff] transition-colors cursor-pointer"
           >
             View all my worlds
