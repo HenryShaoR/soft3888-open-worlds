@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import {
   AtSign,
   CalendarDays,
+  Compass,
   Lock,
   Pencil,
   Phone,
@@ -291,16 +293,30 @@ export default function ProfilePage() {
 
       <div className="relative mx-auto max-w-3xl px-6 pt-10 lg:px-8">
         {/* Identity header */}
-        <div className="mb-8 flex items-center gap-4 border-b border-white/[0.08] pb-8">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#4e89ff]/40 bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-2xl font-black text-white shadow-[0_8px_28px_rgba(59,114,222,0.35)]">
-            {initial}
+        <div className="mb-8 flex items-center justify-between gap-4 border-b border-white/[0.08] pb-8">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#4e89ff]/40 bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-2xl font-black text-white shadow-[0_8px_28px_rgba(59,114,222,0.35)]">
+              {initial}
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                {user?.username ?? "My Profile"}
+              </h1>
+              <p className="mt-1 truncate text-sm text-[#959aa9]">{user?.email}</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-              {user?.username ?? "My Profile"}
-            </h1>
-            <p className="mt-1 truncate text-sm text-[#959aa9]">{user?.email}</p>
-          </div>
+
+          {/* The public counterpart of this page: what everyone else sees. */}
+          {user?.user_id && (
+            <Link
+              to={`/users/${user.user_id}`}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.10] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:border-[#8d74ff]/50 hover:bg-white/[0.08] hover:text-white"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#b6a0ff]" />
+              <span className="hidden sm:inline">My creator profile</span>
+              <span className="sm:hidden">Profile</span>
+            </Link>
+          )}
         </div>
 
         <form onSubmit={handleSubmit}>

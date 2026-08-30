@@ -4,7 +4,7 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from database import database
+from database import database, resolve_image_url
 from utils.logger import log_endpoint
 from utils.session import GUEST_EMAIL, GUEST_USERNAME, require_session
 
@@ -282,3 +282,118 @@ async def update_current_user(request: Request):
         )
 
     return {"updated": True, "user": user}
+
+
+# Declared after /users/me so the literal path keeps winning the match.
+@router.get("/users/{user_id}")
+@log_endpoint
+@require_session
+async def get_public_profile(request: Request):
+    """The public face of a creator: who they are, and what their work adds up to.
+
+    Only the worlds the viewer is allowed to see are counted, so a private
+    realm cannot be inferred from a creator's totals.
+    """
+    viewer_id = request.state.user_id
+
+    try:
+        user_id = int(request.path_params["user_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid user ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT user_id,
+                       username,
+                       email,
+                       dob,
+                       created_at
+                FROM users
+                WHERE user_id = %s
+                    AND is_active = TRUE
+                    AND deleted_at IS NULL;
+                """,
+                (user_id,),
+            )
+            user = cursor.fetchone()
+
+            if not user:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "Unable to find the creator"},
+                )
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) AS world_count,
+                       COALESCE(SUM(w.views), 0) AS total_views,
+                       COALESCE(SUM((
+                           SELECT COUNT(*)
+                           FROM worlds_likes wl
+                           WHERE wl.world_id = w.world_id
+                       )), 0) AS total_likes,
+                       MAX(w.updated_at) AS last_active_at
+                FROM worlds w
+                WHERE w.creator_id = %s
+                  AND can_view_world(w.world_id, %s);
+                """,
+                (user_id, viewer_id),
+            )
+            stats = cursor.fetchone() or {}
+
+            # The page header borrows a cover from the creator's own work, so
+            # their best-received visible world is the one worth showing.
+            cursor.execute(
+                """
+                SELECT w.world_id AS cover_world_id,
+                       img.image_url,
+                       img.s3_key
+                FROM worlds w
+                INNER JOIN LATERAL (
+                    SELECT wb.image_hash
+                    FROM worlds_blobs wb
+                    WHERE wb.world_id = w.world_id
+                    ORDER BY wb.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                INNER JOIN images img ON img.image_hash = wb.image_hash
+                WHERE w.creator_id = %s
+                  AND can_view_world(w.world_id, %s)
+                ORDER BY (
+                             SELECT COUNT(*)
+                             FROM worlds_likes wl
+                             WHERE wl.world_id = w.world_id
+                         ) DESC,
+                         w.views DESC,
+                         w.created_at DESC
+                LIMIT 1;
+                """,
+                (user_id, viewer_id),
+            )
+            cover = cursor.fetchone()
+
+    profile = {
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "email": user["email"],
+        "dob": user["dob"],
+        "created_at": user["created_at"],
+        "is_self": viewer_id is not None and int(viewer_id) == user_id,
+        "world_count": int(stats.get("world_count") or 0),
+        "total_views": int(stats.get("total_views") or 0),
+        "total_likes": int(stats.get("total_likes") or 0),
+        "last_active_at": stats.get("last_active_at"),
+        "cover_world_id": cover["cover_world_id"] if cover else None,
+        "cover_image_url": (
+            resolve_image_url(cover.get("image_url"), cover.get("s3_key"))
+            if cover
+            else None
+        ),
+    }
+
+    return {"user": profile}

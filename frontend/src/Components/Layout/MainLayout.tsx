@@ -4,7 +4,6 @@ import { useAuth, useToast } from "../../Context";
 
 const SEARCHABLE_PATHS = new Set([
   "/home",
-  "/worlds/mine",
   "/worlds/liked",
   "/worlds/recent",
 ]);
@@ -92,6 +91,21 @@ export default function MainLayout({
     navigate("/login");
   };
 
+  // A creator's own page is where their worlds live now, and a guest has no
+  // such page, so they get the same nudge the create button gives.
+  const handleMyWorlds = () => {
+    if (!isAuthenticatedUser) {
+      showToast("You are not logged in", "warning", 6000, {
+        label: "Login",
+        onClick: () => navigate("/login"),
+      });
+      return;
+    }
+
+    setIsMobileMenuOpen(false);
+    navigate(`/users/${user?.userId}`);
+  };
+
   const handleCreateWorld = () => {
     if (!isAuthenticatedUser) {
       showToast("You are not logged in", "warning", 6000, {
@@ -108,12 +122,26 @@ export default function MainLayout({
     }
   };
 
-  const navItems = [
+  // A null destination means the entry needs an account: it renders as a button
+  // that asks the visitor to log in rather than a link into nowhere.
+  const navItems: { label: string; to: string | null }[] = [
     { label: "Explore", to: "/home" },
-    { label: "My Worlds", to: "/worlds/mine" },
+    { label: "My Worlds", to: isAuthenticatedUser ? `/users/${user?.userId}` : null },
     { label: "Liked", to: "/worlds/liked" },
     { label: "Recent", to: "/worlds/recent" },
   ];
+
+  const navLinkClass = (isActive: boolean) =>
+    `rounded-lg px-4 py-2 transition duration-150 ${
+      isActive ? "bg-white/[0.08] text-white" : "hover:bg-white/[0.06] hover:text-white"
+    }`;
+
+  const mobileNavLinkClass = (isActive: boolean) =>
+    `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${
+      isActive
+        ? "bg-white/[0.08] text-white"
+        : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
+    }`;
 
   const userInitial = user?.username
     ? user.username.charAt(0).toUpperCase()
@@ -139,22 +167,27 @@ export default function MainLayout({
 
             {/* Desktop Navigation Links */}
             <nav className="hidden items-center gap-1 text-sm font-semibold text-[#8e93a0] md:flex">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.label}
-                  to={item.to}
-                  end={item.to === "/home"}
-                  className={({ isActive }) =>
-                    `rounded-lg px-4 py-2 transition duration-150 ${
-                      isActive
-                        ? "bg-white/[0.08] text-white"
-                        : "hover:bg-white/[0.06] hover:text-white"
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
+              {navItems.map((item) =>
+                item.to ? (
+                  <NavLink
+                    key={item.label}
+                    to={item.to}
+                    end={item.to === "/home"}
+                    className={({ isActive }) => navLinkClass(isActive)}
+                  >
+                    {item.label}
+                  </NavLink>
+                ) : (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={handleMyWorlds}
+                    className={`cursor-pointer ${navLinkClass(false)}`}
+                  >
+                    {item.label}
+                  </button>
+                ),
+              )}
             </nav>
           </div>
 
@@ -246,12 +279,13 @@ export default function MainLayout({
                         >
                           My Profile
                         </Link>
-                        <Link
-                          to="/worlds/mine"
-                          className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
+                        <button
+                          type="button"
+                          onClick={handleMyWorlds}
+                          className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
                         >
                           My Worlds
-                        </Link>
+                        </button>
                       </div>
 
                       <div className="border-t border-white/[0.07] pt-1">
@@ -332,23 +366,28 @@ export default function MainLayout({
 
             {/* Mobile Navigation Links */}
             <div className="flex flex-col gap-1">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.label}
-                  to={item.to}
-                  end={item.to === "/home"}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className={({ isActive }) =>
-                    `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${
-                      isActive
-                        ? "bg-white/[0.08] text-white"
-                        : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
+              {navItems.map((item) =>
+                item.to ? (
+                  <NavLink
+                    key={item.label}
+                    to={item.to}
+                    end={item.to === "/home"}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={({ isActive }) => mobileNavLinkClass(isActive)}
+                  >
+                    {item.label}
+                  </NavLink>
+                ) : (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={handleMyWorlds}
+                    className={`cursor-pointer text-left ${mobileNavLinkClass(false)}`}
+                  >
+                    {item.label}
+                  </button>
+                ),
+              )}
             </div>
 
             <div className="mt-4 border-t border-white/[0.07] pt-3 sm:hidden">
