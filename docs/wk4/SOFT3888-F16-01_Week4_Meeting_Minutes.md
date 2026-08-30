@@ -15,7 +15,7 @@
 | **1**  | Ruiheng Shao | 540760716 | rsha0187 | Doomsayer |
 | **2**  | Yuchen Liu | 540671263 | yliu0603 | Owner |
 | **3**  | Fudong Chen | 540237920 | fche0907 |  |
-| **4**  | Chengye Li | 540016705 | chli0861 |  |
+| **4**  | Chengye Li | 540016705 | chli0861 | Software Researcher |
 | **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Tracker |
 | **6**  | Xiang Li | 530216124 | xili7505 | Customer Liasion |
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
@@ -30,14 +30,14 @@ Everyone automatically gets the roles of developer and tester
 | **1** | What has been completed?  | landing page and homepage | Approved and merged to main | Yuchen Liu | NA
 | **1** | What has been completed?  | Email system | All is approved and merged to main branch. | Fudong Chen | NA |
 | **1** | What has been completed?  | Toast notification and world creation | All is approved and merged to main branch. | Ruiheng Shao | NA |
-| **1** | What has been completed?  | Recommendation System | All is approved and merged to main branch. | Oscar Li | NA |
+| **1** | What has been completed?  | Recommendation System | All is approved and merged to main branch. | Chengye Li | NA |
 | **2** | What is in progress?  | UI improvement aross multiples pages and systems | still in progress, not merged to main | Xuhao, Jason , Tristen, Henry | updated UI for email, landing page and home page|
 | **3** | What is working well?  | We have well-utilised Agile and can deploy prototype on a weekly basis. | NA | All team members | NA |
 | **4** | What needs improvement?  | Team involvement |  |  |  |
 | **5** | Reminders  | NA | NA | NA | NA |
 | **6** | What needs to be completed before the next meeting?  | UI update | NA | Handled by multiple team member |NA  |
 | **6** | What needs to be completed before the next meeting?  | Guest Login | NA | Yuchen Liu | NA |
-| **6** | What needs to be completed before the next meeting?  | Entity operation | NA | not yet taken | NA |
+| **6** | What needs to be completed before the next meeting?  | Entity operation | NA | Chengye Li | NA |
 | **7** | **What’s Next** |  |  |  |  |
 | **…** | …..   |  |  |  |  |
 
@@ -68,7 +68,7 @@ NA
 1. Tristan implement the user profile page
 2. Xieyu added rate limit on endpoints
 3. Xuhao refractor the position of the toast
-4. Oscar finished the recommendation algorithm
+4. Chengye finished the recommendation algorithm
 5. Xuhao implement the landing page
 
 ### What’s Next
@@ -109,7 +109,7 @@ Finalise all operation on entity, and if have time we can start on generate rela
 ### What’s Next
 
 1. As a group, we should continue focus on presentation, including preparing script, continue rehearsing on the presentation.
-2. Owen will focus on Entity creation
+2. Chengye will focus on implementing Entity logics
 3. Li will focus on Entity deletion
 
 
@@ -177,11 +177,14 @@ NA
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** Responsible for implementing funtions related to Entities.
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- Applied entity creation
+- Applied recommandation engine
+- Working on the rest of the functions related to entities
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** None
 
 
 ## Xuhao Qiu (540254949)
