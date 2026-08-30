@@ -25,9 +25,10 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
 - [Users](#users)
   - [`GET /users/me`](#get-usersme)
   - [`PATCH /users/me`](#patch-usersme)
+  - [`GET /users/{user_id}`](#get-usersuser_id)
 - [Worlds](#worlds)
   - [`POST /worlds/new`](#post-worldsnew)
-  - [`GET /worlds/`](#get-worlds)
+  - [`GET /worlds`](#get-worlds)
   - [`GET /worlds/{world_id}`](#get-worldsworld_id)
   - [`GET /worlds/{world_id}/versions`](#get-worldsworld_idversions)
   - [`PATCH /worlds/{world_id}`](#patch-worldsworld_id)
@@ -210,8 +211,9 @@ type CodePurpose = "register" | "reset";
 | **Auth** | `POST` | [`/reset-password`](#post-reset-password) | No | Reset password using email verification code |
 | **Users** | `GET` | [`/users/me`](#get-usersme) | **Yes** | Fetch profile of the logged-in user |
 | **Users** | `PATCH` | [`/users/me`](#patch-usersme) | **Yes** | Update the logged-in user's editable profile fields |
+| **Users** | `GET` | [`/users/{user_id}`](#get-usersuser_id) | **Yes** | Fetch a creator's public profile and their visible-world totals |
 | **Worlds** | `POST` | [`/worlds/new`](#post-worldsnew) | **Yes** | Create a new world |
-| **Worlds** | `GET` | [`/worlds/`](#get-worlds) | **Yes** | Query and filter worlds (keyword, tags, genre, sort, pagination) |
+| **Worlds** | `GET` | [`/worlds`](#get-worlds) | **Yes** | Query and filter worlds (keyword, tags, genre, sort, pagination) |
 | **Worlds** | `GET` | [`/worlds/{world_id}`](#get-worldsworld_id) | **Yes** | Get world details by ID |
 | **Worlds** | `GET` | [`/worlds/{world_id}/versions`](#get-worldsworld_idversions) | **Yes** | Fetch full chronological version and changelog history for a world |
 | **Worlds** | `PATCH` | [`/worlds/{world_id}`](#patch-worldsworld_id) | **Yes** | Partially update an existing world (creator only) |
@@ -620,6 +622,80 @@ verification code. Sending it is rejected rather than silently ignored.
 
 ---
 
+### `GET /users/{user_id}`
+
+Retrieves the public profile of any creator, together with the totals and cover
+image that the creator profile page renders in its header.
+
+Every aggregate counts **only the worlds the requesting viewer is allowed to
+see** (`can_view_world`), so a creator's private realms can never be inferred
+from their totals. Use [`GET /worlds`](#get-worlds) with `creator_id` to list
+those same worlds.
+
+- **Authentication**: **Required** (`@require_session`) — guest sessions are accepted.
+- **Request Headers / Cookies**: `Cookie: access_token=<session_id>`
+
+#### Path Parameters
+
+| Parameter | Type | Notes |
+| :--- | :--- | :--- |
+| `user_id` | `number` | The creator's user ID. Must parse as an integer. |
+
+> **Route order**: this pattern is registered *after* `/users/me`, so the literal
+> path keeps winning the match and `me` is never read as a user ID.
+
+#### Responses
+
+- **`200 OK`**: Creator profile retrieved successfully.
+  ```typescript
+  {
+    user: {
+      user_id: 1,
+      username: "john_doe",
+      email: "john@example.com",
+      dob: "1999-05-04",              // null when the creator has not set one
+      created_at: "2026-08-01T12:00:00.000000Z",
+      is_self: false,                 // true when the viewer is this creator
+      world_count: 6,                 // worlds visible to this viewer
+      total_views: 380,               // summed across those worlds
+      total_likes: 4,                 // summed across those worlds
+      last_active_at: "2026-08-29T06:03:19.451380Z",  // newest world update, null if none
+      cover_world_id: 21,             // world the header image came from, null if none
+      cover_image_url: "https://..."  // resolved S3/data URL, null if none
+    }
+  }
+  ```
+
+  | Field | Notes |
+  | :--- | :--- |
+  | `is_self` | `true` only when the session user is this creator. Drives the owner-only controls (edit link, visibility filter). |
+  | `world_count` / `total_views` / `total_likes` | Aggregated over viewer-visible worlds only. A guest and the owner will see different numbers for a creator with private realms. |
+  | `last_active_at` | The most recent `updated_at` among those worlds; `null` when the creator has none. |
+  | `cover_world_id` / `cover_image_url` | Taken from the creator's most-liked visible world that has an image, breaking ties by views then recency. Both `null` when no such world exists. |
+
+- **`400 Bad Request`**: `user_id` is missing or is not an integer.
+  ```typescript
+  {
+    error: "Missing/invalid user ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: Missing or expired session cookie.
+  ```typescript
+  {
+    error: "Missing Access Token" // or "Invalid Access Token"
+  }
+  ```
+
+- **`404 Not Found`**: No such user, or the account is inactive or soft-deleted.
+  ```typescript
+  {
+    error: "Unable to find the creator"
+  }
+  ```
+
+---
+
 ## Worlds
 
 ### `POST /worlds/new`
@@ -692,7 +768,7 @@ Creates a new world entity. Automatically records world metadata in `worlds`, ge
 
 ---
 
-### `GET /worlds/`
+### `GET /worlds`
 
 Searches, filters, sorts, and paginates worlds using the latest version snapshot. Automatically enforces privacy visibility rules (public worlds, or private worlds where the requester is the creator or a collaborator). Calculates trigram keyword relevance across world names and tags, aggregates like counts, checks if the requesting user has liked each world (`is_liked`), and retrieves the latest version label.
 
@@ -715,13 +791,13 @@ Searches, filters, sorts, and paginates worlds using the latest version snapshot
 #### Example Requests
 
 - **Search by keyword & sort by relevance**:
-  `GET /worlds/?name=mystic&order_by=["relevance"]&order=desc`
+  `GET /worlds?name=mystic&order_by=["relevance"]&order=desc`
 - **Search by keyword & genre**:
-  `GET /worlds/?name=mystic&genre=Fantasy`
+  `GET /worlds?name=mystic&genre=Fantasy`
 - **Filter by tags & sort by most liked**:
-  `GET /worlds/?tags=["Magic","Adventure"]&order_by=["likes"]&order=desc`
+  `GET /worlds?tags=["Magic","Adventure"]&order_by=["likes"]&order=desc`
 - **Fetch creator's own worlds with pagination**:
-  `GET /worlds/?creator_id=1&offset=0&max_results=20`
+  `GET /worlds?creator_id=1&offset=0&max_results=20`
 
 #### Responses
 
