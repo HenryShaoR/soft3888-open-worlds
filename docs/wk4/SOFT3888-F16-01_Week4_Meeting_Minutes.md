@@ -23,7 +23,7 @@
 
 Everyone automatically gets the roles of developer and tester
 
-**Submission Date:** DD/MM/2026
+**Submission Date:** 30/08/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
@@ -148,11 +148,26 @@ Continue preparing for the upcoming presentation. But the overall goal for next 
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Complete entity viewing/editing/creation funtions
+- Deploy to servers
+- Store images in buckets instead of as base64 string
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+- Improved entity pages UI to keep them consistent with the world pages
+- Setup Azure Virtual Machine to host the backend
+- Setup Cloudflare Workers & Pages to host the frontend
+- Setup CI/CD pipelines for automated testing and delivery to the servers 
+- Setup domain DNS records to route to the servers
+- Setup SSL certificates for HTTPS communications
+- Setup Cloudflare R2 bucket to store images
+- Update image storing logics and schema to store images in the bucket and store the key
+
+**Blockers to Progress/Issues** 
+
+NA
 
 ## Yuchen Liu (540761263)
 
