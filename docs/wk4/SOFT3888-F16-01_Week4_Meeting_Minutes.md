@@ -183,11 +183,16 @@ NA
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**  
+- Implement the creator profile page
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**  
+- Implement the endpoint users/{user_id}
+- Implement the frontend creator profile page UI
+- Remove the wrold/mine endpoint
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues**  
+NA
 
 
 ## Chengye Li (540016705)
