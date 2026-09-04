@@ -153,7 +153,7 @@ export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMod
       params.set("recent", "true");
     }
 
-    fetch(`${API_URL}/worlds/?${params.toString()}`, {
+    fetch(`${API_URL}/worlds?${params.toString()}`, {
       credentials: "include",
       signal: controller.signal,
     })
