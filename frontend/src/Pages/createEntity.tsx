@@ -16,6 +16,7 @@ import {
   Link2,
   Compass,
   RefreshCw,
+  ChevronDown,
 } from "lucide-react";
 
 import { useToast } from "../Context";
@@ -35,6 +36,7 @@ import {
   normaliseEntityType,
   type ApiEntity,
   type ApiEntityRelation,
+  type PresetEntityType,
 } from "../Components/World/entityConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
@@ -42,6 +44,46 @@ const NAME_MAX = 120;
 const DESCRIPTION_MAX = 4000;
 const RELATION_TYPE_MAX = 80;
 const DEFAULT_RELATION_COLOR = "#8d74ff";
+const PRESET_ENTITY_TYPE_SET = new Set<string>(ENTITY_TYPES);
+
+const RELATION_TYPE_TEMPLATES: Record<string, string[]> = {
+  "character:character": ["ally of", "rival of", "mentor of", "family of", "serves with"],
+  "character:location": ["born in", "lives in", "rules over", "travels to", "guards"],
+  "character:faction": ["member of", "leads", "opposes", "allied with", "founded"],
+  "character:item": ["owns", "created", "seeks", "wields", "protects"],
+  "character:event": ["participated in", "caused", "witnessed", "remembered for", "was changed by"],
+  "character:concept": ["embodies", "believes in", "is cursed by", "studies", "rejects"],
+  "location:character": ["home of", "birthplace of", "ruled by", "visited by", "guarded by"],
+  "location:location": ["connected to", "borders", "hidden within", "capital of", "trade route to"],
+  "location:faction": ["controlled by", "home of", "contested by", "founded by", "protected by"],
+  "location:item": ["contains", "hides", "produces", "was built with", "is marked by"],
+  "location:event": ["site of", "destroyed during", "founded after", "changed by", "commemorates"],
+  "location:concept": ["symbolizes", "is shaped by", "forbidden by", "dedicated to", "known for"],
+  "faction:character": ["led by", "employs", "opposes", "recruited", "protects"],
+  "faction:location": ["controls", "occupies", "was founded in", "protects", "contests"],
+  "faction:faction": ["allied with", "at war with", "splintered from", "rules over", "trades with"],
+  "faction:item": ["owns", "created", "seeks", "guards", "uses"],
+  "faction:event": ["caused", "participated in", "formed during", "collapsed after", "commemorates"],
+  "faction:concept": ["follows", "opposes", "founded on", "protects", "spreads"],
+  "item:character": ["owned by", "created by", "sought by", "wielded by", "protected by"],
+  "item:location": ["stored in", "hidden in", "made in", "marks", "opens"],
+  "item:faction": ["owned by", "created by", "sought by", "guarded by", "used by"],
+  "item:item": ["paired with", "crafted from", "key to", "contains", "counterpart of"],
+  "item:event": ["created during", "lost in", "triggered", "recovered after", "commemorates"],
+  "item:concept": ["represents", "channels", "counters", "requires", "reveals"],
+  "event:character": ["involved", "was caused by", "was witnessed by", "changed", "is remembered by"],
+  "event:location": ["happened in", "destroyed", "founded", "changed", "is commemorated at"],
+  "event:faction": ["was caused by", "involved", "formed", "destroyed", "is commemorated by"],
+  "event:item": ["created", "destroyed", "revealed", "lost", "recovered"],
+  "event:event": ["preceded", "caused", "echoes", "happened alongside", "ended"],
+  "event:concept": ["introduced", "challenged", "proved", "ended", "was driven by"],
+  "concept:character": ["defines", "guides", "curses", "is studied by", "is rejected by"],
+  "concept:location": ["defines", "shapes", "forbids", "sanctifies", "is known in"],
+  "concept:faction": ["guides", "is opposed by", "founded", "is protected by", "is spread by"],
+  "concept:item": ["is represented by", "is channeled by", "is countered by", "powers", "is revealed by"],
+  "concept:event": ["was introduced by", "was challenged by", "was proven by", "ended with", "drove"],
+  "concept:concept": ["related to", "opposes", "contains", "evolved from", "balances"],
+};
 
 interface RelationDraft {
   key: string;
@@ -55,6 +97,11 @@ interface RelationDraft {
 
 function relationDraftKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `relation-${Date.now()}-${Math.random()}`;
+}
+
+function presetEntityType(value: string | null | undefined): PresetEntityType | null {
+  const normalised = normaliseEntityType(value || "");
+  return PRESET_ENTITY_TYPE_SET.has(normalised) ? normalised as PresetEntityType : null;
 }
 
 export default function CreateEntityPage() {
@@ -82,6 +129,7 @@ export default function CreateEntityPage() {
   const [availableEntities, setAvailableEntities] = useState<ApiEntity[]>([]);
   const [relations, setRelations] = useState<RelationDraft[]>([]);
   const [originalRelations, setOriginalRelations] = useState<RelationDraft[]>([]);
+  const [openRelationTemplates, setOpenRelationTemplates] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
@@ -566,6 +614,7 @@ export default function CreateEntityPage() {
   const isLoreValid = description.trim().length > 0;
   const isImageSelected = images.length > 0;
   const currentEntityDisplayName = name.trim() || originalEntity?.name || "Current entity";
+  const currentPresetEntityType = presetEntityType(currentComputedType);
 
   // Loading skeleton for Edit Mode
   if (isEditMode && isLoadingEntity) {
@@ -1018,10 +1067,17 @@ export default function CreateEntityPage() {
                       const relatedEntity = relatedEntityOptions.find(
                         (entity) => entity.entity_id === relation.other_entity_id
                       );
+                      const relatedPresetEntityType = presetEntityType(relatedEntity?.entity_type);
+                      const templateRelations =
+                        currentPresetEntityType && relatedPresetEntityType
+                          ? RELATION_TYPE_TEMPLATES[
+                              `${currentPresetEntityType}:${relatedPresetEntityType}`
+                            ] ?? []
+                          : [];
                       const triangleNode = (position: "left" | "right") => (
                         <span
                           className={`absolute top-1/2 h-0 w-0 -translate-y-1/2 ${
-                            position === "left" ? "left-0" : "right-0"
+                            position === "left" ? "-left-1.5" : "-right-1.5"
                           }`}
                           style={
                             position === "left"
@@ -1069,19 +1125,62 @@ export default function CreateEntityPage() {
                             </div>
 
                             <div className="flex flex-col items-center gap-2">
-                              <input
-                                type="text"
-                                value={relation.relation_type}
-                                maxLength={RELATION_TYPE_MAX}
-                                onChange={(event) =>
-                                  updateRelation(relation.key, {
-                                    relation_type: event.target.value,
-                                  })
-                                }
-                                placeholder="related to"
-                                aria-label={`Relation ${index + 1} type`}
-                                className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-center text-xs font-semibold text-white outline-none transition focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
-                              />
+                              <div className="relative w-full">
+                                <input
+                                  type="text"
+                                  value={relation.relation_type}
+                                  maxLength={RELATION_TYPE_MAX}
+                                  onChange={(event) =>
+                                    updateRelation(relation.key, {
+                                      relation_type: event.target.value,
+                                    })
+                                  }
+                                  placeholder={
+                                    templateRelations.length > 0
+                                      ? "Choose or type relation"
+                                      : "Enter custom relation"
+                                  }
+                                  aria-label={`Relation ${index + 1} type`}
+                                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 pr-9 text-center text-xs font-semibold text-white outline-none transition focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
+                                />
+
+                                {templateRelations.length > 0 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setOpenRelationTemplates((current) =>
+                                          current === relation.key ? null : relation.key
+                                        )
+                                      }
+                                      className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-xl text-[#9aa0b3] transition hover:text-white"
+                                      aria-label={`Show relation ${index + 1} templates`}
+                                    >
+                                      <ChevronDown className="h-4 w-4" />
+                                    </button>
+
+                                    {openRelationTemplates === relation.key && (
+                                      <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-20 overflow-hidden rounded-xl border border-white/10 bg-[#111520] shadow-2xl shadow-black/40">
+                                        {templateRelations.map((template) => (
+                                          <button
+                                            key={template}
+                                            type="button"
+                                            onClick={() => {
+                                              updateRelation(relation.key, {
+                                                relation_type: template,
+                                              });
+                                              setOpenRelationTemplates(null);
+                                            }}
+                                            className="block w-full px-3 py-2 text-left text-xs font-semibold text-[#d8dbe7] transition hover:bg-[#8d74ff]/20 hover:text-white"
+                                          >
+                                            {template}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                              </div>
 
                               <div
                                 className="relative h-9 w-full text-[#c8c0ff]"
@@ -1164,18 +1263,17 @@ export default function CreateEntityPage() {
                               type="button"
                               onClick={() =>
                                 updateRelation(relation.key, {
+                                  relation_id: undefined,
                                   directed: true,
                                   direction:
                                     relation.direction === "outgoing" ? "incoming" : "outgoing",
                                 })
                               }
-                              disabled={Boolean(relation.relation_id) || !relation.directed}
+                              disabled={!relation.directed}
                               className="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-semibold text-[#c4c8d6] transition hover:border-[#8d74ff]/40 hover:bg-[#8d74ff]/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                               title={
                                 !relation.directed
                                   ? "Reverse is only available for one-way relations."
-                                  : relation.relation_id
-                                  ? "Remove this relation and add it again to reverse linked endpoints."
                                   : "Reverse direction"
                               }
                             >
