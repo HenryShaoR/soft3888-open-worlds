@@ -4,6 +4,14 @@ from fastapi.responses import JSONResponse
 from database import database, resolve_image_url
 from endpoint.worlds import get_or_create_image_hash
 from endpoint.relations import read_entity_relations_payload, sync_entity_relations
+from utils.cache import (
+    delete_cache_pattern,
+    entity_key,
+    entity_pattern,
+    get_cache,
+    set_cache,
+    world_pattern,
+)
 from utils.logger import log_endpoint
 from utils.session import require_session
 
@@ -270,6 +278,8 @@ async def create_entity(request: Request):
             creator_username = user_row["username"] if user_row else None
             conn.commit()
 
+            delete_cache_pattern(world_pattern(world_id))
+
     return {
         "entity": {
             "entity_id": entity_id,
@@ -440,6 +450,11 @@ async def get_entity(request: Request):
     except (ValueError, TypeError):
         return JSONResponse(status_code=400, content={"error": "Invalid version"})
 
+    cache_k = entity_key(world_id, entity_id, requested_version, user_id)
+    cached_result = get_cache(cache_k)
+    if cached_result is not None:
+        return cached_result
+
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
@@ -478,7 +493,9 @@ async def get_entity(request: Request):
             content={"error": "Unable to find the entity"},
         )
 
-    return {"entity": entity, "version": version, "can_delete": can_delete}
+    result = {"entity": entity, "version": version, "can_delete": can_delete}
+    set_cache(cache_k, result)
+    return result
 
 
 @router.get("/worlds/{world_id}/entities/{entity_id}/versions")
@@ -714,6 +731,9 @@ async def update_entity(request: Request):
             updated = load_entity(cursor, world_id, entity_id, version)
             conn.commit()
 
+            delete_cache_pattern(entity_pattern(world_id, entity_id))
+            delete_cache_pattern(world_pattern(world_id))
+
     return {"entity": updated, "version": version}
 
 
@@ -836,5 +856,8 @@ async def delete_entity(request: Request):
                 (world_id,),
             )
             conn.commit()
+
+            delete_cache_pattern(entity_pattern(world_id, entity_id))
+            delete_cache_pattern(world_pattern(world_id))
 
     return {"success": True}

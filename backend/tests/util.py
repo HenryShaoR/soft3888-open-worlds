@@ -34,8 +34,20 @@ class FakeRedis:
     def from_url(cls, url: str) -> "FakeRedis":
         return cls()
 
-    def set(self, key: str, value: str) -> None:
+    def set(self, key: str, value: str, *args, **kwargs) -> None:
         pass
+
+    def get(self, key: str) -> None:
+        return None
+
+    def delete(self, *keys: str) -> int:
+        return 0
+
+    def keys(self, pattern: str = "*") -> list:
+        return []
+
+    def scan_iter(self, match: str = "*", count: int | None = None):
+        return iter(())
 
 
 fake_redis = types.ModuleType("redis")
@@ -182,6 +194,18 @@ class InMemoryRedis:
             return -2
         return self.expiries.get(key, -1)
 
+    def keys(self, pattern: str = "*") -> list[str]:
+        import fnmatch
+        self._sweep()
+        return [k for k in self.store if fnmatch.fnmatch(k, pattern)]
+
+    def scan_iter(self, match: str = "*", count: int | None = None):
+        import fnmatch
+        self._sweep()
+        for k in list(self.store):
+            if fnmatch.fnmatch(k, match):
+                yield k
+
     def pipeline(self) -> "InMemoryPipeline":
         return InMemoryPipeline(self)
 
@@ -262,6 +286,15 @@ fake_utils_rate_limiter.consume_email_rate_limit = lambda email: types.SimpleNam
 )
 fake_utils.rate_limiter = fake_utils_rate_limiter
 
+_cache_spec = importlib.util.spec_from_file_location(
+    "utils.cache",
+    os.path.join(BACKEND_DIR, "utils", "cache.py"),
+)
+fake_utils_cache = importlib.util.module_from_spec(_cache_spec)
+_cache_spec.loader.exec_module(fake_utils_cache)
+fake_utils.cache = fake_utils_cache
+sys.modules["utils.cache"] = fake_utils_cache
+
 
 @contextmanager
 def auth_dependency_fakes() -> Iterator[None]:
@@ -276,6 +309,7 @@ def auth_dependency_fakes() -> Iterator[None]:
         "utils.hashing": sys.modules.get("utils.hashing"),
         "utils.email_verifier": sys.modules.get("utils.email_verifier"),
         "utils.rate_limiter": sys.modules.get("utils.rate_limiter"),
+        "utils.cache": sys.modules.get("utils.cache"),
         "database": sys.modules.get("database"),
         "database.database": sys.modules.get("database.database"),
         "database.redis": sys.modules.get("database.redis"),
@@ -287,6 +321,9 @@ def auth_dependency_fakes() -> Iterator[None]:
         "endpoint.worlds": sys.modules.get("endpoint.worlds"),
     }
 
+    fake_database_redis.redis.store.clear()
+    fake_database_redis.redis.expiries.clear()
+
     sys.modules["db"] = fake_db
     sys.modules["logger"] = fake_logger
     sys.modules["utils"] = fake_utils
@@ -297,6 +334,7 @@ def auth_dependency_fakes() -> Iterator[None]:
     sys.modules["utils.hashing"] = fake_utils_hashing
     sys.modules["utils.email_verifier"] = fake_utils_email_verifier
     sys.modules["utils.rate_limiter"] = fake_utils_rate_limiter
+    sys.modules["utils.cache"] = fake_utils_cache
     sys.modules["database"] = fake_database_package
     sys.modules["database.database"] = fake_database
     sys.modules["database.redis"] = fake_database_redis
@@ -334,6 +372,7 @@ EMAIL_FAKE_MODULES = {
     "utils.email_templates": fake_utils_email_templates,
     "utils.email_verifier": fake_utils_email_verifier,
     "utils.rate_limiter": fake_utils_rate_limiter,
+    "utils.cache": fake_utils_cache,
     "database": fake_database_package,
     "database.redis": fake_database_redis,
     "database.s3": fake_database_s3,

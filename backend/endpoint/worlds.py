@@ -6,6 +6,16 @@ from fastapi.responses import JSONResponse
 
 from database import database, delete_image, resolve_image_url, store_image
 
+from utils.cache import (
+    WORLD_CACHE_TTL,
+    delete_cache_pattern,
+    entity_pattern,
+    get_cache,
+    set_cache,
+    user_pattern,
+    world_key,
+    world_pattern,
+)
 from utils.images import is_base64_image, process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
@@ -176,6 +186,9 @@ async def create_world(request: Request):
         "is_private": world_blob["is_private"],
     }
 
+    if user_id:
+        delete_cache_pattern(user_pattern(user_id))
+
     return {"world": combined_world}
 
 
@@ -195,6 +208,11 @@ async def get_world(request: Request):
         )
 
     target_version_param = request.query_params.get("version")
+
+    cache_k = world_key(world_id, target_version_param, user_id)
+    cached_world = get_cache(cache_k)
+    if cached_world is not None:
+        return {"world": cached_world}
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -392,6 +410,7 @@ async def get_world(request: Request):
             world["image_url"] = resolve_image_url(world.get("image_url"), world.get("s3_key"))
             world.pop("s3_key", None)
 
+    set_cache(cache_k, world, ttl=WORLD_CACHE_TTL)
     return {"world": world}
 
 
@@ -580,6 +599,11 @@ async def delete_world(request: Request):
                 )
 
             conn.commit()
+
+            delete_cache_pattern(world_pattern(world_id))
+            delete_cache_pattern(entity_pattern(world_id))
+            if user_id:
+                delete_cache_pattern(user_pattern(user_id))
 
             # 4. Remove released S3 objects
             for img in releasable_images:
@@ -864,6 +888,10 @@ async def patch_world(request: Request):
             )
             updated_world_meta = cursor.fetchone()
             conn.commit()
+
+            delete_cache_pattern(world_pattern(world_id))
+            if user_id:
+                delete_cache_pattern(user_pattern(user_id))
 
     return {
         "world": {
@@ -1280,6 +1308,8 @@ async def toggle_like_world(request: Request):
             like_count = cursor.fetchone()["count"]
             conn.commit()
 
+            delete_cache_pattern(world_pattern(world_id))
+
     return {"liked": is_liked, "likes": like_count}
 
 
@@ -1443,5 +1473,7 @@ async def name_current_version(request: Request):
                 (world_id,),
             )
             conn.commit()
+
+            delete_cache_pattern(world_pattern(world_id))
 
     return {"saved": named, "working": next_working}
