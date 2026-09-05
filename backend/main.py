@@ -7,7 +7,6 @@ from redis import Redis
 from endpoint.auth import router as auth_router
 from endpoint.users import router as users_router
 from endpoint.worlds import router as worlds_router
-from endpoint.images import router as images_router
 from endpoint.entities import router as entities_router
 from endpoint.relations import router as relations_router
 from database import database, redis
@@ -36,9 +35,9 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(worlds_router)
-app.include_router(images_router)
 app.include_router(entities_router)
 app.include_router(relations_router)
+
 
 @app.get("/health")
 @log_endpoint

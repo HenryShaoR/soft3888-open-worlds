@@ -44,6 +44,25 @@ interface ApiWorldData {
   relevance: number;
 }
 
+interface ApiDashboardProfile {
+  user_id: number;
+  world_count?: number | null;
+  total_views?: number | null;
+  total_likes?: number | null;
+}
+
+interface DashboardStats {
+  userId: string;
+  worlds: number;
+  views: number;
+  likes: number;
+}
+
+interface DashboardFailure {
+  userId: string;
+  message: string;
+}
+
 const SORT_PRESETS = [
   "All",
   "For You",
@@ -101,6 +120,12 @@ const formatViewCount = (views: number) => {
   }
   return `${views}`;
 };
+
+const formatDashboardCount = (value: number) =>
+  new Intl.NumberFormat("en", {
+    notation: value >= 1_000 ? "compact" : "standard",
+    maximumFractionDigits: 1,
+  }).format(value);
 
 const formatWorld = (world: ApiWorldData): WorldItem => ({
   id: String(world.world_id),
@@ -293,6 +318,8 @@ export default function HomePage() {
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false);
   const [allWorlds, setAllWorlds] = useState<WorldItem[]>([]);
   const [myWorlds, setMyWorlds] = useState<WorldItem[]>([]);
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
+  const [dashboardFailure, setDashboardFailure] = useState<DashboardFailure | null>(null);
   // Grows as responses arrive and never shrinks: filtering by one tag narrows
   // the results, and the dropdown must not narrow with them or there would be
   // no way back to the other tags.
@@ -338,10 +365,38 @@ export default function HomePage() {
 
   const isLoadingAllWorlds = loadedExploreQuery !== exploreQuery;
 
-  // FIXME: use /users/{userId}/world-count
-  const activeWorldsCount = useMemo(
-    () => myWorlds.filter((w: WorldItem) => w.creatorId === user?.user_id).length,
-    [myWorlds, user?.user_id],
+  const hasCreatorDashboard = Boolean(user?.user_id) && !user?.is_guest;
+  const dashboardUserId = hasCreatorDashboard ? String(user?.user_id) : null;
+  const currentDashboardStats =
+    dashboardStats?.userId === dashboardUserId ? dashboardStats : null;
+  const dashboardError =
+    dashboardFailure?.userId === dashboardUserId ? dashboardFailure.message : null;
+  const isLoadingDashboard = Boolean(
+    dashboardUserId && !currentDashboardStats && !dashboardError,
+  );
+
+  const dashboardCards = useMemo(
+    () => [
+      {
+        value: currentDashboardStats
+          ? formatDashboardCount(currentDashboardStats.worlds)
+          : "—",
+        label: "Worlds",
+      },
+      {
+        value: currentDashboardStats
+          ? formatDashboardCount(currentDashboardStats.views)
+          : "—",
+        label: "Total Views",
+      },
+      {
+        value: currentDashboardStats
+          ? formatDashboardCount(currentDashboardStats.likes)
+          : "—",
+        label: "Likes Earned",
+      },
+    ],
+    [currentDashboardStats],
   );
 
   // Close tag dropdown on outside click
@@ -361,6 +416,56 @@ export default function HomePage() {
     }
   }, [isLoading, user, navigate]);
 
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!hasCreatorDashboard || !user?.user_id) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const requestedUserId = String(user.user_id);
+
+    fetch(`${API_URL}/users/${user.user_id}`, {
+      credentials: "include",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "Dashboard statistics could not be loaded.");
+        }
+        return data;
+      })
+      .then((data) => {
+        const profile = data.user as ApiDashboardProfile | undefined;
+        if (!profile || String(profile.user_id) !== String(user.user_id)) {
+          throw new Error("Dashboard statistics could not be loaded.");
+        }
+
+        setDashboardStats({
+          userId: requestedUserId,
+          worlds: Number(profile.world_count) || 0,
+          views: Number(profile.total_views) || 0,
+          likes: Number(profile.total_likes) || 0,
+        });
+        setDashboardFailure(null);
+      })
+      .catch((requestError: unknown) => {
+        if (requestError instanceof DOMException && requestError.name === "AbortError") return;
+        console.error("Failed to load dashboard statistics:", requestError);
+        setDashboardFailure({
+          userId: requestedUserId,
+          message:
+            requestError instanceof Error
+              ? requestError.message
+              : "Dashboard statistics could not be loaded.",
+        });
+      });
+
+    return () => controller.abort();
+  }, [API_URL, hasCreatorDashboard, isLoading, user?.user_id]);
+
   const handleCreateWorld = useCallback(() => {
     if (!user?.user_id) {
       showToast("You are not logged in", "warning", 6000, {
@@ -371,6 +476,19 @@ export default function HomePage() {
     }
 
     navigate("/worlds/new");
+  }, [navigate, showToast, user?.user_id]);
+
+  // "My worlds" is the viewer's own creator page now, and a guest has none.
+  const handleViewMyWorlds = useCallback(() => {
+    if (!user?.user_id) {
+      showToast("You are not logged in", "warning", 6000, {
+        label: "Login",
+        onClick: () => navigate("/login"),
+      });
+      return;
+    }
+
+    navigate(`/users/${user?.user_id}`);
   }, [navigate, showToast, user?.user_id]);
 
   const clearSearch = useCallback(() => {
@@ -468,26 +586,41 @@ export default function HomePage() {
               Good evening, {user?.username ?? (user?.user_id ? `User #${user.user_id}` : "Creator")}!
             </h1>
             <p className="mt-4 text-base text-[#aaa9bb]">
-              You have{" "}
-              <span className="font-semibold text-[#b59cff]">
-                {activeWorldsCount} worlds
-              </span>{" "}
-              active and{" "}
-              <span className="font-semibold text-[#54d8e4]">
-                5 new contributions
-              </span>{" "}
-              since your last visit.
+              {isLoadingDashboard ? (
+                "Loading your creator dashboard…"
+              ) : currentDashboardStats ? (
+                <>
+                  Your creations have earned{" "}
+                  <span className="font-semibold text-[#b59cff]">
+                    {formatDashboardCount(currentDashboardStats.likes)} likes
+                  </span>{" "}
+                  and{" "}
+                  <span className="font-semibold text-[#54d8e4]">
+                    {formatDashboardCount(currentDashboardStats.views)} views
+                  </span>.
+                </>
+              ) : dashboardError ? (
+                "Your dashboard statistics are temporarily unavailable."
+              ) : (
+                "Sign in to see statistics for your creations."
+              )}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-6 text-center sm:gap-10">
-            {[
-              ["124", "Wiki Pages"],
-              ["52", "Contributors"],
-              ["318", "Likes Earned"],
-            ].map(([value, label]) => (
-              <div key={label}>
-                <div className="text-3xl font-bold text-white">{value}</div>
+          <div
+            className="grid grid-cols-3 gap-6 text-center sm:gap-10"
+            aria-busy={isLoadingDashboard}
+            aria-live="polite"
+          >
+            {dashboardCards.map(({ value, label }) => (
+              <div key={label} title={dashboardError || undefined}>
+                <div
+                  className={`text-3xl font-bold text-white ${
+                    isLoadingDashboard ? "animate-pulse text-white/45" : ""
+                  }`}
+                >
+                  {value}
+                </div>
                 <div className="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#777b89]">
                   {label}
                 </div>
@@ -509,7 +642,7 @@ export default function HomePage() {
             </p>
           </div>
           <button
-            onClick={() => navigate("/worlds/mine")}
+            onClick={handleViewMyWorlds}
             className="text-sm font-semibold text-[#9b67ff] hover:text-[#b996ff] transition-colors cursor-pointer"
           >
             View all my worlds

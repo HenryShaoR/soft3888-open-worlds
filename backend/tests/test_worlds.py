@@ -78,7 +78,10 @@ class FakeCursor:
         return self.returned_world
 
     def fetchall(self) -> list[dict[str, Any]]:
+        if self.fetch_results and isinstance(self.fetch_results[0], list):
+            return self.fetch_results.pop(0)
         return self.returned_worlds
+
 
     def __enter__(self) -> "FakeCursor":
         return self
@@ -137,7 +140,7 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "description": "# Lore",
             "genre": "Fantasy",
             "tags": ["Fantasy", "Magic"],
-            "image_url": "data:image/webp;base64,abc",
+            "image_url": "https://example.com/aethelgard.webp",
             "is_private": False,
         }
         request = FakeRequest(payload=payload, user_id=1)
@@ -158,9 +161,10 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "genre": "Fantasy",
             "tags": ["Fantasy", "Magic"],
             "image_hash": "hash_abc",
-            "image_url": "data:image/webp;base64,abc",
+            "image_url": "https://example.com/aethelgard.webp",
             "is_private": False,
         }
+
         self.assertEqual(response, {"world": expected_world})
         self.assertEqual(len(cursor.queries), 4)  # images, worlds, versions, worlds_blobs
         self.assertIn("INSERT INTO images", cursor.queries[0][0])
@@ -587,6 +591,52 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(params, expected_params)
 
+    async def test_get_worlds_for_one_creator_stays_access_gated(self):
+        """The exact call the creator profile page makes for a creator's realms."""
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        query_params = {
+            "creator_id": "7",
+            "order_by": '["updated_at"]',
+            "order": "desc",
+            "max_results": "120",
+        }
+        request = FakeRequest(user_id=3, query_params=query_params)
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        sql_query, params = cursor.queries[0]
+
+        self.assertIn("ORDER BY w.updated_at DESC", sql_query)
+        # A stranger browsing a creator's page must never be handed their
+        # private realms, so the listing stays behind can_view_world.
+        self.assertIn("WHERE can_view_world(w.world_id, %s)", sql_query)
+        self.assertIn("AND (%s = -1 OR w.creator_id = %s)", sql_query)
+
+        expected_params = (
+            3,       # viewer, for is_liked
+            3,       # viewer, for last_viewed_at
+            "",      # relevance keyword check
+            "",      # similarity name
+            "",      # similarity tags
+            3,       # viewer, for can_view_world
+            7,       # creator_id sentinel check
+            7,       # creator_id filter
+            "",      # keyword check
+            "",      # name ILIKE keyword
+            "",      # tag ILIKE keyword
+            "",      # genre check
+            "",      # genre filter
+            "[]",    # tags JSON
+            "[]",    # tags JSON
+            "[]",    # tags JSON matched against genre
+            120,     # max_results
+            0,       # offset default
+        )
+        self.assertEqual(params, expected_params)
+
     async def test_get_worlds_order_by_allowed_fields(self):
         allowed_fields = [
             "relevance",
@@ -746,7 +796,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
 class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_delete_world_success(self):
-        cursor = FakeCursor(returned_world={"creator_id": 1})
+        cursor = FakeCursor(fetch_results=[{"creator_id": 1, "can_delete": True}, []])
         connection = FakeConnection(cursor)
         request = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -754,16 +804,41 @@ class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             response = await worlds.delete_world(request=request)
 
         self.assertEqual(response, {"success": True})
-        self.assertEqual(len(cursor.queries), 2)
+        self.assertEqual(len(cursor.queries), 3)
 
         select_query, select_params = cursor.queries[0]
         self.assertIn("SELECT can_delete_world", select_query)
         self.assertEqual(select_params, (1, 42))
 
-        delete_query, delete_params = cursor.queries[1]
+        images_query, _ = cursor.queries[1]
+        self.assertIn("WITH world_images AS", images_query)
+
+        delete_query, delete_params = cursor.queries[2]
         self.assertIn("DELETE FROM worlds", delete_query)
         self.assertEqual(delete_params, (42,))
         self.assertEqual(connection.commit_count, 1)
+
+    async def test_delete_world_releases_orphan_images(self):
+        orphan_image = {"image_hash": "hash_only_used_by_this_world", "s3_key": "images/hash1.webp"}
+        cursor = FakeCursor(fetch_results=[
+            {"creator_id": 1, "can_delete": True},
+            [orphan_image],
+        ])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection), \
+             patch.object(worlds, "delete_image") as mock_delete_image:
+            response = await worlds.delete_world(request=request)
+
+        self.assertEqual(response, {"success": True})
+        self.assertEqual(len(cursor.queries), 4)
+
+        delete_imgs_query, delete_imgs_params = cursor.queries[3]
+        self.assertIn("DELETE FROM images", delete_imgs_query)
+        self.assertEqual(delete_imgs_params, (["hash_only_used_by_this_world"],))
+        mock_delete_image.assert_called_once_with("images/hash1.webp")
+
 
     async def test_delete_world_returns_401_for_guest_user(self):
         request = FakeRequest(user_id=None, path_params={"world_id": "42"})

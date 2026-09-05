@@ -6,3 +6,4 @@ psycopg[binary]
 psycopg_pool
 Pillow
 python-multipart
+boto3
