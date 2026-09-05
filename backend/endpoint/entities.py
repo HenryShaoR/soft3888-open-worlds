@@ -453,6 +453,22 @@ async def get_entity(request: Request):
     cache_k = entity_key(world_id, entity_id, requested_version, user_id)
     cached_result = get_cache(cache_k)
     if cached_result is not None:
+        # Authorisation is re-checked rather than trusted from the entry, so a
+        # viewer who has since lost access is refused straight away instead of
+        # when the entry happens to expire.
+        with database.get_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id)
+                )
+                permission = cursor.fetchone()
+
+        if not permission or not permission.get("allowed"):
+            return JSONResponse(
+                status_code=403,
+                content={"error": "You are not authorized to access this world"},
+            )
+
         return cached_result
 
     with database.get_db() as conn:

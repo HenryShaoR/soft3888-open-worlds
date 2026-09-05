@@ -210,8 +210,24 @@ async def get_world(request: Request):
     target_version_param = request.query_params.get("version")
 
     cache_k = world_key(world_id, target_version_param, user_id)
-    cached_world = get_cache(cache_k)
+    cached_world = get_cache(cache_k, ttl=WORLD_CACHE_TTL)
     if cached_world is not None:
+        # Authorisation is re-checked rather than trusted from the entry, so a
+        # viewer who has since lost access is refused straight away instead of
+        # when the entry happens to expire.
+        with database.get_db() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT can_view_world(%s, %s) AS can_view;", (world_id, user_id)
+                )
+                permission = cursor.fetchone()
+
+        if not permission or not permission.get("can_view"):
+            return JSONResponse(
+                status_code=403,
+                content={"error": "You are not authorized to access this world"},
+            )
+
         return {"world": cached_world}
 
     with database.get_db() as conn:
@@ -890,6 +906,7 @@ async def patch_world(request: Request):
             conn.commit()
 
             delete_cache_pattern(world_pattern(world_id))
+            delete_cache_pattern(entity_pattern(world_id))
             if user_id:
                 delete_cache_pattern(user_pattern(user_id))
 
@@ -1309,6 +1326,7 @@ async def toggle_like_world(request: Request):
             conn.commit()
 
             delete_cache_pattern(world_pattern(world_id))
+            delete_cache_pattern(entity_pattern(world_id))
 
     return {"liked": is_liked, "likes": like_count}
 
@@ -1475,5 +1493,6 @@ async def name_current_version(request: Request):
             conn.commit()
 
             delete_cache_pattern(world_pattern(world_id))
+            delete_cache_pattern(entity_pattern(world_id))
 
     return {"saved": named, "working": next_working}

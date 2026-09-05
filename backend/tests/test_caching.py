@@ -114,6 +114,25 @@ class TestCacheUtilities(unittest.TestCase):
     def test_get_cache_miss_returns_none(self):
         self.assertIsNone(cache.get_cache("nonexistent:key"))
 
+    def test_an_entry_lives_for_a_day(self):
+        cache.set_cache("k", {"a": 1})
+
+        self.assertEqual(self.redis.ttl("k"), cache.DEFAULT_CACHE_TTL)
+
+    def test_a_hit_pushes_the_expiry_back(self):
+        """Expiry follows inactivity, not age: a busy entry must not fall out."""
+        cache.set_cache("k", {"a": 1})
+        self.redis.advance(cache.DEFAULT_CACHE_TTL - 10)
+
+        self.assertIsNotNone(cache.get_cache("k"))
+        self.assertEqual(self.redis.ttl("k"), cache.DEFAULT_CACHE_TTL)
+
+    def test_an_untouched_entry_falls_out(self):
+        cache.set_cache("k", {"a": 1})
+        self.redis.advance(cache.DEFAULT_CACHE_TTL + 1)
+
+        self.assertIsNone(cache.get_cache("k"))
+
     def test_set_cache_and_get_cache_roundtrip(self):
         data = {
             "name": "Test Item",
@@ -296,12 +315,29 @@ class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
         k = cache.world_key(42, None, 1)
         self.assertIsNotNone(cache.get_cache(k))
 
-        # Second request: Cache hit -> does not hit database
+        # Second request: served from cache, so the world itself is not re-read.
+        # The one remaining query is the authorisation re-check, which is
+        # deliberately never cached.
         cursor.queries.clear()
         with patch.object(worlds.database, "get_db", return_value=conn):
             resp2 = await worlds.get_world(request=req)
         self.assertEqual(resp2["world"]["name"], "Narnia")
-        self.assertEqual(len(cursor.queries), 0)
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertIn("can_view_world", cursor.queries[0][0])
+
+    async def test_a_cache_hit_still_checks_authorisation(self):
+        """A viewer who has lost access must be refused at once, not when the
+        entry expires: worlds turn private and collaborators get removed."""
+        cache.set_cache(cache.world_key(42, None, 1), {"name": "Narnia"})
+
+        cursor = FakeCursor(user=None, results=[{"can_view": False}])
+        conn = FakeConnection(cursor)
+        req = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            response = await worlds.get_world(request=req)
+
+        self.assertEqual(response.status_code, 403)
 
     async def test_like_world_invalidates_world_cache(self):
         # Set dummy world cache
@@ -362,6 +398,7 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
                 entity_row,         # load_entity
                 [],                 # entity_images
                 {"allowed": True},  # can_delete_entity
+                {"allowed": True},  # can_view_entity, re-checked on the cache hit
             ],
         )
         conn = FakeConnection(cursor)
@@ -377,12 +414,27 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
         k = cache.entity_key(42, 99, None, 1)
         self.assertIsNotNone(cache.get_cache(k))
 
-        # Second request: Cache hit -> skips DB
+        # Second request: served from cache, so the entity itself is not
+        # re-read. The one remaining query is the authorisation re-check, which
+        # is deliberately never cached.
         cursor.queries.clear()
         with patch.object(entities.database, "get_db", return_value=conn):
             resp2 = await entities.get_entity(request=req)
         self.assertEqual(resp2["entity"]["name"], "Excalibur")
-        self.assertEqual(len(cursor.queries), 0)
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertIn("can_view_entity", cursor.queries[0][0])
+
+    async def test_a_cached_entity_still_checks_authorisation(self):
+        cache.set_cache(cache.entity_key(42, 99, None, 1), {"entity": {"name": "Excalibur"}})
+
+        cursor = FakeCursor(user=None, results=[{"allowed": False}])
+        conn = FakeConnection(cursor)
+        req = FakeRequest(user_id=1, path_params={"world_id": "42", "entity_id": "99"})
+
+        with patch.object(entities.database, "get_db", return_value=conn):
+            response = await entities.get_entity(request=req)
+
+        self.assertEqual(response.status_code, 403)
 
     async def test_delete_entity_invalidates_cache(self):
         # Populate entity and world cache

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from database import database
+from utils.cache import delete_cache_pattern, entity_pattern, world_pattern
 from utils.logger import log_endpoint
 from utils.session import require_session
 
@@ -698,6 +699,9 @@ async def update_relation(request: Request):
 
             updated = load_relation(cursor, world_id, relation_id, version)
 
+    delete_cache_pattern(world_pattern(world_id))
+    delete_cache_pattern(entity_pattern(world_id))
+
     return {"relation": updated, "version": version}
 
 
@@ -782,6 +786,9 @@ async def delete_relation(request: Request):
                 (world_id,),
             )
             conn.commit()
+
+    delete_cache_pattern(world_pattern(world_id))
+    delete_cache_pattern(entity_pattern(world_id))
 
     return {"success": True}
 
@@ -915,6 +922,9 @@ async def create_relation(request: Request):
                 (world_id,),
             )
             conn.commit()
+
+    delete_cache_pattern(world_pattern(world_id))
+    delete_cache_pattern(entity_pattern(world_id))
 
     return {
         "relation": {
