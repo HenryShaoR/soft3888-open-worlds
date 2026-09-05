@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  ArrowUpRight,
   BookOpen,
   Check,
   ChevronLeft,
@@ -202,6 +203,9 @@ function relationColor(value: number) {
   return `#${safeValue.toString(16).padStart(6, "0")}`;
 }
 
+const GRAPH_CARD_WIDTH = 268;
+const GRAPH_CARD_MIN_SPACE_ABOVE = 210;
+
 function graphLabel(value: string, maxLength = 22) {
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
@@ -268,6 +272,14 @@ export default function WikiEntity() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const articleRef = useRef<HTMLDivElement>(null);
+  const graphWrapperRef = useRef<HTMLDivElement>(null);
+  const graphSvgRef = useRef<SVGSVGElement>(null);
+  const [hoveredGraphNode, setHoveredGraphNode] = useState<{
+    entityId: number;
+    x: number;
+    y: number;
+    placeBelow: boolean;
+  } | null>(null);
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -578,6 +590,41 @@ export default function WikiEntity() {
     15 + 15 * Math.sqrt((graphDegree.get(entityId) || 0) / radarMaxDegree)
   );
   const radarRootRadius = nodeRadiusFor(currentEntityId) + 10;
+  // The SVG scales to its container, so a node's on-screen position is its
+  // viewBox coordinate times the rendered scale. Measuring at hover time rather
+  // than on every render keeps this off the paint path.
+  const showGraphNodeCard = (
+    nodeEntityId: number,
+    svgX: number,
+    svgTopY: number,
+    svgBottomY: number,
+  ) => {
+    const svg = graphSvgRef.current;
+    const wrapper = graphWrapperRef.current;
+    if (!svg || !wrapper) return;
+
+    const svgRect = svg.getBoundingClientRect();
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const scale = svgRect.width / radarCanvasSize || 1;
+    const offsetX = svgRect.left - wrapperRect.left;
+    const offsetY = svgRect.top - wrapperRect.top;
+    const topY = offsetY + svgTopY * scale;
+    const halfCard = GRAPH_CARD_WIDTH / 2;
+    const minX = halfCard + 8;
+    const maxX = Math.max(minX, wrapperRect.width - halfCard - 8);
+    // Near the top edge there is no room above the node, so the card flips under
+    // it - and then it has to hang off the node's bottom, clear of its labels,
+    // rather than off the same anchor it would have grown upwards from.
+    const placeBelow = topY < GRAPH_CARD_MIN_SPACE_ABOVE;
+
+    setHoveredGraphNode({
+      entityId: nodeEntityId,
+      x: Math.min(Math.max(offsetX + svgX * scale, minX), maxX),
+      y: placeBelow ? offsetY + svgBottomY * scale : topY,
+      placeBelow,
+    });
+  };
+
   const usesTypeDefaults = (candidate: { glyph_shape?: string | null; glyph_color?: number | null }) => (
     !candidate.glyph_shape && (candidate.glyph_color === null || candidate.glyph_color === undefined)
   );
@@ -1218,9 +1265,10 @@ export default function WikiEntity() {
               </div>
 
               {graphLayout === "radar" && (radarNodes.length > 0 ? (
-                <div className="relative rounded-lg border border-white/[0.08] bg-[#090c12]">
+                <div ref={graphWrapperRef} className="relative rounded-lg border border-white/[0.08] bg-[#090c12]">
                   <div className="overflow-x-auto">
                   <svg
+                    ref={graphSvgRef}
                     viewBox={`0 0 ${radarCanvasSize} ${radarCanvasSize}`}
                     className="min-w-[720px] w-full"
                     role="img"
@@ -1354,9 +1402,13 @@ export default function WikiEntity() {
                           key={`node-${node.entity_id}`}
                           role="link"
                           tabIndex={0}
-                          aria-label={`Open ${node.name}`}
+                          aria-label={`Open ${node.name}, ${entityTypeLabel(node.entity_type)}, ${degree} relation${degree === 1 ? "" : "s"}, ${node.relation_type} ring`}
                           className="cursor-pointer outline-none"
                           onClick={() => navigate(relatedUrl)}
+                          onMouseEnter={() => showGraphNodeCard(node.entity_id, x, y - radius, y + radius + 32)}
+                          onMouseLeave={() => setHoveredGraphNode(null)}
+                          onFocus={() => showGraphNodeCard(node.entity_id, x, y - radius, y + radius + 32)}
+                          onBlur={() => setHoveredGraphNode(null)}
                           onKeyDown={(event) => {
                             if (event.key === "Enter" || event.key === " ") {
                               event.preventDefault();
@@ -1364,7 +1416,6 @@ export default function WikiEntity() {
                             }
                           }}
                         >
-                          <title>{`${node.name} · ${entityTypeLabel(node.entity_type)} · ${degree} relation${degree === 1 ? "" : "s"} · ${node.relation_type} ring · ${node.hop_distance} hop${node.hop_distance === 1 ? "" : "s"} away`}</title>
                           <EntityGlyph
                             shape={visual.shape}
                             x={x}
@@ -1457,6 +1508,94 @@ export default function WikiEntity() {
                     </g>
                   </svg>
                   </div>
+
+                  {(() => {
+                    if (!hoveredGraphNode) return null;
+
+                    const hovered = worldEntityMetadata.get(hoveredGraphNode.entityId);
+                    const node = radarNodes.find((candidate) => candidate.entity_id === hoveredGraphNode.entityId);
+                    if (!hovered || !node) return null;
+
+                    const thumbnail = hovered.images?.[0];
+                    const visual = entityVisual(node);
+                    const summary = stripMarkdown(hovered.description || "").slice(0, 180);
+
+                    return (
+                      <div
+                        className="pointer-events-none absolute z-20 rounded-xl border border-white/[0.12] bg-[#11151e]/97 p-3 shadow-xl shadow-black/60 backdrop-blur-sm"
+                        style={{
+                          width: GRAPH_CARD_WIDTH,
+                          left: hoveredGraphNode.x,
+                          top: hoveredGraphNode.y,
+                          transform: hoveredGraphNode.placeBelow
+                            ? "translate(-50%, 14px)"
+                            : "translate(-50%, calc(-100% - 14px))",
+                        }}
+                      >
+                        <div className="flex gap-3">
+                          {thumbnail ? (
+                            <img
+                              src={thumbnail.image_url}
+                              alt={thumbnail.alt || hovered.name}
+                              className="h-16 w-16 shrink-0 rounded-lg border border-white/10 object-cover"
+                            />
+                          ) : (
+                            <div
+                              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-white/10"
+                              style={{ backgroundColor: `${visual.color}1f` }}
+                            >
+                              <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+                                <EntityGlyph
+                                  shape={visual.shape}
+                                  x={17}
+                                  y={17}
+                                  radius={12}
+                                  color={visual.color}
+                                  strokeWidth={2}
+                                />
+                              </svg>
+                            </div>
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-white">{hovered.name}</p>
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" className="shrink-0">
+                                <EntityGlyph
+                                  shape={visual.shape}
+                                  x={5.5}
+                                  y={5.5}
+                                  radius={4}
+                                  color={visual.color}
+                                  strokeWidth={1.3}
+                                />
+                              </svg>
+                              <span className="truncate text-[11px] font-semibold text-[#a2a7b8]">
+                                {entityTypeLabel(hovered.entity_type)}
+                              </span>
+                              <span className="text-[11px] text-[#5d6377]">·</span>
+                              <span className="shrink-0 text-[11px] text-[#858a9b]">
+                                {node.relation_type}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className="mt-2.5 text-[11.5px] leading-relaxed text-[#b6bac9]">
+                          {summary
+                            ? `${summary}${(hovered.description || "").length > 180 ? "…" : ""}`
+                            : "No description yet."}
+                        </p>
+
+                        <div className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.08] pt-2">
+                          <ArrowUpRight className="h-3 w-3 text-[#8d74ff]" />
+                          <span className="text-[10.5px] font-semibold text-[#8d74ff]">
+                            Click to open this entry
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="pointer-events-none absolute right-3 top-3 w-[176px] rounded-lg border border-white/[0.09] bg-[#0d1119]/90 p-3 shadow-lg shadow-black/40 backdrop-blur-sm">
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7d8395]">
