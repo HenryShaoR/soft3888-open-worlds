@@ -22,9 +22,12 @@ import {
 import { useToast } from "../Context";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
+import { EntityGlyph } from "../Components/World/EntityGlyph";
 import {
   entityTypeBadgeVariant,
   entityTypeLabel,
+  entityTypeVisual,
+  entityVisual,
   type ApiEntity,
   type ApiEntityRelation,
 } from "../Components/World/entityConstants";
@@ -54,6 +57,8 @@ interface RadarGraphNode {
   entity_id: number;
   name: string;
   entity_type: string;
+  glyph_shape?: string | null;
+  glyph_color?: number | null;
   color: number;
   relation_type: string;
   hop_distance: number;
@@ -487,6 +492,8 @@ export default function WikiEntity() {
         entity_id: nodeId,
         name: worldEntityMetadataRow?.name || directMetadata?.related_entity_name || `Entity #${nodeId}`,
         entity_type: worldEntityMetadataRow?.entity_type || directMetadata?.related_entity_type || "entity",
+        glyph_shape: worldEntityMetadataRow?.glyph_shape,
+        glyph_color: worldEntityMetadataRow?.glyph_color,
         color: discoveryRelation?.color ?? directMetadata?.color ?? 0x8D74FF,
         relation_type: discoveryRelation?.relation_type || directMetadata?.relation_type || "related",
         hop_distance: distance,
@@ -495,6 +502,7 @@ export default function WikiEntity() {
   const graphEntityTypes = Array.from(
     new Set(unfilteredRadarNodes.map((node) => node.entity_type).filter(Boolean)),
   ).sort((first, second) => entityTypeLabel(first).localeCompare(entityTypeLabel(second)));
+
   const entityTypeOptions = graphEntityTypes.map((entityType) => ({
     value: entityType,
     label: entityTypeLabel(entityType),
@@ -554,8 +562,36 @@ export default function WikiEntity() {
   );
   const radarCanvasSize = Math.max(670, (radarOuterRadius + 115) * 2);
   const radarCenter = { x: radarCanvasSize / 2, y: radarCanvasSize / 2 };
-  const radarNodeRadius = 48;
-  const radarRootRadius = 58;
+  const graphDegree = new Map<number, number>();
+  allGraphEdges.forEach((relation) => {
+    graphDegree.set(relation.entity_1, (graphDegree.get(relation.entity_1) || 0) + 1);
+    graphDegree.set(relation.entity_2, (graphDegree.get(relation.entity_2) || 0) + 1);
+  });
+  const radarMaxDegree = Math.max(
+    1,
+    graphDegree.get(currentEntityId) || 0,
+    ...radarNodes.map((node) => graphDegree.get(node.entity_id) || 0),
+  );
+  // Area tracks the relation count, so an entity with four times the connections
+  // reads as twice as wide rather than four times as wide.
+  const nodeRadiusFor = (entityId: number) => (
+    15 + 15 * Math.sqrt((graphDegree.get(entityId) || 0) / radarMaxDegree)
+  );
+  const radarRootRadius = nodeRadiusFor(currentEntityId) + 10;
+  const usesTypeDefaults = (candidate: { glyph_shape?: string | null; glyph_color?: number | null }) => (
+    !candidate.glyph_shape && (candidate.glyph_color === null || candidate.glyph_color === undefined)
+  );
+  // The legend explains what a type's colour and shape mean, so a type is only
+  // worth a row while something on screen is still drawn that way. An entity
+  // given a custom look is identified by its own label instead.
+  const graphLegendTypes = Array.from(
+    new Set(
+      [...(entity ? [entity] : []), ...radarNodes]
+        .filter(usesTypeDefaults)
+        .map((node) => node.entity_type)
+        .filter(Boolean),
+    ),
+  ).sort((first, second) => entityTypeLabel(first).localeCompare(entityTypeLabel(second)));
   const radarNodePositions = new Map<number, { x: number; y: number }>([
     [currentEntityId, radarCenter],
   ]);
@@ -575,6 +611,169 @@ export default function WikiEntity() {
       });
     });
   });
+
+  // Edge labels are laid out up front rather than inside the render map: a short
+  // edge cannot hold a pill between its two nodes, and whether a label fits also
+  // depends on the labels already placed. Both need to be resolved in one pass.
+  const radarEdgeLayout = (() => {
+    const labelHeight = 20;
+    const keepOut: { x: number; y: number; width: number; height: number }[] = [];
+
+    radarNodePositions.forEach((position, nodeEntityId) => {
+      const radius = nodeEntityId === currentEntityId
+        ? radarRootRadius
+        : nodeRadiusFor(nodeEntityId);
+      // Node plus the name and relation lines printed under it.
+      keepOut.push({
+        x: position.x,
+        y: position.y + 14,
+        width: Math.max(radius * 2, 86),
+        height: radius * 2 + 56,
+      });
+    });
+
+    const collides = (
+      first: { x: number; y: number; width: number; height: number },
+      second: { x: number; y: number; width: number; height: number },
+    ) => (
+      Math.abs(first.x - second.x) * 2 < first.width + second.width &&
+      Math.abs(first.y - second.y) * 2 < first.height + second.height
+    );
+
+    return radarEdges.map((relation) => {
+      const sourcePosition = radarNodePositions.get(relation.entity_1);
+      const targetPosition = radarNodePositions.get(relation.entity_2);
+      if (!sourcePosition || !targetPosition) return null;
+
+      const sourceIsRoot = relation.entity_1 === currentEntityId;
+      const targetIsRoot = relation.entity_2 === currentEntityId;
+      const isExtendedRelation = !sourceIsRoot && !targetIsRoot;
+      const connectionX = targetPosition.x - sourcePosition.x;
+      const connectionY = targetPosition.y - sourcePosition.y;
+      const connectionLength = Math.hypot(connectionX, connectionY) || 1;
+      const perpendicularX = -connectionY / connectionLength;
+      const perpendicularY = connectionX / connectionLength;
+      const midpointX = (sourcePosition.x + targetPosition.x) / 2;
+      const midpointY = (sourcePosition.y + targetPosition.y) / 2;
+      const sameEndpointEdges = radarEdges.filter((candidate) => (
+        Math.min(candidate.entity_1, candidate.entity_2) ===
+          Math.min(relation.entity_1, relation.entity_2) &&
+        Math.max(candidate.entity_1, candidate.entity_2) ===
+          Math.max(relation.entity_1, relation.entity_2)
+      ));
+      const parallelIndex = sameEndpointEdges.findIndex(
+        (candidate) => candidate.relation_id === relation.relation_id,
+      );
+      const parallelOffset =
+        (parallelIndex - (sameEndpointEdges.length - 1) / 2) * 34;
+
+      let curveOffsetX = perpendicularX * parallelOffset;
+      let curveOffsetY = perpendicularY * parallelOffset;
+      if (isExtendedRelation) {
+        const awayFromRootX = midpointX - radarCenter.x;
+        const awayFromRootY = midpointY - radarCenter.y;
+        const awayLength = Math.hypot(awayFromRootX, awayFromRootY);
+
+        if (awayLength > 1) {
+          curveOffsetX += (awayFromRootX / awayLength) * 72;
+          curveOffsetY += (awayFromRootY / awayLength) * 72;
+        } else {
+          const outwardSign = perpendicularX < 0 ? -1 : 1;
+          curveOffsetX += perpendicularX * outwardSign * 82;
+          curveOffsetY += perpendicularY * outwardSign * 82;
+        }
+      }
+
+      const controlPoint = {
+        x: midpointX + curveOffsetX,
+        y: midpointY + curveOffsetY,
+      };
+      const lineStart = pointOnCircleEdge(
+        sourcePosition.x,
+        sourcePosition.y,
+        controlPoint.x,
+        controlPoint.y,
+        sourceIsRoot ? radarRootRadius : nodeRadiusFor(relation.entity_1),
+      );
+      const lineEnd = pointOnCircleEdge(
+        targetPosition.x,
+        targetPosition.y,
+        controlPoint.x,
+        controlPoint.y,
+        targetIsRoot ? radarRootRadius : nodeRadiusFor(relation.entity_2),
+      );
+
+      // Every ring node already prints its relation to the root under its name,
+      // so a pill on the root's own edges would repeat that word once per spoke -
+      // which is what crowded the middle of the graph. The exception is a pair
+      // joined by several relations, where the node subtitle can only show one.
+      const showLabel = isExtendedRelation || sameEndpointEdges.length > 1;
+      const label = showLabel ? graphLabel(relation.relation_type, 18) : "";
+      const labelWidth = Math.max(46, label.length * 6.5 + 12);
+      const pointAt = (t: number) => ({
+        x: (1 - t) ** 2 * lineStart.x + 2 * (1 - t) * t * controlPoint.x + t ** 2 * lineEnd.x,
+        y: (1 - t) ** 2 * lineStart.y + 2 * (1 - t) * t * controlPoint.y + t ** 2 * lineEnd.y,
+      });
+      const boxAt = (point: { x: number; y: number }) => ({
+        x: point.x,
+        y: point.y,
+        width: labelWidth,
+        height: labelHeight,
+      });
+      const isFree = (candidate: { x: number; y: number; width: number; height: number }) => (
+        !keepOut.some((placed) => collides(candidate, placed))
+      );
+
+      // Sliding along the edge is tried before stepping off it. Edges fan out
+      // from their shared endpoint, so a label that moves away from the midpoint
+      // also moves into a wider gap between its neighbours - which the purely
+      // perpendicular nudge could not do, since it kept every label on the same
+      // crowded radius.
+      const midpoint = pointAt(0.5);
+      let box = boxAt(midpoint);
+      let leader: { x: number; y: number } | null = null;
+
+      if (showLabel && !isFree(box)) {
+        const slid = [0.62, 0.38, 0.72, 0.28, 0.82, 0.2]
+          .map((t) => boxAt(pointAt(t)))
+          .find(isFree);
+
+        if (slid) {
+          box = slid;
+        } else {
+          // Nothing on the edge is clear, so step off it and draw a leader back.
+          // Past the last step the pill stays put rather than being dropped.
+          for (let step = 1; step <= 6; step += 1) {
+            const shift = Math.ceil(step / 2) * 24 * (step % 2 === 0 ? -1 : 1);
+            box = {
+              ...box,
+              x: midpoint.x + perpendicularX * shift,
+              y: midpoint.y + perpendicularY * shift,
+            };
+            leader = midpoint;
+            if (isFree(box)) break;
+          }
+        }
+      }
+      if (showLabel) keepOut.push(box);
+
+      return {
+        relation,
+        color: relationColor(relation.color),
+        isExtendedRelation,
+        lineStart,
+        lineEnd,
+        controlPoint,
+        label,
+        showLabel,
+        labelWidth,
+        labelX: box.x,
+        labelY: box.y,
+        leader,
+      };
+    }).filter((edge) => edge !== null);
+  })();
+
   const relationTreeGroups = Array.from(
     filteredGraphRelations.reduce<Map<string, WikiEntityRelation[]>>((groups, relation) => {
       const existingRelations = groups.get(relation.relation_type) || [];
@@ -1019,7 +1218,8 @@ export default function WikiEntity() {
               </div>
 
               {graphLayout === "radar" && (radarNodes.length > 0 ? (
-                <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#090c12]">
+                <div className="relative rounded-lg border border-white/[0.08] bg-[#090c12]">
+                  <div className="overflow-x-auto">
                   <svg
                     viewBox={`0 0 ${radarCanvasSize} ${radarCanvasSize}`}
                     className="min-w-[720px] w-full"
@@ -1072,73 +1272,21 @@ export default function WikiEntity() {
                       );
                     })}
 
-                    {radarEdges.map((relation) => {
-                      const sourcePosition = radarNodePositions.get(relation.entity_1);
-                      const targetPosition = radarNodePositions.get(relation.entity_2);
-                      if (!sourcePosition || !targetPosition) return null;
-
-                      const sourceIsRoot = relation.entity_1 === Number(entityId);
-                      const targetIsRoot = relation.entity_2 === Number(entityId);
-                      const isExtendedRelation = !sourceIsRoot && !targetIsRoot;
-                      const connectionX = targetPosition.x - sourcePosition.x;
-                      const connectionY = targetPosition.y - sourcePosition.y;
-                      const connectionLength = Math.hypot(connectionX, connectionY) || 1;
-                      const perpendicularX = -connectionY / connectionLength;
-                      const perpendicularY = connectionX / connectionLength;
-                      const midpointX = (sourcePosition.x + targetPosition.x) / 2;
-                      const midpointY = (sourcePosition.y + targetPosition.y) / 2;
-                      const sameEndpointEdges = radarEdges.filter((candidate) => (
-                        Math.min(candidate.entity_1, candidate.entity_2) ===
-                          Math.min(relation.entity_1, relation.entity_2) &&
-                        Math.max(candidate.entity_1, candidate.entity_2) ===
-                          Math.max(relation.entity_1, relation.entity_2)
-                      ));
-                      const parallelIndex = sameEndpointEdges.findIndex(
-                        (candidate) => candidate.relation_id === relation.relation_id,
-                      );
-                      const parallelOffset =
-                        (parallelIndex - (sameEndpointEdges.length - 1) / 2) * 34;
-
-                      let curveOffsetX = perpendicularX * parallelOffset;
-                      let curveOffsetY = perpendicularY * parallelOffset;
-                      if (!sourceIsRoot && !targetIsRoot) {
-                        const awayFromRootX = midpointX - radarCenter.x;
-                        const awayFromRootY = midpointY - radarCenter.y;
-                        const awayLength = Math.hypot(awayFromRootX, awayFromRootY);
-
-                        if (awayLength > 1) {
-                          curveOffsetX += (awayFromRootX / awayLength) * 72;
-                          curveOffsetY += (awayFromRootY / awayLength) * 72;
-                        } else {
-                          const outwardSign = perpendicularX < 0 ? -1 : 1;
-                          curveOffsetX += perpendicularX * outwardSign * 82;
-                          curveOffsetY += perpendicularY * outwardSign * 82;
-                        }
-                      }
-
-                      const controlPoint = {
-                        x: midpointX + curveOffsetX,
-                        y: midpointY + curveOffsetY,
-                      };
-                      const lineStart = pointOnCircleEdge(
-                        sourcePosition.x,
-                        sourcePosition.y,
-                        controlPoint.x,
-                        controlPoint.y,
-                        sourceIsRoot ? radarRootRadius : radarNodeRadius,
-                      );
-                      const lineEnd = pointOnCircleEdge(
-                        targetPosition.x,
-                        targetPosition.y,
-                        controlPoint.x,
-                        controlPoint.y,
-                        targetIsRoot ? radarRootRadius : radarNodeRadius,
-                      );
-                      const color = relationColor(relation.color);
-                      const label = graphLabel(relation.relation_type, 18);
-                      const labelWidth = Math.max(46, label.length * 6.5 + 12);
-                      const labelX = (lineStart.x + controlPoint.x * 2 + lineEnd.x) / 4;
-                      const labelY = (lineStart.y + controlPoint.y * 2 + lineEnd.y) / 4;
+                    {radarEdgeLayout.map((edge) => {
+                      const {
+                        relation,
+                        color,
+                        isExtendedRelation,
+                        lineStart,
+                        lineEnd,
+                        controlPoint,
+                        label,
+                        showLabel,
+                        labelWidth,
+                        labelX,
+                        labelY,
+                        leader,
+                      } = edge;
 
                       return (
                         <g key={`edge-${relation.relation_id}`}>
@@ -1152,14 +1300,26 @@ export default function WikiEntity() {
                             strokeDasharray={isExtendedRelation ? "6 5" : undefined}
                             markerEnd={relation.directed ? `url(#wiki-graph-arrow-${relation.relation_id})` : undefined}
                           />
+                          {showLabel && (<>
+                          {leader && (
+                            <line
+                              x1={leader.x}
+                              y1={leader.y}
+                              x2={labelX}
+                              y2={labelY}
+                              stroke={color}
+                              strokeOpacity="0.4"
+                              strokeWidth="1"
+                            />
+                          )}
                           <rect
                             x={labelX - labelWidth / 2}
                             y={labelY - 10}
                             width={labelWidth}
                             height="20"
                             rx="10"
-                            fill="#11151e"
-                            fillOpacity="0.38"
+                            fill="#0d1119"
+                            fillOpacity="0.94"
                             stroke={color}
                             strokeOpacity="0.62"
                           />
@@ -1173,6 +1333,7 @@ export default function WikiEntity() {
                           >
                             {label}
                           </text>
+                          </>)}
                         </g>
                       );
                     })}
@@ -1181,7 +1342,9 @@ export default function WikiEntity() {
                       const position = radarNodePositions.get(node.entity_id);
                       if (!position) return null;
                       const { x, y } = position;
-                      const color = relationColor(node.color);
+                      const visual = entityVisual(node);
+                      const radius = nodeRadiusFor(node.entity_id);
+                      const degree = graphDegree.get(node.entity_id) || 0;
                       const relatedUrl = `/worlds/${worldId}/entities/${node.entity_id}/wiki${
                         versionQuery ? `?version=${encodeURIComponent(versionQuery)}` : ""
                       }`;
@@ -1201,43 +1364,135 @@ export default function WikiEntity() {
                             }
                           }}
                         >
-                          <title>{`${node.name} · ${node.relation_type} ring · ${node.hop_distance} hop${node.hop_distance === 1 ? "" : "s"} away`}</title>
-                          <circle
-                            cx={x}
-                            cy={y}
-                            r={radarNodeRadius}
-                            fill="#151a24"
-                            stroke={color}
-                            strokeWidth="1.5"
+                          <title>{`${node.name} · ${entityTypeLabel(node.entity_type)} · ${degree} relation${degree === 1 ? "" : "s"} · ${node.relation_type} ring · ${node.hop_distance} hop${node.hop_distance === 1 ? "" : "s"} away`}</title>
+                          <EntityGlyph
+                            shape={visual.shape}
+                            x={x}
+                            y={y}
+                            radius={radius + 3}
+                            color="#090c12"
+                            strokeWidth={4}
+                            fillOpacity={0.9}
                           />
-                          <circle cx={x} cy={y - 15} r="11" fill={color} fillOpacity="0.18" stroke={color} />
-                          <text x={x} y={y - 11} textAnchor="middle" fill={color} fontSize="10" fontWeight="800">
-                            {node.name.charAt(0).toUpperCase()}
+                          <EntityGlyph
+                            shape={visual.shape}
+                            x={x}
+                            y={y}
+                            radius={radius}
+                            color={visual.color}
+                          />
+                          <text
+                            x={x}
+                            y={y + radius + 15}
+                            textAnchor="middle"
+                            fill="#f0edf5"
+                            fontSize="11"
+                            fontWeight="700"
+                          >
+                            {graphLabel(node.name, 14)}
                           </text>
-                          <text x={x} y={y + 9} textAnchor="middle" fill="#f0edf5" fontSize="11" fontWeight="700">
-                            {graphLabel(node.name, 12)}
-                          </text>
-                          <text x={x} y={y + 25} textAnchor="middle" fill="#858a9b" fontSize="9">
-                            {graphLabel(node.relation_type, 12)}
+                          <text
+                            x={x}
+                            y={y + radius + 28}
+                            textAnchor="middle"
+                            fill="#858a9b"
+                            fontSize="9"
+                          >
+                            {graphLabel(node.relation_type, 14)}
                           </text>
                         </g>
                       );
                     })}
 
                     <g>
-                      <circle cx={radarCenter.x} cy={radarCenter.y} r={radarRootRadius} fill="#211b39" stroke="#9d86ff" strokeWidth="2" />
-                      <circle cx={radarCenter.x} cy={radarCenter.y - 18} r="14" fill="#8d74ff" fillOpacity="0.24" stroke="#a995ff" />
-                      <text x={radarCenter.x} y={radarCenter.y - 13} textAnchor="middle" fill="#d8ceff" fontSize="12" fontWeight="800">
-                        {entity.name.charAt(0).toUpperCase()}
+                      <title>{`${entity.name} · ${entityTypeLabel(entity.entity_type)} · ${graphDegree.get(currentEntityId) || 0} relations · you are here`}</title>
+                      <circle
+                        cx={radarCenter.x}
+                        cy={radarCenter.y}
+                        r={radarRootRadius + 9}
+                        fill="none"
+                        stroke="#8d74ff"
+                        strokeOpacity="0.55"
+                        strokeWidth="1.5"
+                        strokeDasharray="4 5"
+                      />
+                      <EntityGlyph
+                        shape={entityVisual(entity).shape}
+                        x={radarCenter.x}
+                        y={radarCenter.y}
+                        radius={radarRootRadius + 3}
+                        color="#090c12"
+                        strokeWidth={4}
+                        fillOpacity={0.9}
+                      />
+                      <EntityGlyph
+                        shape={entityVisual(entity).shape}
+                        x={radarCenter.x}
+                        y={radarCenter.y}
+                        radius={radarRootRadius}
+                        color={entityVisual(entity).color}
+                        strokeWidth={2.5}
+                        fillOpacity={0.42}
+                      />
+                      <text
+                        x={radarCenter.x}
+                        y={radarCenter.y + radarRootRadius + 26}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="12.5"
+                        fontWeight="800"
+                      >
+                        {graphLabel(entity.name, 16)}
                       </text>
-                      <text x={radarCenter.x} y={radarCenter.y + 12} textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="800">
-                        {graphLabel(entity.name, 14)}
-                      </text>
-                      <text x={radarCenter.x} y={radarCenter.y + 30} textAnchor="middle" fill="#aaa0c8" fontSize="9.5">
-                        {graphLabel(entityTypeLabel(entity.entity_type), 14)}
+                      <text
+                        x={radarCenter.x}
+                        y={radarCenter.y + radarRootRadius + 40}
+                        textAnchor="middle"
+                        fill="#aaa0c8"
+                        fontSize="9.5"
+                        fontWeight="600"
+                      >
+                        You are here
                       </text>
                     </g>
                   </svg>
+                  </div>
+
+                  <div className="pointer-events-none absolute right-3 top-3 w-[176px] rounded-lg border border-white/[0.09] bg-[#0d1119]/90 p-3 shadow-lg shadow-black/40 backdrop-blur-sm">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7d8395]">
+                      Entity type
+                    </p>
+                    <ul className="mt-2 space-y-1.5">
+                      {graphLegendTypes.map((entityType) => {
+                        const visual = entityTypeVisual(entityType);
+
+                        return (
+                          <li key={`legend-${entityType}`} className="flex items-center gap-2">
+                            <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true" className="shrink-0">
+                              <EntityGlyph
+                                shape={visual.shape}
+                                x={7.5}
+                                y={7.5}
+                                radius={5.6}
+                                color={visual.color}
+                                strokeWidth={1.5}
+                              />
+                            </svg>
+                            <span className="truncate text-[11px] font-semibold text-[#d6d9e3]">
+                              {entityTypeLabel(entityType)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="mt-2.5 flex items-center gap-2 border-t border-white/[0.07] pt-2">
+                      <svg width="32" height="16" viewBox="0 0 32 16" aria-hidden="true" className="shrink-0">
+                        <circle cx="5" cy="8" r="3" fill="#8b93a7" fillOpacity="0.22" stroke="#8b93a7" strokeWidth="1.3" />
+                        <circle cx="21" cy="8" r="6.5" fill="#8b93a7" fillOpacity="0.22" stroke="#8b93a7" strokeWidth="1.3" />
+                      </svg>
+                      <span className="text-[10px] leading-tight text-[#7d8395]">More relations</span>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-lg border border-dashed border-white/10 bg-[#090c12] px-5 py-10 text-center">
