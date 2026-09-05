@@ -30,14 +30,15 @@ Everyone automatically gets the roles of developer and tester
 | **1** | What has been completed? | Home page and world browsing features, including My Worlds, Recent and Liked sections | Completed and merged to main | Xuhao Qiu | NA |
 | **2** | What has been completed? | Entity wiki structure | Completed and merged to main | Xuhao Qiu | NA |
 | **3** | What has been completed? | Relationship CRUD operations | Completed and merged to main | Xieyu Huang | NA |
-| **4** | What has been completed? | Fixed entity historical version and version label issues | Completed and merged to main | Xiang Li | NA |
-| **5** | What is in progress? | Further UI improvements across multiple pages and systems | Still in progress | Multiple team members | NA |
-| **6** | What is working well? | We have well-utilised Agile and are able to deliver functional updates on a weekly basis. | Continue the current development and review process | All team members | NA |
-| **7** | What needs improvement? | Team involvement and coordination between related tasks | Improve communication and coordination during development | All team members | NA |
-| **8** | Reminders | Keep GitHub issues and project documentation updated | Update issues and documentation after completing tasks | All team members | NA |
-| **9** | What needs to be completed before the next meeting? | Relation UI upgrade | Complete and merge to main | Yuchen Liu | NA |
-| **10** | What needs to be completed before the next meeting? | Image storage using S3 bucket | Complete and merge to main | Ruiheng Shao | NA |
-| **11** | What needs to be completed before the next meeting? | Continue remaining UI improvements and core feature development | Complete and test planned tasks for the next iteration | Multiple team members | NA |
+| **4** | What has been completed? | Entity related functions and version control, including creation, and editing | Completed and merged to main | Chengye Li | NA |
+| **5** | What has been completed? | Fixed entity historical version and version label issues | Completed and merged to main | Xiang Li | NA |
+| **6** | What is in progress? | Further UI improvements across multiple pages and systems | Still in progress | Multiple team members | NA |
+| **7** | What is working well? | We have well-utilised Agile and are able to deliver functional updates on a weekly basis. | Continue the current development and review process | All team members | NA |
+| **8** | What needs improvement? | Team involvement and coordination between related tasks | Improve communication and coordination during development | All team members | NA |
+| **9** | Reminders | Keep GitHub issues and project documentation updated | Update issues and documentation after completing tasks | All team members | NA |
+| **10** | What needs to be completed before the next meeting? | Relation UI upgrade | Complete and merge to main | Yuchen Liu | NA |
+| **11** | What needs to be completed before the next meeting? | Image storage using S3 bucket | Complete and merge to main | Ruiheng Shao | NA |
+| **12** | What needs to be completed before the next meeting? | Continue remaining UI improvements and core feature development | Complete and test planned tasks for the next iteration | Multiple team members | NA |
 
 ## In-Tutorial Meeting
 
@@ -169,8 +170,13 @@ The overall goal for next week is the initiation of the Progress Report, AI-assi
 ## Chengye Li (540016705)
 
 **Goals** 
+- Work on the progress report
+- Prepare for the incoming demo for client
+- Develop database caching
 
 **Progress Made** 
+- Completed the creation and editing functionalities of entities
+- Completed the version control of entities
 
 **Blockers to Progress/Issues** None
 
