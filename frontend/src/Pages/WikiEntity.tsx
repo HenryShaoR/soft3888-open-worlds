@@ -29,6 +29,7 @@ import {
   type ApiEntityRelation,
 } from "../Components/World/entityConstants";
 import { Badge } from "../Components/UI/Badge";
+import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
 import type { ApiWorldDetails } from "./viewWorld";
@@ -710,12 +711,6 @@ export default function WikiEntity() {
             </nav>
 
             <div className="flex items-center gap-2">
-              <Link
-                to={`/worlds/${worldId}/entities/${entityId}`}
-                className="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 font-semibold text-[#aeb3c2] transition hover:bg-white/[0.08] hover:text-white sm:inline-flex"
-              >
-                <ExternalLink className="h-3.5 w-3.5" /> Classic view
-              </Link>
               <button
                 type="button"
                 onClick={handleShare}
@@ -766,6 +761,20 @@ export default function WikiEntity() {
           </div>
         </div>
       </header>
+
+      <DetailPageTabBar<"lore" | "versions" | "graph">
+        tabs={[
+          { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
+          { id: "versions", label: "Versions", icon: <GitBranch className="h-4 w-4" /> },
+          { id: "graph", label: "Knowledge Graph", icon: <Share2 className="h-4 w-4" /> },
+        ]}
+        activeTab="graph"
+        onChangeTab={(tabId) => {
+          if (tabId === "graph") return;
+          const suffix = tabId === "versions" ? "?tab=versions" : "";
+          navigate(`/worlds/${worldId}/entities/${entityId}${suffix}`);
+        }}
+      />
 
       {versionQuery && (
         <div className="border-b border-amber-400/20 bg-amber-400/[0.08]">

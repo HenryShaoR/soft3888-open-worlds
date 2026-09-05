@@ -547,15 +547,6 @@ export default function ViewEntityPage() {
                       (versionQuery ? `v${versionQuery}` : "Active Version")}
                   </span>
                 </span>
-
-                <button
-                  type="button"
-                  onClick={() => navigate(`/worlds/${worldId}/entities/${entityId}/wiki`)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/10 px-2.5 py-1 text-xs font-semibold text-[#8be9f4] backdrop-blur-sm transition-all hover:border-[#00b4d8]/50 hover:bg-[#00b4d8]/20 hover:text-white cursor-pointer"
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  <span>link to entity wiki</span>
-                </button>
               </div>
 
               {/* World Name Title */}
@@ -622,7 +613,7 @@ export default function ViewEntityPage() {
         {/* ========================================================================= */}
         {/* Navigation Tabs Bar                                                     */}
         {/* ========================================================================= */}
-        <DetailPageTabBar
+        <DetailPageTabBar<"lore" | "versions" | "graph">
           tabs={[
             { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
             {
@@ -630,9 +621,19 @@ export default function ViewEntityPage() {
               label: entityVersions.length > 0 ? `Versions (${entityVersions.length})` : "Versions",
               icon: <GitBranch className="h-4 w-4" />,
             },
+            {
+              id: "graph",
+              label: "Knowledge Graph",
+              icon: <Share2 className="h-4 w-4" />,
+            },
           ]}
           activeTab={activeTab}
           onChangeTab={(tabId) => {
+            if (tabId === "graph") {
+              navigate(`/worlds/${worldId}/entities/${entityId}/wiki`);
+              return;
+            }
+
             setActiveTab(tabId as typeof activeTab);
             setSearchParams((prev) => {
               if (tabId === "lore") prev.delete("tab");
