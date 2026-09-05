@@ -24,6 +24,22 @@ MAX_ENTITY_TYPE_LENGTH = 40
 
 MAX_IMAGES = 10
 
+# Shapes the knowledge graph knows how to draw. Kept as a closed set rather than
+# free text so a typo cannot leave a node with nothing to render.
+ENTITY_GLYPH_SHAPES = (
+    "circle",
+    "square",
+    "diamond",
+    "triangle",
+    "triangle-down",
+    "pentagon",
+    "hexagon",
+    "star",
+    "cross",
+)
+
+MAX_RGB_COLOR = 0xFFFFFF
+
 
 def normalise_entity_type(value: object) -> str | None:
     """Fold a type down to its stored form, or None if it is unusable.
@@ -47,7 +63,7 @@ MAX_LIMIT = 200
 LATEST_ENTITY_BLOB = """
     LEFT JOIN LATERAL (
         SELECT eb.name, eb.description, eb.tags, eb.entity_type, eb.is_active,
-               eb.version
+               eb.glyph_shape, eb.glyph_color, eb.version
         FROM entities_blobs eb
         WHERE eb.entity_id = e.entity_id
           AND eb.version <= %s
@@ -97,6 +113,29 @@ def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
 
 
 
+def read_entity_glyph(payload: dict) -> tuple[dict | None, str | None]:
+    """Read the optional graph appearance.
+
+    Both fields stay None when absent, which is what makes an entity fall back
+    to its type's default shape and colour instead of being pinned to whatever
+    the defaults happened to be on the day it was created.
+    """
+    shape = payload.get("glyph_shape")
+    if shape is not None and shape not in ENTITY_GLYPH_SHAPES:
+        return None, "glyph_shape must be one of: " + ", ".join(ENTITY_GLYPH_SHAPES)
+
+    color = payload.get("glyph_color")
+    if color is not None and (
+        isinstance(color, bool)
+        or not isinstance(color, int)
+        or color < 0
+        or color > MAX_RGB_COLOR
+    ):
+        return None, "glyph_color must be an RGB integer from 0 to 16777215"
+
+    return {"glyph_shape": shape, "glyph_color": color}, None
+
+
 def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
     if not isinstance(payload, dict):
         return None, "Invalid request payload format"
@@ -129,12 +168,17 @@ def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
         if not isinstance(image, str) or not image.strip():
             return None, "each image must be a non-empty URL"
 
+    glyph, glyph_error = read_entity_glyph(payload)
+    if glyph_error:
+        return None, glyph_error
+
     return {
         "name": name.strip(),
         "entity_type": entity_type,
         "description": description,
         "tags": tags,
         "images": [image.strip() for image in images],
+        **glyph,
     }, None
 
 
@@ -211,9 +255,11 @@ async def create_entity(request: Request):
             cursor.execute(
                 """
                 INSERT INTO entities_blobs (entity_id, version, name, description,
-                                            tags, entity_type, is_active)
-                VALUES (%s, %s, %s, %s, %s, %s, TRUE)
-                RETURNING name, description, tags, entity_type, is_active;
+                                            tags, entity_type, glyph_shape,
+                                            glyph_color, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE)
+                RETURNING name, description, tags, entity_type, glyph_shape,
+                          glyph_color, is_active;
                 """,
                 (
                     entity_id,
@@ -222,6 +268,8 @@ async def create_entity(request: Request):
                     entity["description"],
                     database.to_jsonb(entity["tags"]),
                     entity["entity_type"],
+                    entity["glyph_shape"],
+                    entity["glyph_color"],
                 ),
             )
             entity_blob = cursor.fetchone()
@@ -279,6 +327,8 @@ async def create_entity(request: Request):
             "description": entity_blob["description"],
             "tags": entity_blob["tags"],
             "entity_type": entity_blob["entity_type"],
+            "glyph_shape": entity_blob["glyph_shape"],
+            "glyph_color": entity_blob["glyph_color"],
             "is_active": entity_blob["is_active"],
             "images": images,
             "creator_id": user_id,
@@ -354,6 +404,8 @@ async def list_entities(request: Request):
                        eb.description,
                        eb.tags,
                        eb.entity_type,
+                       eb.glyph_shape,
+                       eb.glyph_color,
                        eb.version AS blob_version,
                        v.edited_by AS creator_id,
                        u.username AS creator_username
@@ -394,6 +446,8 @@ def load_entity(cursor, world_id: int, entity_id: int, version: int) -> dict | N
                eb.description,
                eb.tags,
                eb.entity_type,
+               eb.glyph_shape,
+               eb.glyph_color,
                eb.is_active,
                eb.version AS blob_version,
                v.edited_by AS creator_id,
@@ -625,6 +679,8 @@ async def update_entity(request: Request):
                 "images": payload.get(
                     "images", [image["image_url"] for image in current["images"]]
                 ),
+                "glyph_shape": payload.get("glyph_shape", current["glyph_shape"]),
+                "glyph_color": payload.get("glyph_color", current["glyph_color"]),
             }
 
             entity, error = read_entity_payload(merged)
@@ -634,15 +690,19 @@ async def update_entity(request: Request):
             cursor.execute(
                 """
                 INSERT INTO entities_blobs (entity_id, version, name, description,
-                                            tags, entity_type, is_active)
-                VALUES (%s, %s, %s, %s, %s, %s, TRUE)
+                                            tags, entity_type, glyph_shape,
+                                            glyph_color, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE)
                 ON CONFLICT (entity_id, version) DO UPDATE SET
                     name = EXCLUDED.name,
                     description = EXCLUDED.description,
                     tags = EXCLUDED.tags,
                     entity_type = EXCLUDED.entity_type,
+                    glyph_shape = EXCLUDED.glyph_shape,
+                    glyph_color = EXCLUDED.glyph_color,
                     is_active = EXCLUDED.is_active
-                RETURNING name, description, tags, entity_type, is_active;
+                RETURNING name, description, tags, entity_type, glyph_shape,
+                          glyph_color, is_active;
                 """,
                 (
                     entity_id,
@@ -651,6 +711,8 @@ async def update_entity(request: Request):
                     entity["description"],
                     database.to_jsonb(entity["tags"]),
                     entity["entity_type"],
+                    entity["glyph_shape"],
+                    entity["glyph_color"],
                 ),
             )
 
@@ -767,8 +829,9 @@ async def delete_entity(request: Request):
 
             cursor.execute(
                 """
-                INSERT INTO entities_blobs (entity_id, version, name, description, tags, entity_type, is_active)
-                VALUES (%s, %s, %s, %s, %s, %s, FALSE)
+                INSERT INTO entities_blobs (entity_id, version, name, description, tags,
+                                            entity_type, glyph_shape, glyph_color, is_active)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE)
                 ON CONFLICT (entity_id, version) DO UPDATE SET is_active = FALSE;
                 """,
                 (
@@ -778,6 +841,8 @@ async def delete_entity(request: Request):
                     current["description"],
                     database.to_jsonb(current["tags"]),
                     current["entity_type"],
+                    current["glyph_shape"],
+                    current["glyph_color"],
                 ),
             )
             cursor.execute(

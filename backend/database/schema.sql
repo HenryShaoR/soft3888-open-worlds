@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS entities_blobs (
     description     TEXT NOT NULL,   -- Markdown
     tags            JSONB NOT NULL DEFAULT '[]'::jsonb,  -- JSON array of strings
     entity_type     TEXT NOT NULL,
+    glyph_shape     TEXT,                           -- Graph node shape; NULL falls back to the entity type default
+    glyph_color     INTEGER,                        -- RGB, graph node colour; NULL falls back to the entity type default
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,  -- inactivate requires update in entities_relations
 
     PRIMARY KEY (entity_id, version)
