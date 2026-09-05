@@ -193,12 +193,26 @@ The overall goal for next week is the initiation of the Progress Report, AI-assi
 
 **Goals**
 
+- Replace the hard-coded home dashboard statistics with real data for the signed-in user.
+- Test the changes and submit them for team review.
 
 **Progress Made**
 
+- Completed the dashboard update for issue #118, displaying the current user's world count, total views, and likes earned.
+- Reused the existing user-profile API and added loading, guest, and error states.
+- Completed ESLint and frontend build checks, and reviewed the page locally.
+- Submitted PR #130, which was reviewed and merged into main.
+- Claimed Search Page issue #134 and reviewed the existing search functionality.
 
 **Blockers to Progress/Issues**
 
+- No remaining blockers for the dashboard update.
+- The scope of #134 still needs clarification: whether the search page should cover worlds only or also entities and users.
+
+**Plans for Next Week**
+
+- Clarify the scope of #134, implement the agreed functionality, and test it before requesting review.
+- Contribute to the project progress report and prepare my allocated presentation and demo material.
 
 
 ## Xieyu Huang (540313453)
