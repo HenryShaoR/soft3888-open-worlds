@@ -143,12 +143,21 @@ The overall goal for next week is the initiation of the Progress Report, AI-assi
 
 **Goals** 
 
+Implement database caching. 
 
+Research on available AI models.
 
 **Progress Made** 
 
+- Implemented database caching using Redis.
+- Invalidate cache when the stored data is outdated.
+- Reviewed pull requests and merged branches into main.
+- Explored Gemini 3.5 Flash Lite as the text generation model during development; ChatGPT as text generation model and Mid-Journey as image generation model in production.
+
 
 **Blockers to Progress/Issues** 
+
+NA
 
 
 ## Yuchen Liu (540761263)
