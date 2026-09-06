@@ -25,6 +25,26 @@ export interface SearchWorld {
 
 export const SEARCH_PAGE_SIZE = 12;
 export const MAX_SEARCH_PAGE = 10_000;
+
+// Explain literal matches using the complete tag list, not the card's first
+// three preview tags. This is display-only: the API remains responsible for
+// matching, permissions, ordering, and pagination. In particular, do not drop
+// rows for which we cannot explain a match locally (e.g. SQL ILIKE patterns or
+// database-specific case folding).
+export function explainWorldSearchMatch(
+  world: Pick<SearchWorld, "name" | "tags">,
+  keyword: string,
+): string | undefined {
+  const query = keyword.trim().toLowerCase();
+  if (!query || /[%_\\]/.test(query)) return undefined;
+
+  const nameMatches = world.name.toLowerCase().includes(query);
+  const matchingTag = world.tags.find((tag) => tag.toLowerCase().includes(query));
+  if (matchingTag) return `${nameMatches ? "Matched name and tag" : "Matched tag"}: ${matchingTag}`;
+  if (nameMatches) return "Matched world name";
+  return undefined;
+}
+
 const SORT_COLUMNS: Record<SearchSort, string> = {
   relevance: "relevance",
   updated: "updated_at",

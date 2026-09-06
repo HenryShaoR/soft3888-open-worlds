@@ -5,6 +5,7 @@ import {
   SearchRequestError,
   buildWorldSearchQuery,
   createSearchParams,
+  explainWorldSearchMatch,
   fetchWorldSearch,
   parseSearchParams,
 } from "../src/utils/worldSearch.ts";
@@ -13,6 +14,54 @@ const defaults = { search: "", genre: "", tag: "", sort: "relevance", page: 1 };
 const criteria = (overrides = {}) => ({ ...defaults, ...overrides });
 const row = (id, overrides = {}) => ({ world_id: id, name: `World ${id}`, ...overrides });
 const jsonFetch = (payload) => async () => new Response(JSON.stringify(payload));
+
+test("search explanations distinguish name, tag-only, and combined literal matches", () => {
+  assert.equal(explainWorldSearchMatch({ name: "Hidden Valley", tags: ["Fantasy"] }, "h"), "Matched world name");
+  assert.equal(explainWorldSearchMatch({ name: "123", tags: ["Fantasy", "High Magic"] }, "h"), "Matched tag: High Magic");
+  assert.equal(explainWorldSearchMatch({ name: "Hidden Valley", tags: ["High Magic"] }, "h"), "Matched name and tag: High Magic");
+});
+
+test("search explanations inspect tags beyond the three-tag card preview and preserve spelling", () => {
+  const world = { name: "123", tags: ["Fantasy", "Open World", "Cozy", "High Magic"] };
+  assert.equal(explainWorldSearchMatch(world, " H "), "Matched tag: High Magic");
+  assert.deepEqual(world.tags, ["Fantasy", "Open World", "Cozy", "High Magic"]);
+});
+
+test("blank or locally unexplained searches do not invent match reasons", () => {
+  const world = { name: "123", tags: ["Fantasy"] };
+  for (const keyword of ["", " \t", "h", "%", "_"]) {
+    assert.equal(explainWorldSearchMatch(world, keyword), undefined);
+  }
+  // SQL wildcard/escape searches are not literal substring searches, even
+  // when a result happens to contain the raw query characters.
+  for (const keyword of ["%", "_", "\\", "abc\\"]) {
+    assert.equal(explainWorldSearchMatch({ name: keyword, tags: [keyword] }, keyword), undefined);
+  }
+});
+
+test("match explanations treat Unicode and regex characters as literal text", () => {
+  assert.equal(explainWorldSearchMatch({ name: "世界 & stars", tags: [] }, "世界 &"), "Matched world name");
+  assert.equal(explainWorldSearchMatch({ name: "123", tags: ["[magic]+"] }, "[magic]+"), "Matched tag: [magic]+");
+  assert.equal(explainWorldSearchMatch({ name: "Magic", tags: [] }, ".*"), undefined);
+});
+
+test("preset and custom tags remain exact JSON filters without altering the keyword", () => {
+  for (const tag of ["High Magic", "custom theme", "stars & sea", "世界", 'magic", "space']) {
+    const query = buildWorldSearchQuery(criteria({ search: "h", tag, page: 1 }));
+    assert.equal(query.get("name"), "h");
+    assert.deepEqual(JSON.parse(query.get("tags")), [tag]);
+    assert.equal(query.get("offset"), "0");
+  }
+});
+
+test("match explanations never remove API rows or change server ordering and pagination", async () => {
+  const worlds = Array.from({ length: 13 }, (_, index) => row(index + 1, { name: String(index + 1), tags: ["Fantasy"] }));
+  const result = await fetchWorldSearch("/api", criteria({ search: "h" }), undefined, jsonFetch({ worlds }));
+  assert.equal(result.worlds.length, SEARCH_PAGE_SIZE);
+  assert.equal(result.hasMore, true);
+  assert.deepEqual(result.worlds.map((world) => world.id), Array.from({ length: 12 }, (_, index) => String(index + 1)));
+  for (const world of result.worlds) assert.equal(explainWorldSearchMatch(world, "h"), undefined);
+});
 
 test("empty URLs use the default criteria and serialize without default parameters", () => {
   assert.deepEqual(parseSearchParams(new URLSearchParams()), defaults);

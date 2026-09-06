@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Badge } from "../UI/Badge";
 import { Plus, Tag as TagIcon } from "lucide-react";
+import { DEFAULT_PRESET_TAGS } from "../World/worldConstants";
 
 export interface TagInputProps {
   tags: string[];
@@ -10,21 +11,6 @@ export interface TagInputProps {
   presetTags?: string[];
   disabled?: boolean;
 }
-
-const DEFAULT_PRESET_TAGS = [
-  "Fantasy",
-  "Sci-Fi",
-  "Cyberpunk",
-  "High Magic",
-  "Space Opera",
-  "Post-Apocalyptic",
-  "Steampunk",
-  "Dark Fantasy",
-  "Solarpunk",
-  "Eldritch Lore",
-  "Tabletop RPG",
-  "Mythology",
-];
 
 export function TagInput({
   tags,

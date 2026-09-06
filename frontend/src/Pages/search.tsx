@@ -3,9 +3,11 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "../Context";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
-import { CATEGORIES } from "../Components/World/worldConstants";
+import { WorldSearchAutocomplete } from "../Components/World/WorldSearchAutocomplete";
+import { CATEGORIES, DEFAULT_PRESET_TAGS } from "../Components/World/worldConstants";
 import {
   createSearchParams,
+  explainWorldSearchMatch,
   fetchWorldSearch,
   MAX_SEARCH_PAGE,
   parseSearchParams,
@@ -54,18 +56,16 @@ export default function SearchPage() {
 
         <form role="search" aria-label="World search" onSubmit={handleSubmit} className="mt-6">
           <div className="flex flex-col gap-3 sm:flex-row">
-            <label className="relative flex-1">
-              <span className="sr-only">World name or keyword</span>
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9993b5]" aria-hidden="true" />
-              <input
-                type="search"
-                name="search"
-                value={fields.search}
-                onChange={(event) => updateField("search", event.target.value)}
-                placeholder="Search world names and tags..."
-                className={`${fieldClass} w-full py-3.5 pl-12`}
-              />
-            </label>
+            <WorldSearchAutocomplete
+              key={`${String(user?.user_id)}:${Boolean(user?.is_guest)}:${source}`}
+              value={fields.search}
+              criteria={fields}
+              apiUrl={API_URL}
+              enabled={Boolean(user) && !isLoading}
+              onChange={(value) => updateField("search", value)}
+              onSelect={(value) => applySearch({ ...fields, search: value })}
+              inputClassName={`${fieldClass} w-full py-3.5 pl-12`}
+            />
             <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8651ec] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#9767f2] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4b5fd]">
               <Search className="h-4 w-4" aria-hidden="true" /> Search worlds
             </button>
@@ -94,18 +94,22 @@ export default function SearchPage() {
                 Tag or theme
                 <input
                   name="tag"
+                  list="search-tags"
                   value={fields.tag}
                   onChange={(event) => updateField("tag", event.target.value)}
-                  placeholder="e.g. magic"
+                  placeholder="Choose or type a tag"
                   className={`${fieldClass} mt-2 w-full`}
                 />
+                <datalist id="search-tags">
+                  {DEFAULT_PRESET_TAGS.map((tag) => <option key={tag} value={tag} />)}
+                </datalist>
               </label>
               <button type="submit" className={`${actionClass} py-3`}>Apply filters</button>
               <button type="button" onClick={() => applySearch({ ...criteria, genre: "", tag: "" })} className={`${actionClass} py-3`}>
                 <RotateCcw className="h-4 w-4" aria-hidden="true" /> Clear filters
               </button>
             </div>
-            <p className="mt-3 text-xs leading-5 text-[#999eaf]">Leave fields blank to explore all worlds you can access. Genre and tag filters use their exact names.</p>
+            <p className="mt-3 text-xs leading-5 text-[#999eaf]">Leave fields blank to explore all worlds you can access. Genre and tag filters use their exact names. Tag suggestions are presets; you can also type a custom tag.</p>
           </div>
         </form>
       </section>
@@ -116,6 +120,9 @@ export default function SearchPage() {
             <h2 id="search-results-title" className="break-words text-xl font-bold text-white">
               {criteria.search ? `Results for “${criteria.search}”` : "Explore worlds"}
             </h2>
+            {criteria.search && (
+              <p className="mt-2 text-sm leading-6 text-[#aaaabd]">Keywords match world names or tags, so a matching tag can include a world whose name does not contain your keyword.</p>
+            )}
             {(criteria.genre || criteria.tag) && (
               <p className="mt-2 break-words text-sm text-[#aaaabd]">
                 {[criteria.genre && `Genre: ${criteria.genre}`, criteria.tag && `Tag or theme: ${criteria.tag}`].filter(Boolean).join(" · ")}
@@ -211,14 +218,21 @@ function SearchResults({ criteria }: { criteria: SearchCriteria }) {
         {state.worlds.length} {state.worlds.length === 1 ? "world" : "worlds"} on this page{state.hasMore ? " · More results available" : ""}
       </p>
       <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-        {state.worlds.map((world) => (
-          <WorldCard
-            key={world.id}
-            {...world}
-            views={new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(world.views)}
-            onClick={() => navigate(`/worlds/${world.id}`)}
-          />
-        ))}
+        {state.worlds.map((world) => {
+          const matchReason = explainWorldSearchMatch(world, criteria.search);
+          return (
+            <div key={world.id} className="min-w-0">
+              <WorldCard
+                {...world}
+                views={new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(world.views)}
+                onClick={() => navigate(`/worlds/${world.id}`)}
+              />
+              {matchReason && (
+                <p className="mt-3 break-words px-1 text-xs leading-5 text-[#c4b5fd]">{matchReason}</p>
+              )}
+            </div>
+          );
+        })}
       </div>
       <nav aria-label="Search result pages" className="mt-8 flex flex-wrap items-center justify-center gap-4">
         {criteria.page > 1 && <Link to={pageLink(criteria.page - 1)} className={actionClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Previous page</Link>}
