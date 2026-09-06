@@ -76,31 +76,34 @@ Next, we will prepare the progress report, continue improving the existing funct
 
 ### Weekly Group Meeting Minutes
 
-**Time:** /09/2026
+**Time:** 03/09/2026
 
-**Venue:** NA
+**Venue:** Fisher Library
 
-**Meeting Minute Taker:** NA
+**Meeting Minute Taker:** Xieyu Huang
 
-**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xieyu Huang, Xiang Li.
+**Attendances:** Ruiheng Shao, Yuchen Liu, Fudong Chen, Chengye Li, Xuhao Qiu, Xieyu Huang, Xiang Li
 
-**Apologies:** 
+**Apologies:** None
 
 ### Main Discussions
 
-NA
+Current development progress, client feedback, and progress report preparation.
 
 ### Key Takeaways
 
-NA
+The relationship UI needs improvement, and the team will start developing the AI function using Gemini.
 
 ### What Happened
 
-NA
+1. We reviewed the client’s feedback on the relationship UI.
+2. We discussed the progress of current features.
+3. We discussed the tasks and structure of the progress report.
+4. We decided to start the AI function using Gemini.
 
 ### What’s Next
 
-NA
+Complete the relationship UI update, start the AI function, continue improving existing features, and prepare the progress report.
 
 ## Client Meeting
 
