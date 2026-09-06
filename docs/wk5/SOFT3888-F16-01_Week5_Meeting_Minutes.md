@@ -152,10 +152,18 @@ The overall goal for next week is the initiation of the Progress Report, AI-assi
 
 **Goals** 
 
+- Work on progress report
+- Work on AI functionality
+
 **Progress Made** 
+
+- Fixed the UI for relationship
+- Implement the relationship template
 
 
 **Blockers to Progress/Issues** 
+
+NA
 
 
 ## Fudong Chen (540237920)
