@@ -204,10 +204,15 @@ NA
 ## Xuhao Qiu (540254949)
 
 **Goals** 
+- continue the the progress on the platform
+- assist with writing the progressive report
 
 **Progress Made**
+- implemented the knowledge graph for the entity
+- considered using some tools to generate image
 
 **Blockers to Progress/Issues** 
+NA
 
 ## Xiang Li (530216124)
 
