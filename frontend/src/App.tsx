@@ -14,7 +14,6 @@ import CreatorProfilePage from './Pages/creatorProfile';
 import ViewWorldPage from './Pages/viewWorld';
 import CreateEntityPage from './Pages/createEntity';
 import ViewEntityPage from './Pages/viewEntity';
-import WikiEntity from './Pages/WikiEntity';
 import WorldCollectionPage from './Pages/worldCollection';
 
 function RequireLogIn({
@@ -75,7 +74,7 @@ function App() {
             />
             <Route
               path="/worlds/:worldId/entities/:entityId/wiki"
-              element={<WikiEntity />}
+              element={<ViewEntityPage />}
             />
             <Route
               path="/worlds/:worldId/entities/:entityId/edit"

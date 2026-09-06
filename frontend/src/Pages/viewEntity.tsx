@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Edit3,
@@ -29,6 +29,8 @@ import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
+import { EntityContents } from "../Components/World/EntityContents";
+import { EntityKnowledgeGraph } from "../Components/World/EntityKnowledgeGraph";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
 import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
@@ -60,6 +62,20 @@ export interface ApiEntityVersion {
 }
 
 export default function ViewEntityPage() {
+  const { worldId, entityId } = useParams();
+  const { pathname, search, hash } = useLocation();
+
+  // Keep bookmarked Wiki links working without a separate Wiki page.
+  if (/\/wiki\/?$/.test(pathname)) {
+    const params = new URLSearchParams(search);
+    if (!params.has("tab")) params.set("tab", "graph");
+    return <Navigate replace to={`/worlds/${worldId}/entities/${entityId}?${params}${hash}`} />;
+  }
+
+  return <EntityDetails />;
+}
+
+function EntityDetails() {
   const { worldId, entityId } = useParams<{ worldId: string; entityId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const versionQuery = searchParams.get("version");
@@ -71,9 +87,22 @@ export default function ViewEntityPage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
   // Navigation Tab State
-  const [activeTab, setActiveTab] = useState<"lore" | "versions">(
-    tabQuery === "versions" ? "versions" : "lore"
-  );
+  const activeTab = tabQuery === "versions" ? "versions" : "lore";
+  const articleRef = useRef<HTMLDivElement>(null);
+  const selectTab = (tab: "lore" | "versions") => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (tab === "lore") next.delete("tab");
+      else next.set("tab", tab);
+      return next;
+    });
+    if (tab !== "versions") {
+      requestAnimationFrame(() => {
+        document.getElementById("wiki-description")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  };
 
   // Data states
   const [entity, setEntity] = useState<ApiEntity | null>(null);
@@ -152,6 +181,12 @@ export default function ViewEntityPage() {
   const worldEntitiesPath = encodedVersion
     ? `/worlds/${worldId}?tab=entities&version=${encodedVersion}`
     : `/worlds/${worldId}?tab=entities`;
+
+  // Open graph links only after the entity and its content have mounted.
+  useEffect(() => {
+    if (isLoading || tabQuery !== "graph") return;
+    document.getElementById("wiki-knowledge-graph")?.scrollIntoView({ block: "start" });
+  }, [tabQuery, isLoading, requestKey]);
 
   // Fetch Entity and World
   useEffect(() => {
@@ -613,7 +648,7 @@ export default function ViewEntityPage() {
         {/* ========================================================================= */}
         {/* Navigation Tabs Bar                                                     */}
         {/* ========================================================================= */}
-        <DetailPageTabBar<"lore" | "versions" | "graph">
+        <DetailPageTabBar<"lore" | "versions">
           tabs={[
             { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
             {
@@ -621,26 +656,9 @@ export default function ViewEntityPage() {
               label: entityVersions.length > 0 ? `Versions (${entityVersions.length})` : "Versions",
               icon: <GitBranch className="h-4 w-4" />,
             },
-            {
-              id: "graph",
-              label: "Knowledge Graph",
-              icon: <Share2 className="h-4 w-4" />,
-            },
           ]}
           activeTab={activeTab}
-          onChangeTab={(tabId) => {
-            if (tabId === "graph") {
-              navigate(`/worlds/${worldId}/entities/${entityId}/wiki`);
-              return;
-            }
-
-            setActiveTab(tabId as typeof activeTab);
-            setSearchParams((prev) => {
-              if (tabId === "lore") prev.delete("tab");
-              else prev.set("tab", tabId);
-              return prev;
-            });
-          }}
+          onChangeTab={selectTab}
         />
       </div>
 
@@ -678,7 +696,6 @@ export default function ViewEntityPage() {
               activeVersion={versionQuery}
               onSelectVersion={(ver) => {
                 setSearchParams({ version: String(ver.version) });
-                setActiveTab("lore");
                 showToast(`Switched view to version ${ver.version_name}`, "info");
               }}
               targetType="character"
@@ -690,16 +707,18 @@ export default function ViewEntityPage() {
           /* ========================================================================= */
           /* TAB: OVERVIEW & CODEX LORE                                                */
           /* ========================================================================= */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left 9 Columns: Codex Lore & Image Gallery */}
-            <div className="lg:col-span-9 space-y-6">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_260px] xl:gap-8">
+            <EntityContents description={entity.description || ""} articleRef={articleRef} />
+            <div className="min-w-0 space-y-6">
               {/* Codex Lore Card */}
               <Card
+                id="wiki-description"
+                className="scroll-mt-24"
                 title="Codex Record & Lore"
                 subtitle="Detailed background narrative, chronicle, and entity lore."
                 icon={<BookOpen className="h-4 w-4 text-[#8d74ff]" />}
               >
-                <div className="prose prose-invert max-w-none text-[#d6d2e6]">
+                <div ref={articleRef} className="prose prose-invert max-w-none text-[#d6d2e6] [&_h1]:scroll-mt-24 [&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24">
                   {entity.description && entity.description.trim() ? (
                     <MarkdownPreview content={entity.description} />
                   ) : (
@@ -712,6 +731,8 @@ export default function ViewEntityPage() {
 
               {/* Relations active in the displayed world version */}
               <Card
+                id="entity-relations"
+                className="scroll-mt-24"
                 title={`Relations (${relations.length})`}
                 subtitle={
                   versionQuery
@@ -822,28 +843,20 @@ export default function ViewEntityPage() {
                 )}
               </Card>
 
-
-              {/* Knowledge Graph Card at end of Lore & Codex */}
-              <Card
-                title="Knowledge Graph"
-                subtitle="Visual node mapping of entities and relationships."
-                icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
-              >
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-16 text-center backdrop-blur-md">
-                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8d74ff]/30 bg-[#8d74ff]/10 text-[#a78bfa] shadow-[0_0_30px_rgba(141,116,255,0.2)] animate-pulse">
-                    <Sparkles className="h-7 w-7" />
-                  </div>
-                  <h3 className="text-base font-bold text-white">Knowledge Graph Coming Soon</h3>
-                  <p className="mt-2 max-w-md text-xs text-[#8c909f] leading-relaxed">
-                    Interactive visual entity mapping and relational knowledge graph for{" "}
-                    <strong className="text-white font-semibold">{entity.name}</strong> will be charted here as the realm expands.
-                  </p>
-                </div>
-              </Card>
+              <EntityKnowledgeGraph
+                key={requestKey}
+                worldId={worldId!}
+                entity={entity}
+                relations={relations}
+                versionQuery={versionQuery}
+                currentVersionLabel={world?.version_name || (versionQuery ? `v${versionQuery}` : "Current")}
+                isLoadingRelations={isLoadingRelations}
+                relationsError={relationsError}
+              />
             </div>
 
-            {/* Right 3 Columns: Metadata Sidebar */}
-            <div className="lg:col-span-3 space-y-6 lg:sticky lg:top-24">
+            {/* Entry metadata and host realm */}
+            <div className="min-w-0 space-y-6 lg:col-start-2 xl:col-start-3 xl:sticky xl:top-24">
               <SpecsCard
                 title="Entry Specifications"
                 icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
@@ -891,7 +904,7 @@ export default function ViewEntityPage() {
                   value={
                     <button
                       type="button"
-                      onClick={() => setActiveTab("versions")}
+                      onClick={() => selectTab("versions")}
                       className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
                     >
                       {world?.version_name ||
