@@ -181,10 +181,14 @@ NA
 ## Fudong Chen (540237920)
 
 **Goals**  
+Working on the progress report
+propose the relational UI detail
 
 **Progress Made**  
+Define all the functionality requriement
 
 **Blockers to Progress/Issues**  
+hard to communicate with all the member and define all requirement in detailed
 
 
 ## Chengye Li (540016705)
