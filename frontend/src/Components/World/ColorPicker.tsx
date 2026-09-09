@@ -1,9 +1,5 @@
 import { ENTITY_GLYPH_COLOR_PRESETS } from "./entityConstants";
 
-// One picker for both the relation line and the entity glyph: a row of presets
-// for the common case, and the native colour input for anything else. The
-// presets double as a hint that the swatch is editable at all, which a bare
-// colour input on a dark surface does not communicate.
 export function ColorPicker({
   value,
   onChange,

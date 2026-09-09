@@ -427,15 +427,10 @@ export function EntityKnowledgeGraph({
     graphDegree.get(currentEntityId) || 0,
     ...radarNodes.map((node) => graphDegree.get(node.entity_id) || 0),
   );
-  // Area tracks the relation count, so an entity with four times the connections
-  // reads as twice as wide rather than four times as wide.
   const nodeRadiusFor = (entityId: number) => (
     15 + 15 * Math.sqrt((graphDegree.get(entityId) || 0) / radarMaxDegree)
   );
   const radarRootRadius = nodeRadiusFor(currentEntityId) + 10;
-  // The SVG scales to its container, so a node's on-screen position is its
-  // viewBox coordinate times the rendered scale. Measuring at hover time rather
-  // than on every render keeps this off the paint path.
   const showGraphNodeCard = (
     nodeEntityId: number,
     svgX: number,
@@ -455,9 +450,6 @@ export function EntityKnowledgeGraph({
     const halfCard = GRAPH_CARD_WIDTH / 2;
     const minX = halfCard + 8;
     const maxX = Math.max(minX, wrapperRect.width - halfCard - 8);
-    // Near the top edge there is no room above the node, so the card flips under
-    // it - and then it has to hang off the node's bottom, clear of its labels,
-    // rather than off the same anchor it would have grown upwards from.
     const placeBelow = topY < GRAPH_CARD_MIN_SPACE_ABOVE;
 
     setHoveredGraphNode({
@@ -471,9 +463,6 @@ export function EntityKnowledgeGraph({
   const usesTypeDefaults = (candidate: { glyph_shape?: string | null; glyph_color?: number | null }) => (
     !candidate.glyph_shape && (candidate.glyph_color === null || candidate.glyph_color === undefined)
   );
-  // The legend explains what a type's colour and shape mean, so a type is only
-  // worth a row while something on screen is still drawn that way. An entity
-  // given a custom look is identified by its own label instead.
   const graphLegendTypes = Array.from(
     new Set(
       [...(entity ? [entity] : []), ...radarNodes]
@@ -502,9 +491,6 @@ export function EntityKnowledgeGraph({
     });
   });
 
-  // Edge labels are laid out up front rather than inside the render map: a short
-  // edge cannot hold a pill between its two nodes, and whether a label fits also
-  // depends on the labels already placed. Both need to be resolved in one pass.
   const radarEdgeLayout = (() => {
     const labelHeight = 20;
     const keepOut: { x: number; y: number; width: number; height: number }[] = [];
@@ -513,7 +499,6 @@ export function EntityKnowledgeGraph({
       const radius = nodeEntityId === currentEntityId
         ? radarRootRadius
         : nodeRadiusFor(nodeEntityId);
-      // Node plus the name and relation lines printed under it.
       keepOut.push({
         x: position.x,
         y: position.y + 14,
@@ -593,10 +578,6 @@ export function EntityKnowledgeGraph({
         targetIsRoot ? radarRootRadius : nodeRadiusFor(relation.entity_2),
       );
 
-      // Every ring node already prints its relation to the root under its name,
-      // so a pill on the root's own edges would repeat that word once per spoke -
-      // which is what crowded the middle of the graph. The exception is a pair
-      // joined by several relations, where the node subtitle can only show one.
       const showLabel = isExtendedRelation || sameEndpointEdges.length > 1;
       const label = showLabel ? graphLabel(relation.relation_type, 18) : "";
       const labelWidth = Math.max(46, label.length * 6.5 + 12);
@@ -614,11 +595,6 @@ export function EntityKnowledgeGraph({
         !keepOut.some((placed) => collides(candidate, placed))
       );
 
-      // Sliding along the edge is tried before stepping off it. Edges fan out
-      // from their shared endpoint, so a label that moves away from the midpoint
-      // also moves into a wider gap between its neighbours - which the purely
-      // perpendicular nudge could not do, since it kept every label on the same
-      // crowded radius.
       const midpoint = pointAt(0.5);
       let box = boxAt(midpoint);
       let leader: { x: number; y: number } | null = null;
@@ -631,8 +607,6 @@ export function EntityKnowledgeGraph({
         if (slid) {
           box = slid;
         } else {
-          // Nothing on the edge is clear, so step off it and draw a leader back.
-          // Past the last step the pill stays put rather than being dropped.
           for (let step = 1; step <= 6; step += 1) {
             const shift = Math.ceil(step / 2) * 24 * (step % 2 === 0 ? -1 : 1);
             box = {

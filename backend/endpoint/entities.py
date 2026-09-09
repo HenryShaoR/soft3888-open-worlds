@@ -10,7 +10,6 @@ from utils.session import require_session
 
 router = APIRouter()
 
-# Offered in the picker, but a world can invent whatever it needs beyond these.
 ENTITY_TYPES = (
     "character",
     "location",
@@ -24,8 +23,6 @@ MAX_ENTITY_TYPE_LENGTH = 40
 
 MAX_IMAGES = 10
 
-# Shapes the knowledge graph knows how to draw. Kept as a closed set rather than
-# free text so a typo cannot leave a node with nothing to render.
 ENTITY_GLYPH_SHAPES = (
     "circle",
     "square",
@@ -669,8 +666,6 @@ async def update_entity(request: Request):
                     content={"error": "Unable to find the entity"},
                 )
 
-            # Merge onto what is already there so a partial body only moves the
-            # fields it names, then validate the whole thing as one entity.
             merged = {
                 "name": payload.get("name", current["name"]),
                 "entity_type": payload.get("entity_type", current["entity_type"]),
@@ -717,8 +712,6 @@ async def update_entity(request: Request):
             )
 
             if "images" in payload:
-                # The row set for this version is replaced wholesale; earlier
-                # versions keep the pictures they were saved with.
                 cursor.execute(
                     """
                     DELETE FROM entities_images
