@@ -1,6 +1,3 @@
-// Mirrors ENTITY_TYPES in backend/endpoint/entities.py. These are the types the
-// picker offers; a world can define its own beyond them. The API stores and
-// filters on the folded value, and the label is only ever for display.
 export const ENTITY_TYPES = [
   "character",
   "location",
@@ -24,8 +21,6 @@ export const ENTITY_TYPE_LABELS: Record<PresetEntityType, string> = {
 export const MAX_ENTITY_IMAGES = 10;
 export const MAX_ENTITY_TYPE_LENGTH = 40;
 
-// Matches normalise_entity_type in the backend, so what the picker highlights
-// as already-selected is what the API will store.
 export function normaliseEntityType(value: string): string {
   return value.trim().split(/\s+/).join(" ").toLowerCase();
 }
@@ -51,12 +46,6 @@ export function entityTypeBadgeVariant(value: string): "purple" | "cyan" | "emer
   return ENTITY_TYPE_BADGE_VARIANTS[norm] || "purple";
 }
 
-// Graph glyphs. The six colours were validated as a categorical palette against
-// the graph surface (#0b0e15) on the all-pairs pairlist, where any two nodes can
-// sit side by side. Worst-case CVD separation lands in the 6-8 floor band, which
-// is only legal alongside a second, non-colour channel - hence the per-type shape
-// and the name printed under every node. Custom types share one neutral glyph
-// rather than being handed a generated hue.
 export const ENTITY_GLYPH_SHAPES = [
   "circle",
   "square",
@@ -83,10 +72,6 @@ export const ENTITY_GLYPH_SHAPE_LABELS: Record<EntityGlyphShape, string> = {
   cross: "Cross",
 };
 
-// The six type defaults, offered as swatches so the common choice stays one
-// click away. They were validated together as a categorical palette; a custom
-// colour is free to leave that set, which is why shape carries type identity
-// independently of colour.
 export const ENTITY_GLYPH_COLOR_PRESETS: { value: string; label: string }[] = [
   { value: "#be63df", label: "Amethyst" },
   { value: "#119381", label: "Jade" },
@@ -137,9 +122,6 @@ export function entityTypeVisual(value: string): EntityTypeVisual {
   return preset || CUSTOM_ENTITY_TYPE_VISUAL;
 }
 
-// An entity may override either half of its type's look, so an unset field is
-// resolved against the type rather than against a fixed fallback: rename the
-// type later and anything left unset follows it.
 export function entityVisual(entity: {
   entity_type: string;
   glyph_shape?: string | null;

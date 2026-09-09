@@ -102,6 +102,8 @@ ENTITY_BLOB = {
     "description": "A citadel",
     "tags": ["stone"],
     "entity_type": "location",
+    "glyph_shape": None,
+    "glyph_color": None,
     "is_active": True,
 }
 
@@ -419,6 +421,8 @@ EXISTING_ENTITY = {
     "description": "A citadel",
     "tags": ["stone"],
     "entity_type": "location",
+    "glyph_shape": None,
+    "glyph_color": None,
     "is_active": True,
     "blob_version": 3,
 }

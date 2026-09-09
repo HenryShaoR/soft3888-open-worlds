@@ -1,9 +1,5 @@
 import type { EntityGlyphShape } from "./entityConstants";
 
-// Regular polygons share a circumradius with the circle case, then get a small
-// area correction so a triangle does not read as a smaller node than a hexagon
-// carrying the same relation count. The star and the cross enclose far less of
-// their circumcircle than a polygon does, hence the larger corrections.
 const GLYPH_AREA_SCALE: Record<EntityGlyphShape, number> = {
   circle: 1,
   hexagon: 1.05,

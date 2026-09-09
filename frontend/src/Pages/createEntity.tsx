@@ -139,8 +139,6 @@ export default function CreateEntityPage() {
   const [relations, setRelations] = useState<RelationDraft[]>([]);
   const [originalRelations, setOriginalRelations] = useState<RelationDraft[]>([]);
   const [openRelationTemplates, setOpenRelationTemplates] = useState<string | null>(null);
-  // null on either field means "follow the entity type", which is what lets a
-  // never-customised entity keep tracking its type's look.
   const [glyphShape, setGlyphShape] = useState<EntityGlyphShape | null>(null);
   const [glyphColor, setGlyphColor] = useState<string | null>(null);
   const [description, setDescription] = useState("");
