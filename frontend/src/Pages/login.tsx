@@ -2,6 +2,7 @@ import { useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast, useAuth } from "../Context";
 import logo from "/src/assets/react.svg";
+import { KnowledgeGraphPreview } from "../Components/World/KnowledgeGraphPreview";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -278,7 +279,7 @@ export default function LoginPage() {
             </div>
 
             {/* =========================================================
-                Knowledge Graph Placeholder
+                Knowledge Graph
                 ========================================================= */}
             <div
               className="
@@ -295,11 +296,7 @@ export default function LoginPage() {
                 shadow-[0_16px_50px_rgba(0,0,0,0.25)]
               "
             >
-
-              {/* FIXME: Replace with actual knowledge graph? */}
-              <span>
-                [KNOWLEDGE GRAPH PLACEHOLDER]
-              </span>
+              <KnowledgeGraphPreview />
             </div>
 
             {/* =========================================================

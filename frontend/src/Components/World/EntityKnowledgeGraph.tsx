@@ -910,6 +910,9 @@ export function EntityKnowledgeGraph({
                 aria-label={`Knowledge graph for ${entity.name}`}
               >
                 <defs>
+                  <filter id="wiki-node-halo" x="-80%" y="-80%" width="260%" height="260%">
+                    <feGaussianBlur stdDeviation="7" />
+                  </filter>
                   <radialGradient id="wiki-graph-background" cx="50%" cy="50%" r="70%">
                     <stop offset="0%" stopColor="#8d74ff" stopOpacity="0.09" />
                     <stop offset="100%" stopColor="#090c12" stopOpacity="0" />
@@ -1052,6 +1055,14 @@ export function EntityKnowledgeGraph({
                         }
                       }}
                     >
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={radius * (hoveredGraphNode?.entityId === node.entity_id ? 1.55 : 1.15)}
+                        fill={visual.color}
+                        opacity={hoveredGraphNode?.entityId === node.entity_id ? 0.55 : 0.24}
+                        filter="url(#wiki-node-halo)"
+                      />
                       <EntityGlyph
                         shape={visual.shape}
                         x={x}
