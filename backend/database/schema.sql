@@ -185,6 +185,18 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS notifications (
+    notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id          BIGINT NOT NULL REFERENCES users(user_id)       ON DELETE CASCADE,
+
+    type             TEXT NOT NULL,           -- 'share_invite', 'share_revoked', etc.
+    payload          JSONB NOT NULL DEFAULT '{}'::jsonb,
+    is_read          BOOLEAN NOT NULL DEFAULT FALSE,
+    is_actioned      BOOLEAN NOT NULL DEFAULT FALSE,  -- TRUE once accepted/declined
+
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 
 -- ============================================================================
 -- INDEXES
@@ -229,6 +241,9 @@ CREATE INDEX IF NOT EXISTS idx_worlds_view_history_user_id ON worlds_view_histor
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_world_id ON worlds_comments(world_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(parent_comment);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_id);
+
+-- Notifications
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id, is_read, created_at DESC);
 
 
 -- ============================================================================
