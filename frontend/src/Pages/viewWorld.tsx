@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Info,
   AlertCircle,
+  Users,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -43,6 +44,7 @@ import {
   type ApiEntity,
 } from "../Components/World/entityConstants";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
+import AccessSharingModal from "../Components/World/AccessSharingModal";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -151,6 +153,7 @@ export default function ViewWorldPage() {
   const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
 
   // Fetch world details and versions
   useEffect(() => {
@@ -649,6 +652,16 @@ export default function ViewWorldPage() {
               {/* Creator Controls */}
               {isCreator && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => setIsAccessModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#31b9c8]/40 bg-[#31b9c8]/20 px-3.5 py-1.5 text-xs font-semibold text-[#9be8f2] backdrop-blur-md hover:bg-[#31b9c8]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(49,185,200,0.2)]"
+                    title="Manage collaborators and viewers"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Manage Access</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleEditWorld}
@@ -1286,6 +1299,16 @@ export default function ViewWorldPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {/* Access Sharing Modal */}
+      {isCreator && world && (
+        <AccessSharingModal
+          isOpen={isAccessModalOpen}
+          onClose={() => setIsAccessModalOpen(false)}
+          worldId={world.world_id}
+          worldName={world.name}
+        />
       )}
     </div>
   );
