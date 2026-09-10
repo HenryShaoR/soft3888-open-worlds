@@ -159,7 +159,7 @@ export function WorldCard({
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={(e) => {
-        if (onClick && (e.key === "Enter" || e.key === " ")) {
+        if (e.target === e.currentTarget && onClick && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onClick();
         }

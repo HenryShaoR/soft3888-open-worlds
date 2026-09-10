@@ -15,6 +15,7 @@ import ViewWorldPage from './Pages/viewWorld';
 import CreateEntityPage from './Pages/createEntity';
 import ViewEntityPage from './Pages/viewEntity';
 import WorldCollectionPage from './Pages/worldCollection';
+import SearchPage from './Pages/search';
 
 function RequireLogIn({
   children,
@@ -55,6 +56,7 @@ function App() {
           <Route path="/" element={<LandingPage />} />
           <Route element={<MainLayout />}>
             <Route path="/home" element={<Homepage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/worlds/liked" element={<RequireLogIn message="Log in to view your liked worlds."><WorldCollectionPage mode="liked" /></RequireLogIn>} />
             <Route path="/worlds/recent" element={<RequireLogIn message="Log in to view your recent worlds."><WorldCollectionPage mode="recent" /></RequireLogIn>} />
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />

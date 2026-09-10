@@ -59,6 +59,21 @@ export const CATEGORIES = [
   "Custom",
 ];
 
+export const DEFAULT_PRESET_TAGS = [
+  "Fantasy",
+  "Sci-Fi",
+  "Cyberpunk",
+  "High Magic",
+  "Space Opera",
+  "Post-Apocalyptic",
+  "Steampunk",
+  "Dark Fantasy",
+  "Solarpunk",
+  "Eldritch Lore",
+  "Tabletop RPG",
+  "Mythology",
+];
+
 export const NAME_INSPIRATIONS = [
   "Aethelgard: The Shattered Realm",
   "Neo-Babylon Orbital Arcology",

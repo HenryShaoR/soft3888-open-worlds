@@ -4,6 +4,7 @@ import { useAuth, useToast } from "../../Context";
 
 const SEARCHABLE_PATHS = new Set([
   "/home",
+  "/search",
   "/worlds/liked",
   "/worlds/recent",
 ]);
@@ -68,14 +69,23 @@ export default function MainLayout({
     // Let the destination URL become the source of truth, including when the
     // user later returns here with the browser back/forward buttons.
     setSearchDraft({ source: "", value: "" });
-    const targetPath = searchesCurrentPage ? location.pathname : "/home";
-    navigate(query ? `${targetPath}?search=${encodeURIComponent(query)}` : targetPath);
+    const isCollection = location.pathname === "/worlds/liked" || location.pathname === "/worlds/recent";
+    const targetPath = isCollection ? location.pathname : "/search";
+    const nextParams = new URLSearchParams(
+      location.pathname === targetPath ? location.search : "",
+    );
+    if (query) nextParams.set("search", query);
+    else nextParams.delete("search");
+    nextParams.delete("page");
+    const nextQuery = nextParams.toString();
+    navigate(`${targetPath}${nextQuery ? `?${nextQuery}` : ""}`);
   };
 
   const handleClearSearch = () => {
     if (!onSearch && searchesCurrentPage && location.search) {
       const nextParams = new URLSearchParams(location.search);
       nextParams.delete("search");
+      nextParams.delete("page");
       const nextQuery = nextParams.toString();
       setSearchDraft({ source: "", value: "" });
       navigate(`${location.pathname}${nextQuery ? `?${nextQuery}` : ""}`, {
@@ -156,17 +166,17 @@ export default function MainLayout({
         <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-4 px-6 lg:px-10">
           {/* Logo & Navigation */}
           <div className="flex items-center gap-8">
-            <Link to="/home" className="flex items-center gap-3 transition hover:opacity-90">
+            <Link to="/home" aria-label="OpenWorld home" className="flex shrink-0 items-center gap-3 transition hover:opacity-90">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#865dff] to-[#36bdd0] text-lg font-black text-white shadow-[0_4px_16px_rgba(134,93,255,0.35)]">
                 O
               </span>
-              <span className="text-xl font-bold tracking-tight text-[#f3f4f8]">
+              <span className="hidden text-xl font-bold tracking-tight text-[#f3f4f8] sm:inline">
                 OpenWorld
               </span>
             </Link>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden items-center gap-1 text-sm font-semibold text-[#8e93a0] md:flex">
+            <nav className="hidden items-center gap-1 text-sm font-semibold text-[#8e93a0] lg:flex">
               {navItems.map((item) =>
                 item.to ? (
                   <NavLink
@@ -216,11 +226,12 @@ export default function MainLayout({
 
               <input
                 type="text"
+                aria-label="Search worlds in header"
                 value={searchTerm}
                 onChange={(e) =>
                   setSearchDraft({ source: locationKey, value: e.target.value })
                 }
-                placeholder="Search worlds, themes and more..."
+                placeholder="Search world names and tags..."
                 className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20"
               />
 
@@ -239,6 +250,16 @@ export default function MainLayout({
 
           {/* Right Actions */}
           <div className="flex items-center gap-3">
+            <Link
+              to="/search"
+              aria-label="Open world search"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white lg:hidden"
+            >
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </Link>
             {isAuthenticatedUser ? (
               <>
                 {/* Create World Button */}
@@ -322,8 +343,9 @@ export default function MainLayout({
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white md:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white lg:hidden"
               aria-label="Toggle navigation menu"
+              aria-expanded={isMobileMenuOpen}
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 {isMobileMenuOpen ? (
@@ -338,12 +360,13 @@ export default function MainLayout({
 
         {/* Mobile Dropdown Drawer */}
         {isMobileMenuOpen && (
-          <div className="border-t border-white/[0.07] bg-[#0c0f17] px-6 py-4 md:hidden">
+          <div className="border-t border-white/[0.07] bg-[#0c0f17] px-6 py-4 lg:hidden">
             {/* Mobile Search */}
             <form onSubmit={handleSearchSubmit} className="mb-4">
               <div className="relative w-full">
                 <input
                   type="text"
+                  aria-label="Search worlds in mobile menu"
                   value={searchTerm}
                   onChange={(e) =>
                     setSearchDraft({ source: locationKey, value: e.target.value })
