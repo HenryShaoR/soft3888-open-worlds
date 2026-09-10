@@ -448,6 +448,8 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
             "description": "Sword",
             "tags": ["weapon"],
             "entity_type": "item",
+            "glyph_shape": None,
+            "glyph_color": None,
             "is_active": True,
             "version": 1,
         }
