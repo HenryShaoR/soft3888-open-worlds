@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 
 from database import database, delete_image, resolve_image_url, store_image
@@ -16,6 +16,8 @@ from utils.cache import (
     world_key,
     world_pattern,
 )
+from utils.email import send_email
+from utils.email_templates import INLINE_IMAGES, access_shared_email
 from utils.images import is_base64_image, process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
@@ -1581,7 +1583,7 @@ async def get_world_access(request: Request):
 @router.post("/worlds/{world_id}/access")
 @log_endpoint
 @require_session
-async def share_world_access(request: Request):
+async def share_world_access(request: Request, background_tasks: BackgroundTasks):
     """Share access to a world with another user by username."""
     user_id = request.state.user_id
 
@@ -1757,5 +1759,17 @@ async def share_world_access(request: Request):
                 )
 
             conn.commit()
+
+    target_email = target_user.get("email") if target_user else None
+    if target_email:
+        subject, text, html = access_shared_email(world_name, role, inviter_username)
+        background_tasks.add_task(
+            send_email,
+            target_email,
+            subject,
+            text,
+            html_body=html,
+            inline_images=INLINE_IMAGES,
+        )
 
     return {"shared": True, "username": target_username, "role": role}
