@@ -5,6 +5,14 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from database import database, resolve_image_url
+from utils.cache import (
+    delete_cache_pattern,
+    get_cache,
+    set_cache,
+    user_me_key,
+    user_pattern,
+    user_profile_key,
+)
 from utils.logger import log_endpoint
 from utils.session import GUEST_EMAIL, GUEST_USERNAME, require_session
 
@@ -114,6 +122,10 @@ async def get_current_user(request: Request):
     if getattr(request.state, "is_guest", False):
         return {"user": guest_user()}
 
+    cached_user = get_cache(user_me_key(user_id))
+    if cached_user is not None:
+        return {"user": cached_user}
+
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -135,6 +147,7 @@ async def get_current_user(request: Request):
             content={"error": "Invalid session user"},
         )
 
+    set_cache(user_me_key(user_id), user)
     return {"user": user}
 
 
@@ -281,6 +294,8 @@ async def update_current_user(request: Request):
             content={"updated": False, "message": "Invalid session user"},
         )
 
+    delete_cache_pattern(user_pattern(user_id))
+
     return {"updated": True, "user": user}
 
 
@@ -303,6 +318,11 @@ async def get_public_profile(request: Request):
             status_code=400,
             content={"error": "Missing/invalid user ID"},
         )
+
+    cache_key = user_profile_key(user_id, viewer_id)
+    cached_profile = get_cache(cache_key)
+    if cached_profile is not None:
+        return {"user": cached_profile}
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -396,4 +416,5 @@ async def get_public_profile(request: Request):
         ),
     }
 
+    set_cache(cache_key, profile)
     return {"user": profile}

@@ -11,6 +11,7 @@ from utils.email_templates import (
     verification_code_email,
     welcome_email,
 )
+from utils.cache import delete_cache_pattern, user_pattern
 from utils.hashing import hash_password
 from utils.logger import log_endpoint
 from utils.rate_limiter import consume_email_rate_limit
@@ -355,6 +356,7 @@ async def login(request: Request, background_tasks: BackgroundTasks):
                 (user["user_id"],),
             )
             conn.commit()
+            delete_cache_pattern(user_pattern(user["user_id"]))
 
     session_id = create_session(user["user_id"])
 
@@ -482,6 +484,8 @@ async def reset_password(request: Request, background_tasks: BackgroundTasks):
 
     if not updated:
         return invalid_code
+
+    delete_cache_pattern(user_pattern(updated["user_id"]))
 
     consume_code(email, PURPOSE_RESET)
 
