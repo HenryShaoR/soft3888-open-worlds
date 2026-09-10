@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
+from fastapi import BackgroundTasks
 from fastapi.responses import JSONResponse
 from psycopg import sql
 
@@ -1220,6 +1221,172 @@ class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         delete_query, delete_params = cursor.queries[2]
         self.assertIn("DELETE FROM worlds_likes", delete_query)
         self.assertEqual(delete_params, (42, 1))
+
+
+class WorldAccessEndpointsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_get_world_access_success(self):
+        cursor = FakeCursor(
+            fetch_results=[
+                {"creator_id": 1},
+                [{"user_id": 2, "username": "bob", "role": "collaborator"}],
+                [{"notification_id": 5, "role": "viewer", "user_id": 3, "username": "carol", "created_at": "2026-09-01"}],
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world_access(request=request)
+
+        self.assertEqual(len(response["members"]), 1)
+        self.assertEqual(response["members"][0]["username"], "bob")
+        self.assertEqual(len(response["pending"]), 1)
+        self.assertEqual(response["pending"][0]["username"], "carol")
+
+    async def test_get_world_access_forbidden_non_owner(self):
+        cursor = FakeCursor(fetch_results=[{"creator_id": 999}])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world_access(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
+
+    async def test_get_world_access_not_found(self):
+        cursor = FakeCursor(fetch_results=[None])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, path_params={"world_id": "42"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_world_access(request=request)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+
+    async def test_share_world_access_success(self):
+        cursor = FakeCursor(
+            fetch_results=[
+                {"creator_id": 1, "world_name": "Aethelgard"},
+                {"user_id": 2, "email": "bob@example.com"},
+                None,
+                None,
+                {"username": "alice"},
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42"},
+            payload={"username": "bob", "role": "collaborator"},
+        )
+        background_tasks = BackgroundTasks()
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.share_world_access(request=request, background_tasks=background_tasks)
+
+        self.assertEqual(response, {"shared": True, "username": "bob", "role": "collaborator"})
+        self.assertEqual(connection.commit_count, 1)
+        self.assertEqual(len(background_tasks.tasks), 1)
+
+    async def test_share_world_access_self_share_rejected(self):
+        cursor = FakeCursor(
+            fetch_results=[
+                {"creator_id": 1, "world_name": "Aethelgard"},
+                {"user_id": 1, "email": "alice@example.com"},
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42"},
+            payload={"username": "alice", "role": "collaborator"},
+        )
+        background_tasks = BackgroundTasks()
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.share_world_access(request=request, background_tasks=background_tasks)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("cannot share access with yourself", json.loads(response.body)["error"])
+
+    async def test_share_world_access_target_user_not_found(self):
+        cursor = FakeCursor(
+            fetch_results=[
+                {"creator_id": 1, "world_name": "Aethelgard"},
+                None,
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42"},
+            payload={"username": "nonexistent", "role": "collaborator"},
+        )
+        background_tasks = BackgroundTasks()
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.share_world_access(request=request, background_tasks=background_tasks)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 404)
+
+    async def test_revoke_world_access_success_collaborator(self):
+        cursor = FakeCursor(
+            fetch_results=[
+                {"creator_id": 1, "world_name": "Aethelgard"},
+                {"username": "alice"},
+                {"user_id": 2, "username": "bob", "email": "bob@example.com"},
+                {"?column?": 1},
+                None,
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42", "target_user_id": "2"},
+        )
+        background_tasks = BackgroundTasks()
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.revoke_world_access(request=request, background_tasks=background_tasks)
+
+        self.assertEqual(response, {"revoked": True, "user_id": 2, "username": "bob"})
+        self.assertEqual(connection.commit_count, 1)
+        self.assertEqual(len(background_tasks.tasks), 1)
+
+    async def test_revoke_world_access_cannot_revoke_owner(self):
+        request = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42", "target_user_id": "1"},
+        )
+        background_tasks = BackgroundTasks()
+
+        response = await worlds.revoke_world_access(request=request, background_tasks=background_tasks)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Cannot revoke access from the owner", json.loads(response.body)["error"])
+
+    async def test_revoke_world_access_forbidden_non_owner(self):
+        cursor = FakeCursor(
+            fetch_results=[
+                {"creator_id": 999, "world_name": "Aethelgard"},
+            ]
+        )
+        connection = FakeConnection(cursor)
+        request = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42", "target_user_id": "2"},
+        )
+        background_tasks = BackgroundTasks()
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.revoke_world_access(request=request, background_tasks=background_tasks)
+
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 403)
 
 
 if __name__ == "__main__":
