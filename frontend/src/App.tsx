@@ -60,6 +60,30 @@ function App() {
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
+            <Route
+              path="/worlds/:worldId/entities/new"
+              element={
+                <RequireLogIn message="Log in to add a codex entry.">
+                  <CreateEntityPage />
+                </RequireLogIn>
+              }
+            />
+            <Route
+              path="/worlds/:worldId/entities/:entityId"
+              element={<ViewEntityPage />}
+            />
+            <Route
+              path="/worlds/:worldId/entities/:entityId/wiki"
+              element={<ViewEntityPage />}
+            />
+            <Route
+              path="/worlds/:worldId/entities/:entityId/edit"
+              element={
+                <RequireLogIn message="Log in to edit a codex entry.">
+                  <CreateEntityPage />
+                </RequireLogIn>
+              }
+            />
             <Route path="/worlds/:worldId/entities/new" element={<RequireLogIn message="Log in to add a codex entry."><CreateEntityPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/entities/:entityId" element={<ViewEntityPage />} />
             <Route path="/worlds/:worldId/entities/:entityId/edit" element={<RequireLogIn message="Log in to edit a codex entry."><CreateEntityPage /></RequireLogIn>} />

@@ -178,6 +178,8 @@ interface Entity {
   description: string;          // Markdown formatted text
   tags: string[];               // List of tag strings
   entity_type: string;          // e.g. "character", "location", "faction"
+  glyph_shape: string | null;   // Knowledge graph node shape; null follows the entity type
+  glyph_color: number | null;   // RGB; null follows the entity type
   is_active: boolean;
   images: Array<{
     image_hash: string;
@@ -1245,8 +1247,16 @@ Creates an entry in the world's current version.
   description?: string;  // Markdown, defaults to ""
   tags?: string[];       // Defaults to []
   images?: string[];     // Image URLs, max 10; each registered in `images` by SHA-256 hash
+  glyph_shape?: string | null;  // Knowledge graph node shape; null follows the entity type
+  glyph_color?: number | null;  // RGB 0-16777215; null follows the entity type
   relations?: EntityRelationDraft[]; // Optional relations to existing active entities
 }
+
+`glyph_shape` is one of `circle`, `square`, `diamond`, `triangle`,
+`triangle-down`, `pentagon`, `hexagon`, `star`, `cross`. Both glyph fields are
+versioned with the rest of the entry, and leaving either `null` means the entry
+keeps following its entity type's default rather than being pinned to whatever
+that default was on the day it was written.
 ```
 
 `relations` is saved in the same transaction as the new entity. A new relation
@@ -1275,6 +1285,8 @@ draft uses this shape:
       description: "An ancient floating fortress...",
       tags: ["Capital", "Fortress"],
       entity_type: "location",
+      glyph_shape: "hexagon",
+      glyph_color: 1152385,
       is_active: true,
       images: [{ image_hash: "3a7b9c...", image_url: "https://...", caption: null, alt: null }],
       creator_id: 7,
@@ -1285,7 +1297,7 @@ draft uses this shape:
   }
   ```
 
-- **`400 Bad Request`**: Blank name, unusable `entity_type`, non-list `tags`/`images`, or more than 10 images.
+- **`400 Bad Request`**: Blank name, unusable `entity_type`, non-list `tags`/`images`, more than 10 images, an unknown `glyph_shape`, or a `glyph_color` outside 0-16777215.
 - **`403 Forbidden`**: Not the creator or a collaborator.
 - **`409 Conflict`**: The world has no version to attach the entry to.
 
@@ -1484,6 +1496,8 @@ If the current version already holds a blob for this entry it is updated in plac
   description?: string;
   tags?: string[];
   images?: string[];   // Omitted leaves images untouched; [] clears them
+  glyph_shape?: string | null;  // Omitted keeps the current shape; null clears the override
+  glyph_color?: number | null;  // Omitted keeps the current colour; null clears the override
   relations?: EntityRelationDraft[]; // Omitted leaves relations untouched
 }
 ```

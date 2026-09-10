@@ -204,7 +204,8 @@ def load_active_entity_relations(
         ) erb ON TRUE
         JOIN LATERAL (
             SELECT eb.name,
-                   eb.entity_type
+                   eb.entity_type,
+                   eb.is_active
             FROM entities_blobs eb
             WHERE eb.entity_id = er.entity_1
               AND eb.version <= %s
@@ -213,7 +214,8 @@ def load_active_entity_relations(
         ) entity_1_blob ON TRUE
         JOIN LATERAL (
             SELECT eb.name,
-                   eb.entity_type
+                   eb.entity_type,
+                   eb.is_active
             FROM entities_blobs eb
             WHERE eb.entity_id = er.entity_2
               AND eb.version <= %s
@@ -223,11 +225,29 @@ def load_active_entity_relations(
         WHERE er.world_id = %s
           AND (er.entity_1 = %s OR er.entity_2 = %s)
           AND erb.is_active
+          AND entity_1_blob.is_active
+          AND entity_2_blob.is_active
         ORDER BY er.relation_id;
         """,
         (version, version, version, world_id, entity_id, entity_id),
     )
-    return cursor.fetchall()
+    relation_rows = cursor.fetchall()
+
+    # Keep one response contract for every consumer of the entity-relations
+    # endpoint.  The edit/detail pages use the two endpoint fields while the
+    # Wiki graph wants the entity on the opposite end of the current node.
+    for relation in relation_rows:
+        # Sync unit-of-work callers only need relation content and may provide
+        # a deliberately reduced row shape. API reads always include endpoints.
+        if "entity_1" not in relation or "entity_2" not in relation:
+            continue
+        current_is_source = relation["entity_1"] == entity_id
+        related_prefix = "entity_2" if current_is_source else "entity_1"
+        relation["related_entity_id"] = relation[related_prefix]
+        relation["related_entity_name"] = relation.get(f"{related_prefix}_name")
+        relation["related_entity_type"] = relation.get(f"{related_prefix}_type")
+
+    return relation_rows
 
 
 def load_relation(
@@ -536,7 +556,7 @@ async def list_relations(request: Request):
                     LIMIT 1
                 ) erb ON TRUE
                 WHERE er.world_id = %s
-                  AND (%s IS NULL OR er.entity_1 = %s OR er.entity_2 = %s)
+                  AND (%s::BIGINT IS NULL OR er.entity_1 = %s OR er.entity_2 = %s)
                   AND erb.is_active
                 ORDER BY er.relation_id;
                 """,

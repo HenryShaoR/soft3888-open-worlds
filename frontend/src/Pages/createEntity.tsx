@@ -22,6 +22,8 @@ import {
 import { useToast } from "../Context";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
+import { ColorPicker } from "../Components/World/ColorPicker";
+import { EntityGlyph } from "../Components/World/EntityGlyph";
 import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
 import { RichMarkdownEditor } from "../Components/Markdown/RichMarkdownEditor";
@@ -36,6 +38,13 @@ import {
   normaliseEntityType,
   type ApiEntity,
   type ApiEntityRelation,
+  type EntityGlyphShape,
+  ENTITY_GLYPH_SHAPES,
+  ENTITY_GLYPH_SHAPE_LABELS,
+  entityTypeVisual,
+  hexFromRgbInt,
+  isEntityGlyphShape,
+  rgbIntFromHex,
   type PresetEntityType,
 } from "../Components/World/entityConstants";
 import type { ApiWorldDetails } from "./viewWorld";
@@ -130,6 +139,8 @@ export default function CreateEntityPage() {
   const [relations, setRelations] = useState<RelationDraft[]>([]);
   const [originalRelations, setOriginalRelations] = useState<RelationDraft[]>([]);
   const [openRelationTemplates, setOpenRelationTemplates] = useState<string | null>(null);
+  const [glyphShape, setGlyphShape] = useState<EntityGlyphShape | null>(null);
+  const [glyphColor, setGlyphColor] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
@@ -228,6 +239,8 @@ export default function CreateEntityPage() {
           setCustomType(entity.entity_type);
         }
 
+        setGlyphShape(isEntityGlyphShape(entity.glyph_shape) ? entity.glyph_shape : null);
+        setGlyphColor(hexFromRgbInt(entity.glyph_color));
         setDescription(entity.description ?? "");
         setTags(entity.tags ?? []);
         setImages((entity.images ?? []).map((img) => img.image_url));
@@ -294,6 +307,10 @@ export default function CreateEntityPage() {
     [relations, originalRelations]
   );
 
+  const typeDefaultVisual = entityTypeVisual(
+    isCustomOpen ? normaliseEntityType(customType) : entityType,
+  );
+
   // Change detection for Edit mode
   const hasChanges = useMemo(() => {
     if (!isEditMode || !originalEntity) return true;
@@ -309,8 +326,14 @@ export default function CreateEntityPage() {
     if (JSON.stringify(images) !== JSON.stringify(originalImages)) return true;
     if (relationsHaveChanges) return true;
 
+    const originalShape = isEntityGlyphShape(originalEntity.glyph_shape)
+      ? originalEntity.glyph_shape
+      : null;
+    if (glyphShape !== originalShape) return true;
+    if (glyphColor !== hexFromRgbInt(originalEntity.glyph_color)) return true;
+
     return false;
-  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, relationsHaveChanges]);
+  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, relationsHaveChanges, glyphShape, glyphColor]);
 
   const relatedEntityOptions = useMemo(
     () => availableEntities.filter((entity) => entity.entity_id !== Number(entityId)),
@@ -544,6 +567,8 @@ export default function CreateEntityPage() {
           description: description.trim(),
           tags,
           images,
+          glyph_shape: glyphShape,
+          glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
           ...(!isEditMode || relationsHaveChanges
             ? {
                 relations: relations.map((relation) => ({
@@ -1056,6 +1081,95 @@ export default function CreateEntityPage() {
                 }
               >
                 <div className="space-y-4">
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wide text-[#c9cddb]">
+                          Graph appearance
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[#7d8294]">
+                          How this entry is drawn in the knowledge graph.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+                          <EntityGlyph
+                            shape={glyphShape ?? typeDefaultVisual.shape}
+                            x={26}
+                            y={26}
+                            radius={18}
+                            color={glyphColor ?? typeDefaultVisual.color}
+                            strokeWidth={2.5}
+                          />
+                        </svg>
+                        {(glyphShape !== null || glyphColor !== null) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGlyphShape(null);
+                              setGlyphColor(null);
+                            }}
+                            className="text-[11px] font-semibold text-[#8c91a0] transition-colors hover:text-white"
+                          >
+                            Reset to type
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <span className="text-[10px] font-bold uppercase text-[#777d91]">
+                          Shape
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ENTITY_GLYPH_SHAPES.map((shape) => {
+                            const isSelected = (glyphShape ?? typeDefaultVisual.shape) === shape;
+
+                            return (
+                              <button
+                                key={shape}
+                                type="button"
+                                onClick={() => setGlyphShape(shape)}
+                                title={ENTITY_GLYPH_SHAPE_LABELS[shape]}
+                                aria-label={ENTITY_GLYPH_SHAPE_LABELS[shape]}
+                                aria-pressed={isSelected}
+                                className={`rounded-lg border p-1 transition-colors ${
+                                  isSelected
+                                    ? "border-[#8d74ff]/60 bg-[#8d74ff]/15"
+                                    : "border-white/10 hover:border-white/25"
+                                }`}
+                              >
+                                <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+                                  <EntityGlyph
+                                    shape={shape}
+                                    x={11}
+                                    y={11}
+                                    radius={8}
+                                    color={glyphColor ?? typeDefaultVisual.color}
+                                    strokeWidth={1.6}
+                                  />
+                                </svg>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <span className="text-[10px] font-bold uppercase text-[#777d91]">
+                          Colour
+                        </span>
+                        <ColorPicker
+                          label="Graph node colour"
+                          value={glyphColor ?? typeDefaultVisual.color}
+                          onChange={setGlyphColor}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                   {relations.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-center text-xs text-[#7d8294]">
                       {relatedEntityOptions.length > 0
@@ -1200,20 +1314,13 @@ export default function CreateEntityPage() {
                                   triangleNode("right")}
                               </div>
 
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="color"
-                                  value={relation.color}
-                                  onChange={(event) =>
-                                    updateRelation(relation.key, { color: event.target.value })
-                                  }
-                                  aria-label={`Relation ${index + 1} arrow colour`}
-                                  className="h-9 w-12 cursor-pointer rounded-lg border border-white/10 bg-transparent p-0.5"
-                                />
-                                <span className="text-[11px] font-semibold text-[#8d93a5]">
-                                  {relation.color.toUpperCase()}
-                                </span>
-                              </div>
+                              <ColorPicker
+                                label={`Relation ${index + 1} arrow colour`}
+                                value={relation.color}
+                                onChange={(color) =>
+                                  updateRelation(relation.key, { color })
+                                }
+                              />
                             </div>
 
                             <label className="min-w-0 space-y-1.5">
