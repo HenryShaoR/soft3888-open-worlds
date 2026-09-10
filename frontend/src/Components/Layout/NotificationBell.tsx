@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Bell, Check, Clock, UserPlus, X } from "lucide-react";
+import { Bell, Check, Clock, UserMinus, UserPlus, X } from "lucide-react";
 import { useToast } from "../../Context";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -280,6 +280,7 @@ export default function NotificationBell() {
               notifications.map((item) => {
                 const payload = item.payload || {};
                 const isInvite = item.type === "share_invite";
+                const isRevoked = item.type === "share_revoked";
                 const isBusy = actioningId === item.notification_id;
 
                 return (
@@ -289,20 +290,34 @@ export default function NotificationBell() {
                       if (!item.is_read) handleMarkOneRead(item.notification_id);
                     }}
                     className={`p-3.5 transition-colors ${
-                      item.is_read ? "bg-transparent hover:bg-white/[0.02]" : "bg-[#8d74ff]/[0.06] hover:bg-[#8d74ff]/[0.09]"
+                      item.is_read
+                        ? "bg-transparent hover:bg-white/[0.02]"
+                        : isRevoked
+                          ? "bg-rose-500/[0.06] hover:bg-rose-500/[0.09]"
+                          : "bg-[#8d74ff]/[0.06] hover:bg-[#8d74ff]/[0.09]"
                     }`}
                   >
                     <div className="flex items-start gap-3">
                       {/* Icon */}
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#8d74ff]/20 text-[#c7b9ff] mt-0.5">
-                        <UserPlus className="h-4 w-4" />
-                      </div>
+                      {isRevoked ? (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/20 text-rose-300 mt-0.5">
+                          <UserMinus className="h-4 w-4" />
+                        </div>
+                      ) : (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#8d74ff]/20 text-[#c7b9ff] mt-0.5">
+                          <UserPlus className="h-4 w-4" />
+                        </div>
+                      )}
 
                       {/* Content */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1">
                           <p className="text-xs font-bold text-white truncate">
-                            {isInvite ? "World Invitation" : "Notification"}
+                            {isInvite
+                              ? "World Invitation"
+                              : isRevoked
+                                ? "Access Revoked"
+                                : "Notification"}
                           </p>
                           <span className="text-[10px] text-[#717684] shrink-0">
                             {formatRelativeTime(item.created_at)}
@@ -332,6 +347,20 @@ export default function NotificationBell() {
                                 {payload.world_name || "a world"}
                               </span>
                             )}
+                          </div>
+                        ) : isRevoked ? (
+                          <div className="mt-1 text-xs text-[#c4c1d4] leading-relaxed">
+                            <span className="font-semibold text-white">
+                              {payload.revoked_by || "The owner"}
+                            </span>{" "}
+                            has revoked your{" "}
+                            <span className="inline-flex items-center px-1.5 py-0.2 rounded font-semibold text-rose-300 bg-rose-500/15">
+                              {payload.role || "collaborator"}
+                            </span>{" "}
+                            access to{" "}
+                            <span className="font-semibold text-white">
+                              {payload.world_name || `World #${payload.world_id}`}
+                            </span>.
                           </div>
                         ) : (
                           <div className="mt-1 text-xs text-[#c4c1d4]">
@@ -375,6 +404,23 @@ export default function NotificationBell() {
                                 </button>
                               </>
                             )}
+                          </div>
+                        )}
+
+                        {/* Dismiss button for informational notifications */}
+                        {!item.is_read && !isInvite && (
+                          <div className="mt-2 flex items-center">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMarkOneRead(item.notification_id);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-[#a8adba] hover:bg-white/[0.1] hover:text-white transition cursor-pointer"
+                            >
+                              <Check className="h-2.5 w-2.5" />
+                              Dismiss
+                            </button>
                           </div>
                         )}
                       </div>

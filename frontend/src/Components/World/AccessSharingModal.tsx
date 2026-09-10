@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, type FormEvent } from "react";
-import { Clock, Shield, User, UserPlus, Users } from "lucide-react";
+import { Clock, Shield, Trash2, User, UserPlus, Users, X } from "lucide-react";
 import { Modal } from "../UI/Modal";
 import { useToast } from "../../Context";
 
@@ -36,6 +36,8 @@ export default function AccessSharingModal({
   const [pending, setPending] = useState<AccessPending[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
+  const [revokingUserId, setRevokingUserId] = useState<number | null>(null);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<number | null>(null);
 
   const [targetUsername, setTargetUsername] = useState("");
   const [role, setRole] = useState<"collaborator" | "viewer">("collaborator");
@@ -70,6 +72,7 @@ export default function AccessSharingModal({
       setTargetUsername("");
       setRole("collaborator");
       setFormError(null);
+      setConfirmRevokeId(null);
       loadAccessData();
     }
   }, [isOpen, loadAccessData]);
@@ -112,6 +115,49 @@ export default function AccessSharingModal({
       setFormError("Network error while sharing access");
     } finally {
       setIsSharing(false);
+    }
+  };
+
+  const handleRevoke = async (member: AccessMember) => {
+    setRevokingUserId(member.user_id);
+    try {
+      const res = await fetch(`${API_URL}/worlds/${worldId}/access/${member.user_id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(`Revoked ${member.role} access for ${member.username}`, "info");
+        setConfirmRevokeId(null);
+        loadAccessData();
+      } else {
+        showToast(data.error || "Failed to revoke access", "error");
+      }
+    } catch {
+      showToast("Network error while revoking access", "error");
+    } finally {
+      setRevokingUserId(null);
+    }
+  };
+
+  const handleCancelPending = async (item: AccessPending) => {
+    setRevokingUserId(item.user_id);
+    try {
+      const res = await fetch(`${API_URL}/worlds/${worldId}/access/${item.user_id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(`Cancelled invitation for ${item.username}`, "info");
+        loadAccessData();
+      } else {
+        showToast(data.error || "Failed to cancel invitation", "error");
+      }
+    } catch {
+      showToast("Network error while cancelling invitation", "error");
+    } finally {
+      setRevokingUserId(null);
     }
   };
 
@@ -239,16 +285,47 @@ export default function AccessSharingModal({
                     </span>
                   </div>
 
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                      member.role === "collaborator"
-                        ? "bg-[#8d74ff]/20 text-[#c7b9ff] border border-[#8d74ff]/30"
-                        : "bg-[#31b9c8]/20 text-[#9be8f2] border border-[#31b9c8]/30"
-                    }`}
-                  >
-                    <Shield className="h-2.5 w-2.5" />
-                    {member.role}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        member.role === "collaborator"
+                          ? "bg-[#8d74ff]/20 text-[#c7b9ff] border border-[#8d74ff]/30"
+                          : "bg-[#31b9c8]/20 text-[#9be8f2] border border-[#31b9c8]/30"
+                      }`}
+                    >
+                      <Shield className="h-2.5 w-2.5" />
+                      {member.role}
+                    </span>
+
+                    {confirmRevokeId === member.user_id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={revokingUserId === member.user_id}
+                          onClick={() => handleRevoke(member)}
+                          className="px-2 py-0.5 text-[10px] font-bold rounded bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30 transition cursor-pointer"
+                        >
+                          Revoke?
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRevokeId(null)}
+                          className="px-1.5 py-0.5 text-[10px] font-semibold text-[#8a8d9a] hover:text-white transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRevokeId(member.user_id)}
+                        className="rounded-lg p-1.5 text-[#8a8d9a] hover:bg-red-500/15 hover:text-red-300 transition-colors cursor-pointer"
+                        title={`Revoke access for ${member.username}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -282,10 +359,21 @@ export default function AccessSharingModal({
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/25">
-                    <Clock className="h-2.5 w-2.5" />
-                    Awaiting acceptance
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/25">
+                      <Clock className="h-2.5 w-2.5" />
+                      Awaiting acceptance
+                    </span>
+                    <button
+                      type="button"
+                      disabled={revokingUserId === item.user_id}
+                      onClick={() => handleCancelPending(item)}
+                      className="rounded-lg p-1.5 text-[#8a8d9a] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                      title="Cancel invitation"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
