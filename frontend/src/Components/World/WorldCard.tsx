@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Globe, Lock, Sparkles, Heart, Eye } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { useAuth, useToast } from "../../Context";
@@ -50,13 +50,18 @@ export function WorldCard({
   const [internalIsLiked, setInternalIsLiked] = useState<boolean>(Boolean(propIsLiked));
   const [internalIsLiking, setInternalIsLiking] = useState<boolean>(false);
 
-  useEffect(() => {
-    setInternalLikes(Number(propLikes) || 0);
-  }, [propLikes]);
+  const [prevPropLikes, setPrevPropLikes] = useState(propLikes);
+  const [prevPropIsLiked, setPrevPropIsLiked] = useState(propIsLiked);
 
-  useEffect(() => {
+  if (propLikes !== prevPropLikes) {
+    setPrevPropLikes(propLikes);
+    setInternalLikes(Number(propLikes) || 0);
+  }
+
+  if (propIsLiked !== prevPropIsLiked) {
+    setPrevPropIsLiked(propIsLiked);
     setInternalIsLiked(Boolean(propIsLiked));
-  }, [propIsLiked]);
+  }
 
   const currentLikes = internalLikes;
   const currentIsLiked = internalIsLiked;

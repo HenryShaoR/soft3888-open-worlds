@@ -1,6 +1,7 @@
 import { useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast, useAuth } from "../Context";
+import logo from "/src/assets/react.svg";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -192,7 +193,7 @@ export default function LoginPage() {
             <div className="mb-7 flex items-center gap-3">
               {/* FIXME: Replace with actual OpenWorld logo */}
               <img
-                src="/src/assets/react.svg"
+                src={logo}
                 alt="WorldForge logo"
                 className="h-10 w-10 object-contain"
               />
