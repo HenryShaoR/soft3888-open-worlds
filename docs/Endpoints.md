@@ -37,6 +37,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`PATCH /worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent)
   - [`GET /worlds/{world_id}/access`](#get-worldsworld_idaccess)
   - [`POST /worlds/{world_id}/access`](#post-worldsworld_idaccess)
+  - [`DELETE /worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id)
 - [Entities](#entities)
   - [`POST /worlds/{world_id}/entities`](#post-worldsworld_identities)
   - [`GET /worlds/{world_id}/entities`](#get-worldsworld_identities)
@@ -269,6 +270,7 @@ interface WorldAccessPending {
 | **Worlds** | `PATCH` | [`/worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent) | **Yes** | Name the version being worked on and open the next one |
 | **Worlds** | `GET` | [`/worlds/{world_id}/access`](#get-worldsworld_idaccess) | **Yes** | List collaborators, viewers, and pending invites (owner only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/access`](#post-worldsworld_idaccess) | **Yes** | Share world access with another user by username |
+| **Worlds** | `DELETE` | [`/worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id) | **Yes** | Revoke collaborator or viewer access (owner only) |
 | **Entities** | `POST` | [`/worlds/{world_id}/entities`](#post-worldsworld_identities) | **Yes** | Add a codex entry to a world |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities`](#get-worldsworld_identities) | **Yes** | List a world's entries, filterable by type |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
@@ -1407,6 +1409,63 @@ Shares access to a world with another user by username, inviting them to become 
   ```typescript
   {
     error: "User 'alice' already has collaborator access"
+  }
+  ```
+
+---
+
+### `DELETE /worlds/{world_id}/access/{target_user_id}`
+
+Revokes a collaborator or viewer's access to a world. Also cancels any pending invitations for the user. Creates a `share_revoked` notification and sends an informational email to the target user notifying them of the revocation (no action required). Only the world owner may revoke access.
+
+Alternatively, clients may send `DELETE /worlds/{world_id}/access` with a JSON body `{ "user_id": target_user_id }` or query parameter `?user_id=target_user_id`.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+| `target_user_id` | integer | **Yes** | User ID whose access is being revoked. |
+
+#### Responses
+
+- **`200 OK`**: Access revoked successfully.
+  ```typescript
+  {
+    revoked: true,
+    user_id: number,
+    username: string
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` or `target_user_id`, or attempting to revoke access from oneself (the owner).
+  ```typescript
+  {
+    error: "Cannot revoke access from the owner"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the world's owner.
+  ```typescript
+  {
+    error: "Only the owner can revoke access"
+  }
+  ```
+
+- **`404 Not Found`**: World not found, user not found, or user does not currently hold access or pending invite.
+  ```typescript
+  {
+    error: "User 'alice' does not have access to this world"
   }
   ```
 

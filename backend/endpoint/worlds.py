@@ -17,7 +17,11 @@ from utils.cache import (
     world_pattern,
 )
 from utils.email import send_email
-from utils.email_templates import INLINE_IMAGES, access_shared_email
+from utils.email_templates import (
+    INLINE_IMAGES,
+    access_shared_email,
+    access_revoked_email,
+)
 from utils.images import is_base64_image, process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
@@ -1773,3 +1777,198 @@ async def share_world_access(request: Request, background_tasks: BackgroundTasks
         )
 
     return {"shared": True, "username": target_username, "role": role}
+
+
+@router.delete("/worlds/{world_id}/access/{target_user_id}")
+@router.delete("/worlds/{world_id}/access")
+@log_endpoint
+@require_session
+async def revoke_world_access(request: Request, background_tasks: BackgroundTasks):
+    """Revoke a user's collaborator or viewer access to a world (owner only)."""
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    target_user_id = request.path_params.get("target_user_id") or request.query_params.get("user_id")
+    if not target_user_id:
+        try:
+            body = await request.json()
+            target_user_id = body.get("user_id")
+        except Exception:
+            target_user_id = None
+
+    try:
+        target_user_id = int(target_user_id)
+    except (ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid target user ID"},
+        )
+
+    if target_user_id == user_id:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Cannot revoke access from the owner"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            # Verify world exists and caller is the owner
+            cursor.execute(
+                """
+                SELECT w.creator_id, wb.name AS world_name
+                FROM worlds w
+                LEFT JOIN LATERAL (
+                    SELECT b.name
+                    FROM worlds_blobs b
+                    WHERE b.world_id = w.world_id
+                    ORDER BY b.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                WHERE w.world_id = %s;
+                """,
+                (world_id,),
+            )
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "World not found"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "Only the owner can revoke access"},
+                )
+
+            world_name = world["world_name"] or f"World #{world_id}"
+
+            # Fetch owner's username
+            cursor.execute(
+                "SELECT username FROM users WHERE user_id = %s;",
+                (user_id,),
+            )
+            owner = cursor.fetchone()
+            owner_username = owner["username"] if owner else f"User #{user_id}"
+
+            # Fetch target user info
+            cursor.execute(
+                """
+                SELECT user_id, username, email
+                FROM users
+                WHERE user_id = %s;
+                """,
+                (target_user_id,),
+            )
+            target_user = cursor.fetchone()
+
+            if not target_user:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "User not found"},
+                )
+
+            target_username = target_user["username"]
+            target_email = target_user["email"]
+
+            # Determine existing role
+            old_role = None
+            cursor.execute(
+                "SELECT 1 FROM worlds_collaborators WHERE world_id = %s AND user_id = %s;",
+                (world_id, target_user_id),
+            )
+            if cursor.fetchone():
+                old_role = "collaborator"
+                cursor.execute(
+                    "DELETE FROM worlds_collaborators WHERE world_id = %s AND user_id = %s;",
+                    (world_id, target_user_id),
+                )
+            else:
+                cursor.execute(
+                    "SELECT 1 FROM worlds_viewers WHERE world_id = %s AND user_id = %s;",
+                    (world_id, target_user_id),
+                )
+                if cursor.fetchone():
+                    old_role = "viewer"
+                    cursor.execute(
+                        "DELETE FROM worlds_viewers WHERE world_id = %s AND user_id = %s;",
+                        (world_id, target_user_id),
+                    )
+
+            # Check and cancel any pending invites
+            cursor.execute(
+                """
+                SELECT notification_id, payload->>'role' AS role
+                FROM notifications
+                WHERE user_id = %s
+                  AND type = 'share_invite'
+                  AND is_actioned = FALSE
+                  AND (payload->>'world_id')::BIGINT = %s;
+                """,
+                (target_user_id, world_id),
+            )
+            pending_invite = cursor.fetchone()
+
+            if pending_invite:
+                cursor.execute(
+                    """
+                    UPDATE notifications
+                    SET is_actioned = TRUE, is_read = TRUE
+                    WHERE notification_id = %s;
+                    """,
+                    (pending_invite["notification_id"],),
+                )
+
+            if not old_role and not pending_invite:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": f"User '{target_username}' does not have access to this world"},
+                )
+
+            # If user had an active role (not just a pending invite), record revocation notification
+            if old_role:
+                revocation_payload = {
+                    "world_id": world_id,
+                    "world_name": world_name,
+                    "role": old_role,
+                    "revoked_by": owner_username,
+                    "message": f"Your {old_role} access to {world_name} has been revoked by {owner_username}.",
+                }
+                cursor.execute(
+                    """
+                    INSERT INTO notifications (user_id, type, payload, is_read, is_actioned)
+                    VALUES (%s, 'share_revoked', %s, FALSE, TRUE);
+                    """,
+                    (target_user_id, database.to_jsonb(revocation_payload)),
+                )
+
+            conn.commit()
+
+    # Send email notification if user had active access
+    if old_role and target_email:
+        subject, text, html = access_revoked_email(world_name, old_role, owner_username)
+        background_tasks.add_task(
+            send_email,
+            target_email,
+            subject,
+            text,
+            html_body=html,
+            inline_images=INLINE_IMAGES,
+        )
+
+    return {"revoked": True, "user_id": target_user_id, "username": target_username}
+

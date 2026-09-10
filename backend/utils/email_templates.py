@@ -258,6 +258,36 @@ def access_shared_email(
     return subject, text, _shell(subject, f"{inviter_username} invited you to {world_name} as a {role_label}.", content)
 
 
+def access_revoked_email(
+    world_name: str,
+    role: str,
+    owner_username: str,
+) -> tuple[str, str, str]:
+    """Sent when an owner revokes a user's collaborator or viewer access."""
+    role_label = "collaborator" if role == "collaborator" else "viewer"
+    subject = f"Your {role_label} access to {world_name} on {APP_NAME} was revoked"
+    heading = "World Access Revoked"
+    lead = (
+        f"{owner_username} has revoked your {role_label} access to the world &ldquo;{world_name}&rdquo;."
+    )
+    tail = "No further action is required on your part."
+
+    text = (
+        f"{heading}\n\n"
+        f"{owner_username} has revoked your {role_label} access to the world \"{world_name}\".\n\n"
+        f"{tail}\n\n"
+        f"{FOOTER_TEXT}"
+    )
+
+    content = f"""\
+        <h1 style="margin:0 0 14px 0; font-family:Helvetica,Arial,sans-serif; font-size:26px; line-height:34px; font-weight:bold; letter-spacing:-0.4px; color:{HEADING};">{heading}</h1>
+        <p style="margin:0 0 16px 0; font-family:Helvetica,Arial,sans-serif; font-size:15px; line-height:24px; color:{BODY};">{lead}</p>
+        <p style="margin:0 0 32px 0; font-family:Helvetica,Arial,sans-serif; font-size:14px; line-height:22px; color:{MUTED};">{tail}</p>
+"""
+
+    return subject, text, _shell(subject, f"Your access to {world_name} was revoked by {owner_username}.", content)
+
+
 if __name__ == "__main__":
     """Write browsable copies of every template: python -m utils.email_templates"""
     import base64
@@ -274,6 +304,7 @@ if __name__ == "__main__":
         "password-reset.html": verification_code_email("605174", purpose="reset"),
         "password-changed.html": password_changed_email(),
         "access-shared.html": access_shared_email("Aethelgard", "collaborator", "alice"),
+        "access-revoked.html": access_revoked_email("Aethelgard", "collaborator", "alice"),
     }
 
     for filename, (subject, _text, html) in previews.items():
