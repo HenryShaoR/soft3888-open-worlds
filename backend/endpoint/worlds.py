@@ -1496,3 +1496,266 @@ async def name_current_version(request: Request):
             delete_cache_pattern(entity_pattern(world_id))
 
     return {"saved": named, "working": next_working}
+
+
+@router.get("/worlds/{world_id}/access")
+@log_endpoint
+@require_session
+async def get_world_access(request: Request):
+    """List collaborators and viewers for a world (owner only)."""
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT creator_id FROM worlds WHERE world_id = %s;",
+                (world_id,),
+            )
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "World not found"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "Only the owner can manage access"},
+                )
+
+            cursor.execute(
+                """
+                SELECT u.user_id, u.username, 'collaborator' AS role
+                FROM worlds_collaborators wc
+                JOIN users u ON u.user_id = wc.user_id
+                WHERE wc.world_id = %s
+                UNION ALL
+                SELECT u.user_id, u.username, 'viewer' AS role
+                FROM worlds_viewers wv
+                JOIN users u ON u.user_id = wv.user_id
+                WHERE wv.world_id = %s
+                ORDER BY username;
+                """,
+                (world_id, world_id),
+            )
+            members = cursor.fetchall()
+
+            # Also fetch pending (unactioned) share invitations
+            cursor.execute(
+                """
+                SELECT n.notification_id,
+                       n.payload->>'role' AS role,
+                       u.user_id,
+                       u.username,
+                       n.created_at
+                FROM notifications n
+                JOIN users u ON u.user_id = n.user_id
+                WHERE n.type = 'share_invite'
+                  AND n.is_actioned = FALSE
+                  AND (n.payload->>'world_id')::BIGINT = %s
+                ORDER BY n.created_at DESC;
+                """,
+                (world_id,),
+            )
+            pending = cursor.fetchall()
+
+    return {"members": members, "pending": pending}
+
+
+@router.post("/worlds/{world_id}/access")
+@log_endpoint
+@require_session
+async def share_world_access(request: Request):
+    """Share access to a world with another user by username."""
+    user_id = request.state.user_id
+
+    if not user_id:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "You are not logged in"},
+        )
+
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Missing/invalid world ID"},
+        )
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Invalid JSON body"},
+        )
+
+    target_username = payload.get("username", "").strip()
+    role = payload.get("role", "").strip().lower()
+
+    if not target_username:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Username is required"},
+        )
+
+    if role not in ("collaborator", "viewer"):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Role must be 'collaborator' or 'viewer'"},
+        )
+
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            # Verify world exists and caller is the owner
+            cursor.execute(
+                """
+                SELECT w.creator_id, wb.name AS world_name
+                FROM worlds w
+                LEFT JOIN LATERAL (
+                    SELECT b.name
+                    FROM worlds_blobs b
+                    WHERE b.world_id = w.world_id
+                    ORDER BY b.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                WHERE w.world_id = %s;
+                """,
+                (world_id,),
+            )
+            world = cursor.fetchone()
+
+            if not world:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": "World not found"},
+                )
+
+            if world["creator_id"] != user_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "Only the owner can share access"},
+                )
+
+            world_name = world["world_name"] or f"World #{world_id}"
+
+            # Resolve target user
+            cursor.execute(
+                """
+                SELECT user_id, email
+                FROM users
+                WHERE username = %s
+                  AND is_active = TRUE
+                  AND deleted_at IS NULL;
+                """,
+                (target_username,),
+            )
+            target_user = cursor.fetchone()
+
+            if not target_user:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": f"User '{target_username}' not found"},
+                )
+
+            target_user_id = target_user["user_id"]
+
+            if target_user_id == user_id:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "You cannot share access with yourself"},
+                )
+
+            # Check if user already has this exact role
+            if role == "collaborator":
+                cursor.execute(
+                    "SELECT 1 FROM worlds_collaborators WHERE world_id = %s AND user_id = %s;",
+                    (world_id, target_user_id),
+                )
+            else:
+                cursor.execute(
+                    "SELECT 1 FROM worlds_viewers WHERE world_id = %s AND user_id = %s;",
+                    (world_id, target_user_id),
+                )
+
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": f"User '{target_username}' already has {role} access"},
+                )
+
+            # Check if there's already a pending invite for this world+user
+            cursor.execute(
+                """
+                SELECT notification_id
+                FROM notifications
+                WHERE user_id = %s
+                  AND type = 'share_invite'
+                  AND is_actioned = FALSE
+                  AND (payload->>'world_id')::BIGINT = %s;
+                """,
+                (target_user_id, world_id),
+            )
+            existing_invite = cursor.fetchone()
+
+            # Get inviter username
+            cursor.execute(
+                "SELECT username FROM users WHERE user_id = %s;",
+                (user_id,),
+            )
+            inviter = cursor.fetchone()
+            inviter_username = inviter["username"] if inviter else f"User #{user_id}"
+
+            if existing_invite:
+                # Update the existing pending invite with the new role
+                cursor.execute(
+                    """
+                    UPDATE notifications
+                    SET payload = payload || %s::jsonb,
+                        created_at = CURRENT_TIMESTAMP,
+                        is_read = FALSE
+                    WHERE notification_id = %s;
+                    """,
+                    (
+                        json.dumps({"role": role}),
+                        existing_invite["notification_id"],
+                    ),
+                )
+            else:
+                # Create notification
+                notification_payload = {
+                    "world_id": world_id,
+                    "world_name": world_name,
+                    "role": role,
+                    "invited_by": inviter_username,
+                    "invited_by_id": user_id,
+                }
+
+                cursor.execute(
+                    """
+                    INSERT INTO notifications (user_id, type, payload)
+                    VALUES (%s, 'share_invite', %s);
+                    """,
+                    (target_user_id, database.to_jsonb(notification_payload)),
+                )
+
+            conn.commit()
+
+    return {"shared": True, "username": target_username, "role": role}

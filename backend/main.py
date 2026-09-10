@@ -9,6 +9,7 @@ from endpoint.users import router as users_router
 from endpoint.worlds import router as worlds_router
 from endpoint.entities import router as entities_router
 from endpoint.relations import router as relations_router
+from endpoint.notifications import router as notifications_router
 from database import database, redis
 from utils.logger import log_endpoint
 from utils.rate_limiter import enforce_ip_rate_limit
@@ -37,6 +38,7 @@ app.include_router(users_router)
 app.include_router(worlds_router)
 app.include_router(entities_router)
 app.include_router(relations_router)
+app.include_router(notifications_router)
 
 
 @app.get("/health")
