@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Maximize2, Minus, Network, Plus } from "lucide-react";
+import { ArrowUpRight, Maximize2, Minus, Network, Plus, X } from "lucide-react";
 import { EntityGlyph } from "./EntityGlyph";
 import {
   entityTypeLabel,
@@ -25,6 +25,8 @@ const LEGEND_HEIGHT = 230;
 const LABEL_SPREAD = 1.55;
 const MIN_ZOOM = 0.6;
 const MAX_ZOOM = 3.2;
+const CARD_WIDTH = 268;
+const CARD_HEIGHT = 172;
 
 interface Placed {
   entity: ApiEntity;
@@ -133,6 +135,16 @@ function layout(
   });
 }
 
+function summarise(value: string) {
+  const flat = value
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*|__|`|\*/g, "")
+    .replace(/\[(.*?)\]\(.*?\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > 165 ? `${flat.slice(0, 164)}…` : flat;
+}
+
 function pointOnCurve(
   start: { x: number; y: number },
   control: { x: number; y: number },
@@ -172,6 +184,7 @@ export function WorldKnowledgeGraph({
     error: string | null;
   } | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const [view, setView] = useState<View>(IDENTITY);
   const [moved, setMoved] = useState<{ key: string; nodes: Record<number, { x: number; y: number }> }>({
     key: requestKey,
@@ -180,7 +193,7 @@ export function WorldKnowledgeGraph({
   const [revealed, setRevealed] = useState(false);
 
   const dragRef = useRef<
-    | { kind: "pan"; pointerX: number; pointerY: number; view: View }
+    | { kind: "pan"; pointerX: number; pointerY: number; view: View; dragged: boolean }
     | {
         kind: "node";
         entityId: number;
@@ -281,6 +294,7 @@ export function WorldKnowledgeGraph({
     const delta = graphDelta(event.clientX - drag.pointerX, event.clientY - drag.pointerY);
 
     if (drag.kind === "pan") {
+      if (Math.hypot(delta.x, delta.y) > 3) drag.dragged = true;
       setView({ ...drag.view, x: drag.view.x + delta.x, y: drag.view.y + delta.y });
       return;
     }
@@ -299,7 +313,15 @@ export function WorldKnowledgeGraph({
   };
 
   const endDrag = () => {
+    const drag = dragRef.current;
     dragRef.current = null;
+    if (!drag || drag.dragged) return;
+
+    if (drag.kind === "pan") {
+      setSelected(null);
+      return;
+    }
+    setSelected((current) => (current === drag.entityId ? null : drag.entityId));
   };
 
   const zoomBy = (factor: number) => {
@@ -339,8 +361,10 @@ export function WorldKnowledgeGraph({
     );
   }
 
+  const traceId = hovered ?? selected;
   const hoveredNode = hovered === null ? null : byId.get(hovered) ?? null;
-  const connected = hovered === null ? null : neighbours.get(hovered) ?? new Set<number>();
+  const selectedNode = selected === null ? null : byId.get(selected) ?? null;
+  const connected = traceId === null ? null : neighbours.get(traceId) ?? new Set<number>();
   const isDefaultView = view.k === 1 && view.x === 0 && view.y === 0;
 
   return (
@@ -352,7 +376,13 @@ export function WorldKnowledgeGraph({
         role="img"
         aria-label="Knowledge graph of this realm"
         onPointerDown={(event) => {
-          dragRef.current = { kind: "pan", pointerX: event.clientX, pointerY: event.clientY, view };
+          dragRef.current = {
+            kind: "pan",
+            pointerX: event.clientX,
+            pointerY: event.clientY,
+            view,
+            dragged: false,
+          };
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={handlePointerMove}
@@ -398,8 +428,8 @@ export function WorldKnowledgeGraph({
             if (!source || !target) return null;
 
             const touched =
-              hovered === null || relation.entity_1 === hovered || relation.entity_2 === hovered;
-            const traced = hovered !== null && touched;
+              traceId === null || relation.entity_1 === traceId || relation.entity_2 === traceId;
+            const traced = traceId !== null && touched;
             const color = hexFromRgbInt(relation.color) || "#8d74ff";
             const span = Math.hypot(target.x - source.x, target.y - source.y) || 1;
             const control = {
@@ -425,7 +455,7 @@ export function WorldKnowledgeGraph({
                   markerEnd={relation.directed ? `url(#world-arrow-${relation.relation_id})` : undefined}
                 />
                 {traced && span > 90 && (() => {
-                  const away = relation.entity_1 === hovered ? 0.68 : 0.32;
+                  const away = relation.entity_1 === traceId ? 0.68 : 0.32;
                   const at = pointOnCurve(start, control, end, away);
 
                   return (
@@ -450,17 +480,17 @@ export function WorldKnowledgeGraph({
 
           {positioned.map((node, order) => {
             const visual = entityVisual(node.entity);
-            const isFocus = hovered === node.entity.entity_id;
+            const isFocus = traceId === node.entity.entity_id;
             const dimmed =
-              hovered !== null && !isFocus && !connected?.has(node.entity.entity_id);
-            const url = `/worlds/${worldId}/entities/${node.entity.entity_id}`;
+              traceId !== null && !isFocus && !connected?.has(node.entity.entity_id);
 
             return (
               <g
                 key={node.entity.entity_id}
-                role="link"
                 tabIndex={0}
-                aria-label={`Open ${node.entity.name}, ${entityTypeLabel(node.entity.entity_type)}, ${node.degree} relation${node.degree === 1 ? "" : "s"}`}
+                aria-label={`${node.entity.name}, ${entityTypeLabel(node.entity.entity_type)}, ${node.degree} relation${node.degree === 1 ? "" : "s"}`}
+                role="button"
+                aria-pressed={selected === node.entity.entity_id}
                 className="cursor-pointer outline-none"
                 style={{
                   opacity: revealed ? (dimmed ? 0.26 : 1) : 0,
@@ -478,11 +508,6 @@ export function WorldKnowledgeGraph({
                   };
                   svgRef.current?.setPointerCapture(event.pointerId);
                 }}
-                onClick={() => {
-                  const drag = dragRef.current;
-                  if (drag?.kind === "node" && drag.dragged) return;
-                  navigate(url);
-                }}
                 onMouseEnter={() => setHovered(node.entity.entity_id)}
                 onMouseLeave={() => setHovered(null)}
                 onFocus={() => setHovered(node.entity.entity_id)}
@@ -490,7 +515,9 @@ export function WorldKnowledgeGraph({
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    navigate(url);
+                    setSelected((current) =>
+                      current === node.entity.entity_id ? null : node.entity.entity_id,
+                    );
                   }
                 }}
               >
@@ -536,6 +563,99 @@ export function WorldKnowledgeGraph({
               </g>
             );
           })}
+
+          {selectedNode && (() => {
+            const visual = entityVisual(selectedNode.entity);
+            const thumbnail = selectedNode.entity.images?.[0];
+            const summary = summarise(selectedNode.entity.description || "");
+            const placeBelow = selectedNode.y * view.k + view.y < CARD_HEIGHT + 40;
+            const screenX = selectedNode.x * view.k + view.x;
+            const clampedLeft = Math.min(
+              Math.max(screenX - CARD_WIDTH / 2, 8),
+              Math.max(8, WIDTH - CARD_WIDTH - 8),
+            );
+
+            return (
+              <g
+                transform={`translate(${selectedNode.x} ${selectedNode.y}) scale(${1 / view.k})`}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <foreignObject
+                  x={(clampedLeft - screenX) * view.k}
+                  y={placeBelow
+                    ? (selectedNode.radius + 16) * view.k
+                    : -(CARD_HEIGHT + (selectedNode.radius + 16) * view.k)}
+                  width={CARD_WIDTH}
+                  height={CARD_HEIGHT}
+                >
+                  <div className="relative flex h-full flex-col rounded-xl border border-white/[0.12] bg-[#11151e]/97 p-3 shadow-xl shadow-black/60">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(null)}
+                      aria-label="Close"
+                      className="absolute right-1.5 top-1.5 rounded-md p-1 text-[#6f7789] transition hover:bg-white/[0.07] hover:text-white"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+
+                    <div className="flex gap-3">
+                      {thumbnail ? (
+                        <img
+                          src={thumbnail.image_url}
+                          alt={thumbnail.alt || selectedNode.entity.name}
+                          className="h-14 w-14 shrink-0 rounded-lg border border-white/10 object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-white/10"
+                          style={{ backgroundColor: `${visual.color}1f` }}
+                        >
+                          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+                            <EntityGlyph shape={visual.shape} x={15} y={15} radius={11} color={visual.color} strokeWidth={2} />
+                          </svg>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-white">{selectedNode.entity.name}</p>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" className="shrink-0">
+                            <EntityGlyph shape={visual.shape} x={5.5} y={5.5} radius={4} color={visual.color} strokeWidth={1.3} />
+                          </svg>
+                          <span className="truncate text-[11px] font-semibold text-[#a2a7b8]">
+                            {entityTypeLabel(selectedNode.entity.entity_type)}
+                          </span>
+                          <span className="text-[11px] text-[#5d6377]">·</span>
+                          <span className="shrink-0 text-[11px] text-[#858a9b]">
+                            {selectedNode.degree} linked
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="mt-2 flex-1 overflow-hidden text-[11.5px] leading-relaxed text-[#b6bac9]">
+                      {summary || "No description yet."}
+                    </p>
+
+                    <div className="mt-2 border-t border-white/[0.08] pt-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(
+                          `/worlds/${worldId}/entities/${selectedNode.entity.entity_id}/wiki${
+                            versionQuery ? `?version=${encodeURIComponent(versionQuery)}` : ""
+                          }`,
+                        )}
+                        className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[10.5px] font-semibold text-[#8d74ff] transition hover:bg-[#8d74ff]/10 hover:text-[#b9a6ff]"
+                      >
+                        <ArrowUpRight className="h-3 w-3" />
+                        Open this entry
+                      </button>
+                    </div>
+                  </div>
+                </foreignObject>
+              </g>
+            );
+          })()}
         </g>
       </svg>
 
@@ -614,7 +734,7 @@ export function WorldKnowledgeGraph({
         <p className="text-[11px] text-[#7d8395]">
           {hoveredNode
             ? `${hoveredNode.entity.name} · ${entityTypeLabel(hoveredNode.entity.entity_type)} · ${hoveredNode.degree} linked`
-            : "Drag to pan · drag a node to rearrange"}
+            : "Click a node for details · drag to pan · drag a node to rearrange"}
         </p>
       </div>
     </div>
