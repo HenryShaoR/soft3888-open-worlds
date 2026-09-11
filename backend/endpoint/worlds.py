@@ -60,6 +60,28 @@ def get_or_create_image_hash(cursor, image_source: str | None, user_id: int | No
 
     # 2. If it's already an S3 key directly
     if image_source.startswith("images/"):
+        cursor.execute(
+            "SELECT image_hash FROM images WHERE s3_key = %s LIMIT 1;",
+            (image_source,),
+        )
+        existing = cursor.fetchone()
+        if existing and existing.get("image_hash"):
+            return existing["image_hash"]
+
+        # If s3_key follows images/<hash>.webp format, use the hash directly
+        parts = image_source.split("/")[-1].split(".")
+        candidate_hash = parts[0]
+        if len(candidate_hash) == 64:
+            cursor.execute(
+                """
+                INSERT INTO images (image_hash, image_url, s3_key, uploaded_by)
+                VALUES (%s, NULL, %s, %s)
+                ON CONFLICT (image_hash) DO NOTHING;
+                """,
+                (candidate_hash, image_source, user_id),
+            )
+            return candidate_hash
+
         image_hash = hashlib.sha256(image_source.encode("utf-8")).hexdigest()
         cursor.execute(
             """
@@ -168,12 +190,14 @@ async def create_world(request: Request):
 
     if image_hash:
         if image_url and not is_base64_image(image_url):
-            resolved_image_url = image_url
+            if image_url.startswith("images/"):
+                resolved_image_url = resolve_image_url(None, image_url)
+            else:
+                resolved_image_url = image_url
         else:
             resolved_image_url = resolve_image_url(None, f"images/{image_hash}.webp")
     else:
         resolved_image_url = None
-
 
     combined_world = {
         "world_id": world_meta["world_id"],
@@ -441,7 +465,6 @@ async def get_world(request: Request):
             conn.commit()
             world["views"] += 1
             world["image_url"] = resolve_image_url(world.get("image_url"), world.get("s3_key"))
-            world.pop("s3_key", None)
 
     set_cache(cache_k, world, ttl=WORLD_CACHE_TTL)
     return {"world": world}
@@ -531,7 +554,6 @@ async def get_world_versions(request: Request):
             versions = cursor.fetchall()
             for v in versions:
                 v["image_url"] = resolve_image_url(v.get("image_url"), v.get("s3_key"))
-                v.pop("s3_key", None)
 
     return {"versions": versions}
 
@@ -768,7 +790,6 @@ async def patch_world(request: Request):
                 current_meta = cursor.fetchone()
                 full_world = {**current_meta, **(current_state or {})}
                 full_world["image_url"] = resolve_image_url(full_world.get("image_url"), full_world.get("s3_key"))
-                full_world.pop("s3_key", None)
                 return {"world": full_world}
 
             # Handle image_url if provided
@@ -901,6 +922,7 @@ async def patch_world(request: Request):
 
             # Resolve image_url for response
             resolved_image_url = None
+            img_row = None
             if new_blob and new_blob.get("image_hash"):
                 cursor.execute(
                     "SELECT image_url, s3_key FROM images WHERE image_hash = %s LIMIT 1;",
@@ -933,6 +955,7 @@ async def patch_world(request: Request):
             **(active_ver or {}),
             **(new_blob or {}),
             "image_url": resolved_image_url,
+            "s3_key": img_row.get("s3_key") if img_row else None,
         }
     }
 
@@ -1272,7 +1295,6 @@ async def get_worlds(request: Request):
             worlds = cursor.fetchall()
             for w in worlds:
                 w["image_url"] = resolve_image_url(w.get("image_url"), w.get("s3_key"))
-                w.pop("s3_key", None)
 
     return {"worlds": worlds}
 

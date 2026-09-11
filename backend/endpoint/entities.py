@@ -110,6 +110,7 @@ def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
         {
             "image_hash": row["image_hash"],
             "image_url": resolve_image_url(row.get("image_url"), row.get("s3_key")),
+            "s3_key": row.get("s3_key"),
             "caption": row["caption"],
             "alt": row["alt"],
         }

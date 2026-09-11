@@ -445,7 +445,7 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
         return SimpleNamespace(response=response, cursor=cursor)
 
     async def test_returns_the_entity_with_its_images(self):
-        images = [{"image_hash": "h", "image_url": "u", "caption": None, "alt": None}]
+        images = [{"image_hash": "h", "image_url": "u", "s3_key": None, "caption": None, "alt": None}]
         result = await self._call(
             results=[ALLOWED, VERSION_3, EXISTING_ENTITY, images, ALLOWED]
         )

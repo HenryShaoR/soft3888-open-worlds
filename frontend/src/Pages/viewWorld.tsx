@@ -54,6 +54,7 @@ export interface ApiWorldDetails {
   tags: string[];
   image_hash?: string | null;
   image_url?: string | null;
+  s3_key?: string | null;
   is_private: boolean;
   creator_id: number;
   creator_username: string;

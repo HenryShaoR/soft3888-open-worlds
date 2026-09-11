@@ -119,13 +119,13 @@ class TestCacheUtilities(unittest.TestCase):
 
         self.assertEqual(self.redis.ttl("k"), cache.DEFAULT_CACHE_TTL)
 
-    def test_a_hit_pushes_the_expiry_back(self):
-        """Expiry follows inactivity, not age: a busy entry must not fall out."""
+    def test_a_hit_does_not_push_the_expiry_back(self):
+        """Expiry follows age, not inactivity: reading an entry does not extend TTL."""
         cache.set_cache("k", {"a": 1})
         self.redis.advance(cache.DEFAULT_CACHE_TTL - 10)
 
         self.assertIsNotNone(cache.get_cache("k"))
-        self.assertEqual(self.redis.ttl("k"), cache.DEFAULT_CACHE_TTL)
+        self.assertEqual(self.redis.ttl("k"), 10)
 
     def test_an_untouched_entry_falls_out(self):
         cache.set_cache("k", {"a": 1})

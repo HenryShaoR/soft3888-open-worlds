@@ -138,6 +138,7 @@ export function entityVisual(entity: {
 export interface ApiEntityImage {
   image_hash: string;
   image_url: string;
+  s3_key?: string | null;
   caption: string | null;
   alt: string | null;
 }

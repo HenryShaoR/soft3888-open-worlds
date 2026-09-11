@@ -57,6 +57,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`POST /notifications/{notification_id}/read`](#post-notificationsnotification_idread)
   - [`POST /notifications/read-all`](#post-notificationsread-all)
 - [Images & Media Storage](#images--media-storage)
+  - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
 
   - [`enforce_ip_rate_limit`](#enforce_ip_rate_limit)
@@ -158,7 +159,8 @@ interface World {
   genre: string;
   tags: string[];                // List of tag strings
   image_hash: string | null;     // Content-addressable image hash
-  image_url: string | null;      // Resolved image URL
+  image_url: string | null;      // Resolved image URL (presigned S3 or external URL)
+  s3_key?: string | null;        // S3 object key (e.g. "images/<hash>.webp") when stored in S3
   is_private: boolean;
 }
 
@@ -172,7 +174,8 @@ interface WorldSummary {
   tags: string[];              // List of tag strings
   genre: string;
   image_hash: string | null;   // Image hash
-  image_url: string | null;    // Base64 WebP Data URL or image link
+  image_url: string | null;    // Presigned S3 URL or external image link
+  s3_key?: string | null;      // S3 object key when stored in S3
   is_private: boolean;
   created_at: string;
   updated_at: string;
@@ -198,6 +201,7 @@ interface Entity {
   images: Array<{
     image_hash: string;
     image_url: string;
+    s3_key?: string | null;
     caption: string | null;
     alt: string | null;
   }>;
@@ -770,7 +774,7 @@ Creates a new world entity. Automatically records world metadata in `worlds`, ge
   description: string;       // Markdown formatted text
   genre: string;
   tags: string[];            // List of tag strings, e.g. ["Fantasy", "Magic"]
-  image_url?: string | null; // Base64 WebP Data URL or image link
+  image_url?: string | null; // S3 key (e.g. "images/<hash>.webp"), Base64 WebP Data URL, or external link
   image_hash?: string | null;// Pre-existing image hash
   is_private: boolean;
   version_name?: string;     // Defaults to "v1.0"
@@ -1067,7 +1071,7 @@ All fields are optional. Only include fields that should be modified:
   description?: string;      // Updated lore / markdown text (min 10 chars)
   genre?: string;            // Updated primary genre
   tags?: string[];           // Updated list of tag strings, e.g. ["Fantasy", "High Magic"]
-  image_url?: string | null; // Updated cover image URL or Base64 WebP Data URL (null to clear)
+  image_url?: string | null; // Updated cover S3 key, external URL, or Base64 WebP Data URL (null to clear)
   is_private?: boolean;      // Updated privacy flag
   version_name?: string;     // Optional new version tag (e.g. "v1.5.2"). Omit to update active version in-place.
   notes?: string;            // Release changelog / notes (applied to new version or active version)
@@ -1497,7 +1501,7 @@ Creates an entry in the world's current version.
   entity_type: string;   // Required; preset or custom, max 40 chars
   description?: string;  // Markdown, defaults to ""
   tags?: string[];       // Defaults to []
-  images?: string[];     // Image URLs, max 10; each registered in `images` by SHA-256 hash
+  images?: string[];     // Array of S3 keys (e.g. "images/<hash>.webp") or external image URLs, max 10
   glyph_shape?: string | null;  // Knowledge graph node shape; null follows the entity type
   glyph_color?: number | null;  // RGB 0-16777215; null follows the entity type
   relations?: EntityRelationDraft[]; // Optional relations to existing active entities
@@ -1539,7 +1543,7 @@ draft uses this shape:
       glyph_shape: "hexagon",
       glyph_color: 1152385,
       is_active: true,
-      images: [{ image_hash: "3a7b9c...", image_url: "https://...", caption: null, alt: null }],
+      images: [{ image_hash: "3a7b9c...", image_url: "https://...", s3_key: "images/3a7b9c....webp", caption: null, alt: null }],
       creator_id: 7,
       creator_username: "archivist",
       created_at: "2026-08-25T02:53:05.223186Z",
@@ -2173,18 +2177,78 @@ Marks all unread notifications for the logged-in user as read.
 
 ## Images & Media Storage
 
-Image assets in OpenWorld are stored and managed during world and entity creation/updates rather than uploaded beforehand through a separate endpoint.
+Image assets in OpenWorld are uploaded through the dedicated `/images/upload` endpoint and referenced by their persistent storage `s3_key`. Presigned S3 URLs are generated on read with a 1-hour expiration time and are never stored in the database.
+
+---
+
+### `POST /images/upload`
+
+Uploads an image asset to S3 storage, automatically sanitizing, resizing, and compressing it to WebP format. Returns the persistent storage `s3_key`, a temporary presigned `image_url` for immediate client-side rendering/preview, and the computed SHA-256 `image_hash`.
+
+Clients use `s3_key` when submitting entity or world creation/update requests. This prevents temporary presigned URLs from being saved in the database or breaking on cache expiration.
+
+#### Request
+
+- **Headers**:
+  - `Cookie: access_token=<session_id>`
+  - `Content-Type: multipart/form-data` OR `Content-Type: application/json`
+- **Body**:
+  - **Multipart**: Form field `file` containing an image binary (`image/png`, `image/jpeg`, `image/webp`, `image/gif`).
+  - **JSON**:
+    ```typescript
+    {
+      image?: string;     // Base64 Data URL or raw base64 string
+      image_url?: string; // Alternative property name for base64 data
+      data?: string;      // Alternative property name for base64 data
+    }
+    ```
+
+#### Image Processing & Constraints
+
+- **Maximum Raw Size**: 10 MB (`MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024`).
+- **Processing**: EXIF metadata stripped, orientation auto-rotated, downscaled to a max dimension of 1600px width/height while preserving aspect ratio, and compressed to WebP (`quality=82`).
+- **Storage Path**: AWS S3 / Cloudflare R2 under `images/<sha256>.webp`.
+- **Database**: Upserted into `images` table:
+  ```sql
+  INSERT INTO images (image_hash, image_url, s3_key, uploaded_by)
+  VALUES (%s, NULL, %s, %s)
+  ON CONFLICT (image_hash) DO NOTHING;
+  ```
+
+#### Responses
+
+- **`200 OK`**: Image uploaded, compressed, and registered.
+  ```typescript
+  {
+    s3_key: string;     // e.g. "images/344556ad7e43ec8bdb8cdecb93c3f909008fefd2337bedbda0b135e8f2b299d2.webp"
+    image_url: string;  // Fresh 1-hour presigned GET URL for immediate UI preview
+    image_hash: string; // 64-character SHA-256 hex digest of the compressed WebP asset
+  }
+  ```
+
+- **`400 Bad Request`**: No image file or data provided, or invalid/corrupted/unsupported image file.
+- **`401 Unauthorized`**: Unauthenticated (missing or invalid session cookie).
+- **`413 Payload Too Large`**: Image exceeds 10MB limit.
+- **`500 Internal Server Error`**: S3 storage upload or database write failure.
+
+---
 
 ### Architecture & Storage Flow
 
-1. **Payload Submission**: Clients include image data directly in the `image_url` property (or `images` array for entities):
-   - **Base64 Data URL** (e.g. `data:image/png;base64,...`) or raw base64 data string.
-   - **External URL** (e.g. `https://example.com/art.png`).
-2. **Sanitization, Compression & S3 Storage**:
-   - For Base64 images: sanitized, stripped of EXIF metadata, auto-rotated, downscaled to a max dimension of 1600px, compressed to WebP (`quality=82`), and uploaded to AWS S3 under `images/<sha256>.webp`.
-   - Stored in the `images` table with `image_url = NULL` and `s3_key = 'images/<sha256>.webp'`.
-   - For external URLs: stored with `image_url = '<url>'` and `s3_key = NULL`.
-3. **Database Constraint (`images` table)**:
+OpenWorld uses direct S3 key tracking to avoid caching expired presigned URLs and prevent redundant data uploads:
+
+1. **Asset Upload**:
+   - The client uploads image files directly to `POST /images/upload`.
+   - The backend sanitizes, auto-rotates, downscales (max 1600px), converts to WebP (`quality=82`), uploads to S3 under `images/<sha256>.webp`, and records the entry in the `images` table with `s3_key = 'images/<sha256>.webp'` and `image_url = NULL`.
+   - The endpoint returns `{ s3_key, image_url, image_hash }`. The frontend stores `s3_key` for submission and uses the presigned `image_url` for local preview.
+
+2. **Payload Submission**:
+   - When creating or updating worlds (`POST /worlds/new`, `PATCH /worlds/{world_id}`) or entities (`POST /worlds/{world_id}/entities`, `PATCH /worlds/{world_id}/entities/{entity_id}`), clients supply `s3_key` directly (e.g. `"images/<sha256>.webp"`), or an external HTTP(S) URL.
+   - Presigned S3 URLs are NEVER sent back or parsed via regex; clients and backend track the canonical `s3_key`.
+   - If a client provides an external URL (e.g. `https://example.com/art.png`), it is stored with `image_url = '<url>'` and `s3_key = NULL`.
+   - If a client supplies raw base64 data directly to world/entity creation endpoints, it is processed into S3 on the fly following the same compression and storage rules.
+
+3. **Database Constraints (`images` table)**:
    ```sql
    CREATE TABLE IF NOT EXISTS images (
        image_hash      TEXT NOT NULL PRIMARY KEY,
@@ -2198,11 +2262,17 @@ Image assets in OpenWorld are stored and managed during world and entity creatio
        CONSTRAINT check_image_source CHECK ((image_url IS NULL) <> (s3_key IS NULL))
    );
    ```
-   Exactly one of `image_url` or `s3_key` must be non-null.
+   Exactly one of `image_url` or `s3_key` must be non-null:
+   - For S3-managed images: `image_url = NULL`, `s3_key = 'images/<sha256>.webp'`.
+   - For external images: `image_url = '<url>'`, `s3_key = NULL`.
+
 4. **Resolution on Retrieval**:
-   - When world/entity endpoints return image information to the client, the backend inspects `image_url` first:
-     - If `image_url` is NOT NULL: returned as-is.
-     - If `image_url` is NULL: generates a fresh presigned S3 GET URL from `s3_key` (valid for 1 hour) and returns it in `image_url`.
+   - World and entity retrieval endpoints return both `image_url` and `s3_key`:
+     - If `s3_key` is present: `image_url` is dynamically resolved into a fresh presigned GET URL (1-hour TTL), and `s3_key` is provided so the client can reuse it in future updates without URL parsing.
+     - If `image_url` is an external URL: returned as-is (`s3_key = NULL`).
+
+5. **Cache Expiration Strategy**:
+   - Redis cached responses use fixed-window TTLs without sliding expiration on cache reads (`client.expire`), guaranteeing that cached presigned URLs naturally expire and are refreshed before their S3 signature invalidates.
 
 ---
 
