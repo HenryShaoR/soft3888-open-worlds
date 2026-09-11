@@ -869,7 +869,7 @@ function EntityDetails() {
                                 <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#8d74ff] transition-transform group-hover:translate-x-1" />
                               </div>
                               <span className="block truncate text-[10.5px] text-[#5e6375]">
-                                {entityTypeLabel(otherEntityType)}
+                                {entityTypeLabel(otherEntityType || "")}
                               </span>
                             </Link>
                           </div>
