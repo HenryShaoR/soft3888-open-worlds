@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   Check,
   ChevronDown,
   GitBranch,
@@ -1431,47 +1430,50 @@ export function KnowledgeGraph({
                     })}
 
                     {/* Central Root Node */}
-                    {treeRootEntity && (() => {
-                      const visual = entityVisual(treeRootEntity);
-                      const degree = degrees.get(treeRootEntity.entity_id) || 0;
-                      return (
-                        <g
-                          role="link"
-                          tabIndex={0}
-                          className="cursor-pointer outline-none"
-                          onMouseEnter={() => handleNodeHover(treeRootEntity.entity_id)}
-                          onMouseLeave={startHoverTimeout}
-                          onClick={() => {
-                            const suffix = versionQuery ? `?tab=graph&version=${encodeURIComponent(versionQuery)}` : "?tab=graph";
-                            navigate(`/worlds/${worldId}/entities/${treeRootEntity.entity_id}${suffix}`);
-                          }}
-                        >
-                          <rect
-                            x="30"
-                            y={treeData.rootY - 32}
-                            width="170"
-                            height="64"
-                            rx="14"
-                            fill="#121622"
-                            stroke="#8d74ff"
-                            strokeWidth="2"
-                            className="transition hover:fill-[#1a2030]"
+                    {treeRootEntity && (
+                      <g
+                        role="link"
+                        tabIndex={0}
+                        className="cursor-pointer outline-none"
+                        onMouseEnter={() => handleNodeHover(treeRootEntity.entity_id)}
+                        onMouseLeave={startHoverTimeout}
+                        onClick={() => {
+                          const suffix = versionQuery ? `?tab=graph&version=${encodeURIComponent(versionQuery)}` : "?tab=graph";
+                          navigate(`/worlds/${worldId}/entities/${treeRootEntity.entity_id}${suffix}`);
+                        }}
+                      >
+                        <rect
+                          x="30"
+                          y={treeData.rootY - 32}
+                          width="170"
+                          height="64"
+                          rx="14"
+                          fill="#121622"
+                          stroke="#8d74ff"
+                          strokeWidth="2"
+                          className="transition hover:fill-[#1a2030]"
+                        />
+                        <circle cx="62" cy={treeData.rootY} r="16" fill="#8d74ff" fillOpacity="0.22" />
+                        <svg width="24" height="24" x="50" y={treeData.rootY - 12} viewBox="0 0 24 24">
+                          <EntityGlyph
+                            shape={entityVisual(treeRootEntity).shape}
+                            x={12}
+                            y={12}
+                            radius={8}
+                            color={entityVisual(treeRootEntity).color}
+                            strokeWidth={1.8}
                           />
-                          <circle cx="62" cy={treeData.rootY} r="16" fill="#8d74ff" fillOpacity="0.22" />
-                          <svg width="24" height="24" x="50" y={treeData.rootY - 12} viewBox="0 0 24 24">
-                            <EntityGlyph shape={visual.shape} x={12} y={12} radius={8} color={visual.color} strokeWidth={1.8} />
-                          </svg>
-                          <text x="90" y={treeData.rootY - 4} fill="#ffffff" fontSize="12" fontWeight="800">
-                            {treeRootEntity.name.length > 12 ? `${treeRootEntity.name.slice(0, 11)}…` : treeRootEntity.name}
-                          </text>
-                          <text x="90" y={treeData.rootY + 14} fill="#b8a7ff" fontSize="9.5" fontWeight="600">
-                            {focusEntity && treeRootEntity.entity_id === focusEntity.entity_id
-                              ? "Current Entry"
-                              : `${degree} relations`}
-                          </text>
-                        </g>
-                      );
-                    })()}
+                        </svg>
+                        <text x="90" y={treeData.rootY - 4} fill="#ffffff" fontSize="12" fontWeight="800">
+                          {treeRootEntity.name.length > 12 ? `${treeRootEntity.name.slice(0, 11)}…` : treeRootEntity.name}
+                        </text>
+                        <text x="90" y={treeData.rootY + 14} fill="#b8a7ff" fontSize="9.5" fontWeight="600">
+                          {focusEntity && treeRootEntity.entity_id === focusEntity.entity_id
+                            ? "Current Entry"
+                            : `${degrees.get(treeRootEntity.entity_id) || 0} relations`}
+                        </text>
+                      </g>
+                    )}
 
                     {/* Relation Type Annotation on Edge (Without a Box) */}
                     {treeData.groupLayouts.map((group) => {
