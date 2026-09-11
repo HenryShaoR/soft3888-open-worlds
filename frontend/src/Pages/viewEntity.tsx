@@ -29,7 +29,6 @@ import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
-import { EntityContents } from "../Components/World/EntityContents";
 import { EntityKnowledgeGraph } from "../Components/World/EntityKnowledgeGraph";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
@@ -707,9 +706,8 @@ function EntityDetails() {
           /* ========================================================================= */
           /* TAB: OVERVIEW & CODEX LORE                                                */
           /* ========================================================================= */
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_260px] xl:gap-8">
-            <EntityContents description={entity.description || ""} articleRef={articleRef} />
-            <div className="min-w-0 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="min-w-0 lg:col-span-8 xl:col-span-9 space-y-6">
               {/* Codex Lore Card */}
               <Card
                 id="wiki-description"
@@ -765,7 +763,7 @@ function EntityDetails() {
                     </p>
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
                     {relations.map((relation) => {
                       const currentEntityId = Number(entityId);
                       const currentIsSource = relation.entity_1 === currentEntityId;
@@ -778,85 +776,133 @@ function EntityDetails() {
                       const otherEntityType = currentIsSource
                         ? relation.entity_2_type
                         : relation.entity_1_type;
-                      const sourceName = currentIsSource
-                        ? entity.name
-                        : relation.entity_1_name || `Entity #${relation.entity_1}`;
-                      const targetName = currentIsSource
-                        ? relation.entity_2_name || `Entity #${relation.entity_2}`
-                        : entity.name;
                       const relationColor = `#${Math.max(0, Math.min(0xffffff, relation.color))
                         .toString(16)
                         .padStart(6, "0")}`;
+                      const isDirected = Boolean(relation.directed);
+                      const isOutgoing = isDirected && currentIsSource;
+                      const isIncoming = isDirected && !currentIsSource;
                       const otherEntityUrl = versionQuery
                         ? `/worlds/${worldId}/entities/${otherEntityId}?version=${encodeURIComponent(versionQuery)}`
                         : `/worlds/${worldId}/entities/${otherEntityId}`;
 
                       return (
-                        <article
+                        <div
                           key={relation.relation_id}
-                          className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 transition-colors hover:border-white/[0.15] hover:bg-white/[0.04]"
+                          className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3.5 transition-all hover:border-white/[0.14] hover:bg-white/[0.035]"
                         >
-                          <div
-                            className="absolute inset-y-0 left-0 w-1"
-                            style={{ backgroundColor: relationColor }}
-                            aria-hidden="true"
-                          />
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#858a9b]">
-                                {relation.directed ? "Directed relation" : "Mutual relation"}
-                              </p>
-                              <Link
-                                to={otherEntityUrl}
-                                className="mt-1 inline-flex max-w-full items-center gap-2 text-sm font-bold text-white hover:text-[#b9a7ff]"
+                          <div className="grid grid-cols-1 items-center gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(76px,130px)_minmax(0,1fr)]">
+                            {/* Left: Current Entity (Reduced visual emphasis, muted gray) */}
+                            <div className="min-w-0 rounded-xl border border-white/[0.05] bg-white/[0.015] px-3 py-2.5">
+                              <span
+                                className="mt-0.5 block truncate text-xs sm:text-sm font-medium text-[#8f95a6]"
+                                title={entity.name}
                               >
-                                <span className="truncate">
+                                {entity.name}
+                              </span>
+                              <span className="block truncate text-[10.5px] text-[#5e6375]">
+                                {entityTypeLabel(entity.entity_type)}
+                              </span>
+                            </div>
+
+                            {/* Center: Directional Connection & Relation Type */}
+                            <div className="flex flex-col items-center gap-1 py-0.5 min-w-[72px]">
+                              {/* Relation Type Badge */}
+                              <span
+                                className="max-w-full truncate rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-sm text-center"
+                                style={{
+                                  backgroundColor: `${relationColor}18`,
+                                  borderColor: `${relationColor}55`,
+                                  color: "#ffffff",
+                                }}
+                                title={relation.relation_type}
+                              >
+                                {relation.relation_type}
+                              </span>
+
+                              {/* Directional SVG Connector Line with Arrowheads */}
+                              <div
+                                className="relative h-5 w-full text-[#c8c0ff]"
+                                style={{ color: relationColor }}
+                                aria-hidden="true"
+                              >
+                                <span className="absolute left-1.5 right-1.5 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-current opacity-80" />
+
+                                {/* Left Arrowhead (if mutual or incoming towards current entity) */}
+                                {(!isDirected || isIncoming) && (
+                                  <span
+                                    className="absolute left-0 top-1/2 h-0 w-0 -translate-y-1/2"
+                                    style={{
+                                      borderTop: "5px solid transparent",
+                                      borderBottom: "5px solid transparent",
+                                      borderRight: `10px solid ${relationColor}`,
+                                    }}
+                                  />
+                                )}
+
+                                {/* Right Arrowhead (if mutual or outgoing towards related entity) */}
+                                {(!isDirected || isOutgoing) && (
+                                  <span
+                                    className="absolute right-0 top-1/2 h-0 w-0 -translate-y-1/2"
+                                    style={{
+                                      borderTop: "5px solid transparent",
+                                      borderBottom: "5px solid transparent",
+                                      borderLeft: `10px solid ${relationColor}`,
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Right: Related Entity (Prominent white, interactive link) */}
+                            <Link
+                              to={otherEntityUrl}
+                              className="group block min-w-0 rounded-xl border border-white/[0.1] bg-[#111520]/90 p-3 shadow-sm transition-all hover:border-[#8d74ff]/60 hover:bg-[#161a27] hover:shadow-lg hover:shadow-[#8d74ff]/10"
+                            >
+                              <div className="mt-0.5 flex items-center justify-between gap-1.5">
+                                <span
+                                  className="truncate text-xs sm:text-sm font-bold text-white transition-colors group-hover:text-[#b9a7ff]"
+                                  title={otherEntityName || `Entity #${otherEntityId}`}
+                                >
                                   {otherEntityName || `Entity #${otherEntityId}`}
                                 </span>
-                                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                              </Link>
-                            </div>
-                            {otherEntityType && (
-                              <Badge
-                                variant={entityTypeBadgeVariant(otherEntityType)}
-                                size="sm"
-                              >
-                                {entityTypeLabel(otherEntityType)}
-                              </Badge>
-                            )}
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#8d74ff] transition-transform group-hover:translate-x-1" />
+                              </div>
+                              <span className="block truncate text-[10.5px] text-[#5e6375]">
+                                {entityTypeLabel(otherEntityType || "")}
+                              </span>
+                            </Link>
                           </div>
-
-                          <div className="mt-4 border-t border-white/[0.06] pt-3">
-                            <p className="text-xs font-semibold text-[#c8c4d4]">
-                              {relation.relation_type}
-                            </p>
-                            <p className="mt-1 truncate text-[11px] text-[#7f8494]">
-                              {relation.directed
-                                ? `${sourceName} → ${targetName}`
-                                : `${entity.name} ↔ ${otherEntityName || `Entity #${otherEntityId}`}`}
-                            </p>
-                          </div>
-                        </article>
+                        </div>
                       );
                     })}
                   </div>
                 )}
               </Card>
 
-              <EntityKnowledgeGraph
-                key={requestKey}
-                worldId={worldId!}
-                entity={entity}
-                relations={relations}
-                versionQuery={versionQuery}
-                currentVersionLabel={world?.version_name || (versionQuery ? `v${versionQuery}` : "Current")}
-                isLoadingRelations={isLoadingRelations}
-                relationsError={relationsError}
-              />
+              {/* Knowledge Graph Card */}
+              <Card
+                id="wiki-knowledge-graph"
+                className="scroll-mt-24"
+                title="Knowledge Graph"
+                subtitle={`Interactive connection network centered on ${entity.name}.`}
+                icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
+              >
+                <EntityKnowledgeGraph
+                  key={requestKey}
+                  worldId={worldId!}
+                  entity={entity}
+                  relations={relations}
+                  versionQuery={versionQuery}
+                  currentVersionLabel={world?.version_name || (versionQuery ? `v${versionQuery}` : "Current")}
+                  isLoadingRelations={isLoadingRelations}
+                  relationsError={relationsError}
+                />
+              </Card>
             </div>
 
             {/* Entry metadata and host realm */}
-            <div className="min-w-0 space-y-6 lg:col-start-2 xl:col-start-3 xl:sticky xl:top-24">
+            <div className="min-w-0 lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-24">
               <SpecsCard
                 title="Entry Specifications"
                 icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
@@ -1092,11 +1138,10 @@ function EntityDetails() {
                         key={idx}
                         type="button"
                         onClick={() => setModalImageIndex(idx)}
-                        className={`group relative h-16 w-24 shrink-0 overflow-hidden rounded-xl border transition-all cursor-pointer ${
-                          isCurrent
-                            ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/50 scale-[1.03] shadow-[0_0_15px_rgba(141,116,255,0.3)]"
-                            : "border-white/10 opacity-60 hover:opacity-100 hover:border-white/30"
-                        }`}
+                        className={`group relative h-16 w-24 shrink-0 overflow-hidden rounded-xl border transition-all cursor-pointer ${isCurrent
+                          ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/50 scale-[1.03] shadow-[0_0_15px_rgba(141,116,255,0.3)]"
+                          : "border-white/10 opacity-60 hover:opacity-100 hover:border-white/30"
+                          }`}
                       >
                         <img
                           src={img.image_url}
