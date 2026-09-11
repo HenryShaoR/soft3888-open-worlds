@@ -151,6 +151,7 @@ export default function CreateEntityPage() {
   // Versioning State
   const [newVersionName, setNewVersionName] = useState("");
   const [versionNotes, setVersionNotes] = useState("");
+  const [isUpdateCurrentMode, setIsUpdateCurrentMode] = useState(false);
 
   // UI / Submission State
   const [isSaving, setIsSaving] = useState(false);
@@ -352,7 +353,7 @@ export default function CreateEntityPage() {
     if (glyphColor !== hexFromRgbInt(originalEntity.glyph_color)) return true;
 
     return false;
-  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, relationsHaveChanges, glyphShape, glyphColor]);
+  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, s3KeyMap, relationsHaveChanges, glyphShape, glyphColor]);
 
   const relatedEntityOptions = useMemo(
     () => availableEntities.filter((entity) => entity.entity_id !== Number(entityId)),
@@ -519,24 +520,17 @@ export default function CreateEntityPage() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!validateForm()) {
-      showToast("Please check the form for missing or invalid fields.", "error");
-      const firstErrorKey = Object.keys(errors)[0];
-      const el = document.getElementById(firstErrorKey);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      return;
-    }
+  const executeSave = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
+    const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
+    const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
 
     const chosenType = isCustomOpen ? normaliseEntityType(customType) : entityType;
     const trimmedName = name.trim();
     const currentWorldVersion = world?.version_name || "v1.0";
     const isVersionNameChanged =
-      Boolean(newVersionName.trim()) && newVersionName.trim() !== currentWorldVersion;
+      !effectiveUpdateCurrent &&
+      Boolean(effectiveVersionName.trim()) &&
+      effectiveVersionName.trim() !== currentWorldVersion;
 
     setIsSaving(true);
 
@@ -548,7 +542,7 @@ export default function CreateEntityPage() {
           headers: { "Content-Type": "application/json" },
           credentials: "include",
           body: JSON.stringify({
-            version_name: newVersionName.trim(),
+            version_name: effectiveVersionName.trim(),
             notes: versionNotes.trim(),
           }),
         });
@@ -568,7 +562,7 @@ export default function CreateEntityPage() {
           setIsSaving(false);
           return;
         }
-      } else if (versionNotes.trim() && hasChanges) {
+      } else if (versionNotes.trim() && (isEditMode ? hasChanges : true)) {
         // Update active version notes if notes were modified
         await fetch(`${API_URL}/worlds/${worldId}`, {
           method: "PATCH",
@@ -657,6 +651,58 @@ export default function CreateEntityPage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!validateForm()) {
+      showToast("Please check the form for missing or invalid fields.", "error");
+      const firstErrorKey = Object.keys(errors)[0];
+      const el = document.getElementById(firstErrorKey);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    if (isEditMode && !hasChanges) {
+      showToast("No changes to save.", "info");
+      navigate(`/worlds/${worldId}/entities/${entityId}`);
+      return;
+    }
+
+    if (!isUpdateCurrentMode && !newVersionName.trim()) {
+      const errorMsg = isEditMode
+        ? "Please provide a version name or choose to update the current version directly."
+        : "Please provide a version name or choose to append to the current version directly.";
+      setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+      showToast(errorMsg, "error");
+      const el = document.getElementById("newVersionName");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+      return;
+    }
+
+    if (
+      !isUpdateCurrentMode &&
+      world?.version_name &&
+      newVersionName.trim().toLowerCase() === world.version_name.trim().toLowerCase()
+    ) {
+      const errorMsg = `'${world.version_name}' is already the current realm version. Please choose a new version name or switch to '${isEditMode ? "Update Current" : "Append to Current"}'.`;
+      setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+      showToast(errorMsg, "error");
+      const el = document.getElementById("newVersionName");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+      return;
+    }
+
+    await executeSave();
   };
 
   // Readiness Checklist Helpers
@@ -1466,24 +1512,26 @@ export default function CreateEntityPage() {
                   />
                 </div>
 
-                {/* Version Management (Edit Mode Only - Right Sidebar Above Save - Collapsible) */}
-                {isEditMode && (
-                  <VersionControlCard
-                    currentVersionName={world?.version_name || "v1.0"}
-                    newVersionName={newVersionName}
-                    onVersionNameChange={(val) => {
-                      setNewVersionName(val);
-                      if (errors.newVersionName) {
-                        setErrors((prev) => ({ ...prev, newVersionName: "" }));
-                      }
-                    }}
-                    versionNotes={versionNotes}
-                    onVersionNotesChange={(val) => setVersionNotes(val)}
-                    hasContentChanges={hasChanges}
-                    error={errors.newVersionName}
-                    contentTypeName="character"
-                  />
-                )}
+                {/* Version Management (Right Sidebar Above Save - Collapsible) */}
+                <VersionControlCard
+                  currentVersionName={world?.version_name || "v1.0"}
+                  newVersionName={newVersionName}
+                  onVersionNameChange={(val) => {
+                    setNewVersionName(val);
+                    if (errors.newVersionName) {
+                      setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                    }
+                  }}
+                  versionNotes={versionNotes}
+                  onVersionNotesChange={(val) => setVersionNotes(val)}
+                  hasContentChanges={isEditMode ? hasChanges : true}
+                  error={errors.newVersionName}
+                  contentTypeName={entityType || "character"}
+                  isUpdateCurrentMode={isUpdateCurrentMode}
+                  onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
+                  showUpdateCurrentOption={true}
+                  isCreateMode={!isEditMode}
+                />
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">
