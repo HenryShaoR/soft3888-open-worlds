@@ -14,6 +14,8 @@ export interface NotificationItem {
     role?: "collaborator" | "viewer";
     invited_by?: string;
     invited_by_id?: number;
+    revoked_by?: string;
+    message?: string;
     [key: string]: unknown;
   };
   is_read: boolean;

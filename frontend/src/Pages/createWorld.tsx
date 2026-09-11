@@ -54,6 +54,7 @@ export default function CreateWorldPage() {
   const [category, setCategory] = useState("Fantasy");
   const [tags, setTags] = useState<string[]>(["Fantasy", "High Magic", "Open World"]);
   const [imageUrl, setImageUrl] = useState(PRESET_COVERS[2].url);
+  const [s3Key, setS3Key] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [description, setDescription] = useState(DEFAULT_LORE);
   const [isPrivate, setIsPrivate] = useState(false);
@@ -128,6 +129,7 @@ export default function CreateWorldPage() {
         }
         setTags(parsedTags);
         setImageUrl(loaded.image_url || "");
+        setS3Key(loaded.s3_key || null);
         setDescription(loaded.description || "");
         setIsPrivate(Boolean(loaded.is_private));
         setVersionNotes(loaded.version_notes || "");
@@ -224,7 +226,9 @@ export default function CreateWorldPage() {
     if (name.trim() !== (originalWorld.name || "").trim()) return true;
     if (category !== (originalWorld.genre || "")) return true;
     if (description.trim() !== (originalWorld.description || "").trim()) return true;
-    if (imageUrl.trim() !== (originalWorld.image_url || "").trim()) return true;
+    const currentKey = selectedFile ? "new_file" : (s3Key || imageUrl.trim());
+    const originalKey = originalWorld.s3_key || (originalWorld.image_url || "").trim();
+    if (currentKey !== originalKey) return true;
     if (isPrivate !== Boolean(originalWorld.is_private)) return true;
 
     const origTags = Array.isArray(originalWorld.tags)
@@ -290,23 +294,35 @@ export default function CreateWorldPage() {
     }
 
     setIsSubmitting(true);
-    let finalImageUrl: string | null = imageUrl.trim() || null;
+    let finalImageUrl: string | null = null;
 
-    // Step 1: Convert custom file to Base64 Data URL if selected
+    // Step 1: Upload custom file directly to /images/upload if selected
     if (selectedFile) {
       try {
-        finalImageUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(selectedFile);
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        const uploadRes = await fetch(`${API_URL}/images/upload`, {
+          method: "POST",
+          credentials: "include",
+          body: formData,
         });
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok) {
+          showToast(uploadData.error || "Failed to upload image file.", "error");
+          setIsSubmitting(false);
+          return;
+        }
+        finalImageUrl = uploadData.s3_key;
+        setS3Key(uploadData.s3_key);
+        setImageUrl(uploadData.image_url);
       } catch (uploadErr) {
-        console.error("Failed to read image file:", uploadErr);
-        showToast("Could not read the selected image file. Please try again.", "error");
+        console.error("Failed to upload image file:", uploadErr);
+        showToast("Could not upload the selected image file. Please try again.", "error");
         setIsSubmitting(false);
         return;
       }
+    } else {
+      finalImageUrl = s3Key || (imageUrl.trim() || null);
     }
 
 
@@ -334,7 +350,8 @@ export default function CreateWorldPage() {
         patchPayload.description = description.trim();
       }
 
-      if (finalImageUrl !== (originalWorld?.image_url ?? null)) {
+      const origKey = originalWorld?.s3_key || (originalWorld?.image_url ?? null);
+      if (finalImageUrl !== origKey) {
         patchPayload.image_url = finalImageUrl;
       }
 
@@ -715,6 +732,7 @@ export default function CreateWorldPage() {
                             type="button"
                             onClick={() => {
                               setSelectedFile(null);
+                              setS3Key(null);
                               setImageUrl(preset.url);
                             }}
                             className={`group relative h-20 overflow-hidden rounded-xl border text-left transition-all duration-200 cursor-pointer ${isSelected

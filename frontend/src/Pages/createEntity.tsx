@@ -144,6 +144,7 @@ export default function CreateEntityPage() {
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
+  const [s3KeyMap, setS3KeyMap] = useState<Record<string, string>>({});
   const [imageDraft, setImageDraft] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
@@ -249,7 +250,18 @@ export default function CreateEntityPage() {
         setGlyphColor(hexFromRgbInt(entity.glyph_color));
         setDescription(entity.description ?? "");
         setTags(entity.tags ?? []);
-        setImages((entity.images ?? []).map((img) => img.image_url));
+        const keyMap: Record<string, string> = {};
+        const imgUrls: string[] = [];
+        for (const img of entity.images ?? []) {
+          if (img.image_url) {
+            imgUrls.push(img.image_url);
+            if (img.s3_key) {
+              keyMap[img.image_url] = img.s3_key;
+            }
+          }
+        }
+        setImages(imgUrls);
+        setS3KeyMap(keyMap);
       })
       .catch((err) => {
         if (ignore) return;
@@ -328,8 +340,9 @@ export default function CreateEntityPage() {
     if (description.trim() !== (originalEntity.description || "").trim()) return true;
     if (JSON.stringify(tags) !== JSON.stringify(originalEntity.tags || [])) return true;
 
-    const originalImages = (originalEntity.images || []).map((img) => img.image_url);
-    if (JSON.stringify(images) !== JSON.stringify(originalImages)) return true;
+    const originalKeys = (originalEntity.images || []).map((img) => img.s3_key || img.image_url);
+    const currentKeys = images.map((url) => s3KeyMap[url] || url);
+    if (JSON.stringify(currentKeys) !== JSON.stringify(originalKeys)) return true;
     if (relationsHaveChanges) return true;
 
     const originalShape = isEntityGlyphShape(originalEntity.glyph_shape)
@@ -405,7 +418,7 @@ export default function CreateEntityPage() {
     setErrors((prev) => ({ ...prev, images: "" }));
   };
 
-  // Image Upload handler - Read as Base64 Data URL locally; stored to S3 upon Entity submit
+  // Image Upload handler - uploads directly to backend /images/upload and stores s3_key
   const handleUploadFile = async (file: File) => {
     if (images.length >= MAX_ENTITY_IMAGES) {
       showToast(`Maximum limit of ${MAX_ENTITY_IMAGES} images reached.`, "error");
@@ -419,21 +432,30 @@ export default function CreateEntityPage() {
 
     setIsUploadingImage(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch(`${API_URL}/images/upload`, {
+        method: "POST",
+        credentials: "include",
+        body: formData,
       });
 
-      if (dataUrl) {
-        setImages((prev) => [...prev, dataUrl]);
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to upload image.", "error");
+        return;
+      }
+
+      if (data.image_url && data.s3_key) {
+        setImages((prev) => [...prev, data.image_url]);
+        setS3KeyMap((prev) => ({ ...prev, [data.image_url]: data.s3_key }));
         setErrors((prev) => ({ ...prev, images: "" }));
-        showToast("Image added to gallery!", "success");
+        showToast("Image uploaded to gallery!", "success");
       }
     } catch (err) {
-      console.error("Image read failed:", err);
-      showToast("Could not read image file.", "error");
+      console.error("Image upload failed:", err);
+      showToast("Could not upload image file.", "error");
     } finally {
       setIsUploadingImage(false);
     }
@@ -572,7 +594,7 @@ export default function CreateEntityPage() {
           entity_type: chosenType,
           description: description.trim(),
           tags,
-          images,
+          images: images.map((url) => s3KeyMap[url] || url),
           glyph_shape: glyphShape,
           glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
           ...(!isEditMode || relationsHaveChanges
