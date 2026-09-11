@@ -38,7 +38,7 @@ const LABEL_SPREAD = 1.55;
 const MIN_ZOOM = 0.6;
 const MAX_ZOOM = 3.2;
 const CARD_WIDTH = 268;
-const CARD_HEIGHT = 172;
+const CARD_HEIGHT = 134;
 
 // Node sizing constants - entities with more relations are significantly bigger
 const MIN_NODE_RADIUS = 14;
@@ -226,7 +226,7 @@ function EntityHoverCard({
       onMouseLeave={onMouseLeave}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onClick}
-      className="group relative flex h-full flex-col rounded-xl border border-white/[0.12] bg-[#0d111a]/45 p-3 shadow-2xl backdrop-blur-xl transition-all duration-200 cursor-pointer opacity-45 hover:opacity-100 hover:bg-[#0d111a]/95 hover:border-[#8d74ff]/60 hover:shadow-black/95 hover:scale-[1.01]"
+      className="group relative flex h-full flex-col rounded-xl border border-[#8d74ff]/[0.8] bg-gray-900/35 p-3 shadow-2xl blur-xs hover:blur-none hover:backdrop-blur-sm transition-all duration-200 cursor-pointer opacity-100 hover:bg-[#0d111a]/75 hover:border-[#8d74ff]/60 hover:shadow-black/95 hover:scale-[1.01]"
     >
       {/* Invisible hover bridge area to prevent card from disappearing when cursor traverses the gap */}
       <div className="absolute -inset-5 pointer-events-auto -z-10" />
@@ -270,11 +270,6 @@ function EntityHoverCard({
       <p className="mt-2 line-clamp-3 text-[11px] leading-relaxed text-[#9ca3b5]">
         {summary || "No description recorded yet."}
       </p>
-
-      <div className="mt-auto flex items-center gap-1.5 border-t border-white/[0.08] pt-2 text-[10.5px] font-semibold text-[#8d74ff]">
-        <ArrowUpRight className="h-3 w-3" />
-        Click to view codex entry
-      </div>
     </div>
   );
 }
@@ -773,8 +768,8 @@ export function KnowledgeGraph({
             type="button"
             onClick={() => setLayoutMode("graph")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${layoutMode === "graph"
-                ? "bg-[#8d74ff]/25 text-white shadow-sm border border-[#8d74ff]/40"
-                : "text-[#8f95a6] hover:text-white"
+              ? "bg-[#8d74ff]/25 text-white shadow-sm border border-[#8d74ff]/40"
+              : "text-[#8f95a6] hover:text-white"
               }`}
           >
             <Network className="h-3.5 w-3.5" />
@@ -784,8 +779,8 @@ export function KnowledgeGraph({
             type="button"
             onClick={() => setLayoutMode("tree")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${layoutMode === "tree"
-                ? "bg-[#8d74ff]/25 text-white shadow-sm border border-[#8d74ff]/40"
-                : "text-[#8f95a6] hover:text-white"
+              ? "bg-[#8d74ff]/25 text-white shadow-sm border border-[#8d74ff]/40"
+              : "text-[#8f95a6] hover:text-white"
               }`}
           >
             <GitBranch className="h-3.5 w-3.5" />
@@ -801,8 +796,8 @@ export function KnowledgeGraph({
               type="button"
               onClick={() => setOpenDropdown((cur) => (cur === "entityType" ? null : "entityType"))}
               className={`flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${selectedEntityType
-                  ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-[#d7ceff]"
-                  : "border-white/10 bg-[#0d1119]/80 text-[#8f95a6] hover:border-white/20 hover:text-white"
+                ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-[#d7ceff]"
+                : "border-white/10 bg-[#0d1119]/80 text-[#8f95a6] hover:border-white/20 hover:text-white"
                 }`}
             >
               <span>
@@ -821,8 +816,8 @@ export function KnowledgeGraph({
                     setOpenDropdown(null);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedEntityType === null
-                      ? "bg-[#8d74ff]/20 text-white font-bold"
-                      : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                    ? "bg-[#8d74ff]/20 text-white font-bold"
+                    : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
                     }`}
                 >
                   <span>All Types</span>
@@ -837,8 +832,8 @@ export function KnowledgeGraph({
                       setOpenDropdown(null);
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedEntityType === type
-                        ? "bg-[#8d74ff]/20 text-white font-bold"
-                        : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                      ? "bg-[#8d74ff]/20 text-white font-bold"
+                      : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
                       }`}
                   >
                     <span>{entityTypeLabel(type)}</span>
@@ -855,8 +850,8 @@ export function KnowledgeGraph({
               type="button"
               onClick={() => setOpenDropdown((cur) => (cur === "relationType" ? null : "relationType"))}
               className={`flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${selectedRelationType
-                  ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-[#d7ceff]"
-                  : "border-white/10 bg-[#0d1119]/80 text-[#8f95a6] hover:border-white/20 hover:text-white"
+                ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-[#d7ceff]"
+                : "border-white/10 bg-[#0d1119]/80 text-[#8f95a6] hover:border-white/20 hover:text-white"
                 }`}
             >
               <span>
@@ -875,8 +870,8 @@ export function KnowledgeGraph({
                     setOpenDropdown(null);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedRelationType === null
-                      ? "bg-[#8d74ff]/20 text-white font-bold"
-                      : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                    ? "bg-[#8d74ff]/20 text-white font-bold"
+                    : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
                     }`}
                 >
                   <span>All Relations</span>
@@ -891,8 +886,8 @@ export function KnowledgeGraph({
                       setOpenDropdown(null);
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedRelationType === type
-                        ? "bg-[#8d74ff]/20 text-white font-bold"
-                        : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                      ? "bg-[#8d74ff]/20 text-white font-bold"
+                      : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
                       }`}
                   >
                     <span className="truncate">{type}</span>
@@ -929,8 +924,8 @@ export function KnowledgeGraph({
                         setOpenDropdown(null);
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${treeRootEntity?.entity_id === entity.entity_id
-                          ? "bg-[#8d74ff]/20 text-white font-bold"
-                          : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-[#8d74ff]/20 text-white font-bold"
+                        : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
                         }`}
                     >
                       <span className="truncate">{entity.name}</span>
@@ -1196,7 +1191,7 @@ export function KnowledgeGraph({
                         aria-label={`${node.entity.name}, ${entityTypeLabel(node.entity.entity_type)}, ${node.degree} relation${node.degree === 1 ? "" : "s"}`}
                         role="button"
                         aria-pressed={hovered === node.entity.entity_id}
-                        className="cursor-pointer outline-none"
+                        className={`cursor-pointer outline-none ${dimmed ? "blur-xs" : "blur-none"}`}
                         style={{
                           opacity: revealed ? (dimmed ? 0.26 : 1) : 0,
                           transition: `opacity 380ms ease ${revealed ? 0 : order * 22}ms`,
