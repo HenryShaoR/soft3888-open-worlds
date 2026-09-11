@@ -29,7 +29,6 @@ import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
-import { EntityContents } from "../Components/World/EntityContents";
 import { EntityKnowledgeGraph } from "../Components/World/EntityKnowledgeGraph";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
@@ -707,9 +706,8 @@ function EntityDetails() {
           /* ========================================================================= */
           /* TAB: OVERVIEW & CODEX LORE                                                */
           /* ========================================================================= */
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_260px] xl:gap-8">
-            <EntityContents description={entity.description || ""} articleRef={articleRef} />
-            <div className="min-w-0 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="min-w-0 lg:col-span-8 xl:col-span-9 space-y-6">
               {/* Codex Lore Card */}
               <Card
                 id="wiki-description"
@@ -843,20 +841,29 @@ function EntityDetails() {
                 )}
               </Card>
 
-              <EntityKnowledgeGraph
-                key={requestKey}
-                worldId={worldId!}
-                entity={entity}
-                relations={relations}
-                versionQuery={versionQuery}
-                currentVersionLabel={world?.version_name || (versionQuery ? `v${versionQuery}` : "Current")}
-                isLoadingRelations={isLoadingRelations}
-                relationsError={relationsError}
-              />
+              {/* Knowledge Graph Card */}
+              <Card
+                id="wiki-knowledge-graph"
+                className="scroll-mt-24"
+                title="Knowledge Graph"
+                subtitle={`Interactive connection network centered on ${entity.name}.`}
+                icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
+              >
+                <EntityKnowledgeGraph
+                  key={requestKey}
+                  worldId={worldId!}
+                  entity={entity}
+                  relations={relations}
+                  versionQuery={versionQuery}
+                  currentVersionLabel={world?.version_name || (versionQuery ? `v${versionQuery}` : "Current")}
+                  isLoadingRelations={isLoadingRelations}
+                  relationsError={relationsError}
+                />
+              </Card>
             </div>
 
             {/* Entry metadata and host realm */}
-            <div className="min-w-0 space-y-6 lg:col-start-2 xl:col-start-3 xl:sticky xl:top-24">
+            <div className="min-w-0 lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-24">
               <SpecsCard
                 title="Entry Specifications"
                 icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
