@@ -1,9 +1,10 @@
-import { useState, type SubmitEventHandler } from "react";
-import { useEffect } from "react";
+import { useEffect, useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../Context";
 
-import { PASSWORD_HINT, validatePassword } from "../utils/password";
+import { validatePassword } from "../utils/password";
+import PasswordField from "../Components/Form/PasswordField";
+import PasswordSubmitButton from "../Components/Form/PasswordSubmitButton";
 
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
@@ -14,7 +15,6 @@ export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -423,47 +423,6 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="password" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    PASSWORD
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      required
-                      value={password}
-                      onChange={(event) => {
-                        setPassword(event.target.value);
-                        setPasswordError("");
-                      }}
-                      placeholder="Create a password"
-                      className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 pr-16 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
-                        passwordError
-                          ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
-                          : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((value) => !value)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
-                    >
-                      {showPassword ? "Hide" : "Show"}
-                    </button>
-                  </div>
-                  {passwordError ? (
-                    <p className="mt-2 text-sm text-red-100">
-                      {passwordError}
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-sm text-[#6f6d77]">
-                      {PASSWORD_HINT}
-                    </p>
-                  )}
-                </div>
-
-                <div>
                   <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
                     VERIFICATION CODE
                   </label>
@@ -502,18 +461,25 @@ export default function RegisterPage() {
                   )}
                 </div>
 
+                <PasswordField
+                  id="password"
+                  value={password}
+                  onChange={(value) => {
+                    setPassword(value);
+                    setPasswordError("");
+                  }}
+                  error={passwordError}
+                />
+
                 {error && (
                   <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
                     {error}
                   </p>
                 )}
 
-                <button
-                  type="submit"
-                  className="mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99]"
-                >
+                <PasswordSubmitButton password={password} passwordInputId="password">
                   Create account
-                </button>
+                </PasswordSubmitButton>
               </form>
 
               <p className="mt-7 text-center text-sm text-[#807d88]">
