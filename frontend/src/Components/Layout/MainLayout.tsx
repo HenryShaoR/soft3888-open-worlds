@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useToast } from "../../Context";
+import NotificationBell from "./NotificationBell";
 
 const SEARCHABLE_PATHS = new Set([
   "/home",
@@ -262,6 +263,9 @@ export default function MainLayout({
             </Link>
             {isAuthenticatedUser ? (
               <>
+                {/* Notification Bell */}
+                <NotificationBell />
+
                 {/* Create World Button */}
                 <button
                   type="button"

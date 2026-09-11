@@ -35,6 +35,9 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
   - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
   - [`PATCH /worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent)
+  - [`GET /worlds/{world_id}/access`](#get-worldsworld_idaccess)
+  - [`POST /worlds/{world_id}/access`](#post-worldsworld_idaccess)
+  - [`DELETE /worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id)
 - [Entities](#entities)
   - [`POST /worlds/{world_id}/entities`](#post-worldsworld_identities)
   - [`GET /worlds/{world_id}/entities`](#get-worldsworld_identities)
@@ -42,6 +45,17 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
   - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
   - [`DELETE /worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id)
+- [Entity Relations](#entity-relations)
+  - [`GET /worlds/{world_id}/entities/{entity_id}/relations`](#get-worldsworld_identitiesentity_idrelations)
+  - [`GET /worlds/{world_id}/relations`](#get-worldsworld_idrelations)
+  - [`POST /worlds/{world_id}/relations`](#post-worldsworld_idrelations)
+- [Notifications](#notifications)
+  - [`GET /notifications/unread-count`](#get-notificationsunread-count)
+  - [`GET /notifications`](#get-notifications)
+  - [`POST /notifications/{notification_id}/accept`](#post-notificationsnotification_idaccept)
+  - [`POST /notifications/{notification_id}/decline`](#post-notificationsnotification_iddecline)
+  - [`POST /notifications/{notification_id}/read`](#post-notificationsnotification_idread)
+  - [`POST /notifications/read-all`](#post-notificationsread-all)
 - [Images & Media Storage](#images--media-storage)
 - [Middleware & Decorators](#middleware--decorators)
 
@@ -196,6 +210,38 @@ interface Entity {
 
 // Verification Code Purpose
 type CodePurpose = "register" | "reset";
+
+// Notification Object
+interface Notification {
+  notification_id: number;
+  type: string;                  // e.g. "share_invite"
+  payload: {
+    world_id?: number;
+    world_name?: string;
+    role?: "collaborator" | "viewer";
+    invited_by?: string;
+    invited_by_id?: number;
+    [key: string]: any;
+  };
+  is_read: boolean;
+  is_actioned: boolean;
+  created_at: string;
+}
+
+// World Access Members & Pending Invitations
+interface WorldAccessMember {
+  user_id: number;
+  username: string;
+  role: "collaborator" | "viewer";
+}
+
+interface WorldAccessPending {
+  notification_id: number;
+  role: "collaborator" | "viewer";
+  user_id: number;
+  username: string;
+  created_at: string;
+}
 ```
 
 ---
@@ -222,12 +268,21 @@ type CodePurpose = "register" | "reset";
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
 | **Worlds** | `PATCH` | [`/worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent) | **Yes** | Name the version being worked on and open the next one |
+| **Worlds** | `GET` | [`/worlds/{world_id}/access`](#get-worldsworld_idaccess) | **Yes** | List collaborators, viewers, and pending invites (owner only) |
+| **Worlds** | `POST` | [`/worlds/{world_id}/access`](#post-worldsworld_idaccess) | **Yes** | Share world access with another user by username |
+| **Worlds** | `DELETE` | [`/worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id) | **Yes** | Revoke collaborator or viewer access (owner only) |
 | **Entities** | `POST` | [`/worlds/{world_id}/entities`](#post-worldsworld_identities) | **Yes** | Add a codex entry to a world |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities`](#get-worldsworld_identities) | **Yes** | List a world's entries, filterable by type |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
 | **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
 | **Entities** | `DELETE` | [`/worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id) | **Yes** | Soft-delete an entry from the current version |
+| **Notifications** | `GET` | [`/notifications/unread-count`](#get-notificationsunread-count) | **Yes** | Get count of unread notifications |
+| **Notifications** | `GET` | [`/notifications`](#get-notifications) | **Yes** | List user's notifications (paginated) |
+| **Notifications** | `POST` | [`/notifications/{notification_id}/accept`](#post-notificationsnotification_idaccept) | **Yes** | Accept a share invite notification |
+| **Notifications** | `POST` | [`/notifications/{notification_id}/decline`](#post-notificationsnotification_iddecline) | **Yes** | Decline a share invite notification |
+| **Notifications** | `POST` | [`/notifications/{notification_id}/read`](#post-notificationsnotification_idread) | **Yes** | Mark a single notification as read |
+| **Notifications** | `POST` | [`/notifications/read-all`](#post-notificationsread-all) | **Yes** | Mark all notifications as read |
 
 ---
 
@@ -782,6 +837,7 @@ Searches, filters, sorts, and paginates worlds using the latest version snapshot
 | Parameter | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `creator_id` | `number` | No | `-1` | Filter worlds by creator user ID (`-1` matches all creators). |
+| `editable` | `boolean` | No | `false` | Filter worlds where the requesting user has edit permission (`can_edit_world`), returning worlds owned by the user and worlds where the user is an active collaborator. |
 | `name` | `string` | No | `""` | Case-insensitive keyword search matching world name or tags. |
 | `genre` | `string` | No | `""` | Filter by exact genre name. |
 | `tags` | `string` (JSON array) | No | `"[]"` | JSON array of tags (e.g. `["Fantasy", "Sci-Fi"]`). Matches worlds containing any of the specified tags. |
@@ -872,7 +928,9 @@ Also returns `can_edit` so clients can offer the editing controls to collaborato
       views: 11,
       likes: 5,
       is_liked: true,
-      can_edit: true,          // Creator or collaborator; gates the editing controls
+      can_edit: true,          // Creator or collaborator; gates editing controls
+      can_delete: true,        // Owner only; gates deletion controls
+      user_role: "owner",      // Current user's role on realm: "owner" | "collaborator" | "viewer" | "guest"
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z",
       version: 1,
@@ -1219,6 +1277,199 @@ Edits — to world metadata, entities, or images — always write into a world's
 - **`409 Conflict`**: Another version of this world already uses that name.
   ```typescript
   { error: "Version name 'v1.0' already exists for this world", field: "version_name" }
+  ```
+
+---
+
+### `GET /worlds/{world_id}/access`
+
+Lists the current collaborators, viewers, and pending invitations for a world. Only the world's owner (creator) may access this endpoint.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+
+#### Responses
+
+- **`200 OK`**: Member and pending list retrieved successfully.
+  ```typescript
+  {
+    members: Array<{
+      user_id: number;
+      username: string;
+      role: "collaborator" | "viewer";
+    }>;
+    pending: Array<{
+      notification_id: number;
+      role: "collaborator" | "viewer";
+      user_id: number;
+      username: string;
+      created_at: string;
+    }>;
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id`.
+  ```typescript
+  {
+    error: "Missing/invalid world ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the owner of the world.
+  ```typescript
+  {
+    error: "Only the owner can manage access"
+  }
+  ```
+
+- **`404 Not Found`**: World does not exist.
+  ```typescript
+  {
+    error: "World not found"
+  }
+  ```
+
+---
+
+### `POST /worlds/{world_id}/access`
+
+Shares access to a world with another user by username, inviting them to become either a `collaborator` or a `viewer`. Creates a pending invitation notification for the target user (or updates their existing pending invitation if they already have one pending for this world). Only the world owner may share access.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+
+#### Request Body
+
+```typescript
+{
+  username: string;              // Target user's exact username
+  role: "collaborator" | "viewer"; // Desired access role
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Invitation created or updated successfully.
+  ```typescript
+  {
+    shared: true,
+    username: string,
+    role: "collaborator" | "viewer"
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id`, missing `username`, invalid `role`, or attempted to share with oneself.
+  ```typescript
+  {
+    error: "Username is required"
+  }
+  // or { "error": "Role must be 'collaborator' or 'viewer'" }
+  // or { "error": "You cannot share access with yourself" }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the world's owner.
+  ```typescript
+  {
+    error: "Only the owner can share access"
+  }
+  ```
+
+- **`404 Not Found`**: World not found, or target user not found / inactive / deleted.
+  ```typescript
+  {
+    error: "World not found"
+  }
+  // or { "error": "User 'alice' not found" }
+  ```
+
+- **`409 Conflict`**: Target user already has the requested role on this world.
+  ```typescript
+  {
+    error: "User 'alice' already has collaborator access"
+  }
+  ```
+
+---
+
+### `DELETE /worlds/{world_id}/access/{target_user_id}`
+
+Revokes a collaborator or viewer's access to a world. Also cancels any pending invitations for the user. Creates a `share_revoked` notification and sends an informational email to the target user notifying them of the revocation (no action required). Only the world owner may revoke access.
+
+Alternatively, clients may send `DELETE /worlds/{world_id}/access` with a JSON body `{ "user_id": target_user_id }` or query parameter `?user_id=target_user_id`.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+| `target_user_id` | integer | **Yes** | User ID whose access is being revoked. |
+
+#### Responses
+
+- **`200 OK`**: Access revoked successfully.
+  ```typescript
+  {
+    revoked: true,
+    user_id: number,
+    username: string
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` or `target_user_id`, or attempting to revoke access from oneself (the owner).
+  ```typescript
+  {
+    error: "Cannot revoke access from the owner"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the world's owner.
+  ```typescript
+  {
+    error: "Only the owner can revoke access"
+  }
+  ```
+
+- **`404 Not Found`**: World not found, user not found, or user does not currently hold access or pending invite.
+  ```typescript
+  {
+    error: "User 'alice' does not have access to this world"
+  }
   ```
 
 ---
@@ -1678,6 +1929,245 @@ world's current version.
 - **`403 Forbidden`**: The user cannot edit this world.
 - **`404 Not Found`**: Either endpoint is missing, inactive, or belongs to another world.
 - **`409 Conflict`**: The world has no version to attach the relation to.
+
+---
+
+## Notifications
+
+Notifications alert users to events requiring attention or action, such as invitations to view or collaborate on a world.
+
+### `GET /notifications/unread-count`
+
+Returns the number of unread notifications for the currently logged-in user.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Responses
+
+- **`200 OK`**: Unread count retrieved.
+  ```typescript
+  {
+    count: number;
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
+### `GET /notifications`
+
+Retrieves a paginated list of notifications for the currently logged-in user, ordered by most recent first.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Query Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :---: | :--- |
+| `limit` | integer | `20` | Maximum number of notifications to return (capped at 50). |
+| `offset` | integer | `0` | Number of notifications to skip for pagination. |
+
+#### Responses
+
+- **`200 OK`**: Notifications retrieved.
+  ```typescript
+  {
+    notifications: Array<{
+      notification_id: number;
+      type: string;
+      payload: Record<string, any>;
+      is_read: boolean;
+      is_actioned: boolean;
+      created_at: string;
+    }>;
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid pagination query parameters.
+  ```typescript
+  {
+    error: "Invalid pagination parameters"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
+### `POST /notifications/{notification_id}/accept`
+
+Accepts an actionable notification (e.g. `share_invite`). If accepting a world access invitation, grants the user membership in `worlds_collaborators` or `worlds_viewers` (switching roles if they previously had the other role), and marks the notification as actioned and read.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `notification_id` | integer | **Yes** | Unique identifier of the notification. |
+
+#### Responses
+
+- **`200 OK`**: Invitation accepted and access granted.
+  ```typescript
+  {
+    accepted: true,
+    world_id: number,
+    role: "collaborator" | "viewer"
+  }
+  ```
+
+- **`400 Bad Request`**: Missing/invalid notification ID, notification type is not actionable (not `share_invite`), or invalid notification payload.
+  ```typescript
+  {
+    error: "This notification cannot be accepted"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`404 Not Found`**: Notification does not exist for this user, or the invited world no longer exists.
+  ```typescript
+  {
+    error: "Notification not found"
+  }
+  // or { "error": "The world no longer exists" }
+  ```
+
+- **`409 Conflict`**: Notification has already been actioned (accepted or declined).
+  ```typescript
+  {
+    error: "This notification has already been actioned"
+  }
+  ```
+
+---
+
+### `POST /notifications/{notification_id}/decline`
+
+Declines an actionable notification (e.g. `share_invite`), marking it as actioned and read without granting access.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `notification_id` | integer | **Yes** | Unique identifier of the notification. |
+
+#### Responses
+
+- **`200 OK`**: Invitation declined.
+  ```typescript
+  {
+    declined: true
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid notification ID.
+  ```typescript
+  {
+    error: "Missing/invalid notification ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`404 Not Found`**: Notification does not exist for this user.
+  ```typescript
+  {
+    error: "Notification not found"
+  }
+  ```
+
+- **`409 Conflict`**: Notification has already been actioned.
+  ```typescript
+  {
+    error: "This notification has already been actioned"
+  }
+  ```
+
+---
+
+### `POST /notifications/{notification_id}/read`
+
+Marks a single notification as read.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `notification_id` | integer | **Yes** | Unique identifier of the notification. |
+
+#### Responses
+
+- **`200 OK`**: Notification marked as read.
+  ```typescript
+  {
+    success: true
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid notification ID.
+  ```typescript
+  {
+    error: "Missing/invalid notification ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
+### `POST /notifications/read-all`
+
+Marks all unread notifications for the logged-in user as read.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Responses
+
+- **`200 OK`**: All unread notifications marked as read.
+  ```typescript
+  {
+    success: true
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
 
 ---
 

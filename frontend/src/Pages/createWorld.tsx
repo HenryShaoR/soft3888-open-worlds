@@ -105,8 +105,8 @@ export default function CreateWorldPage() {
         if (unmounted) return;
         const loaded: ApiWorldDetails = data.world;
 
-        // Authorization check: creator only
-        if (user?.user_id && Number(user.user_id) !== Number(loaded.creator_id)) {
+        // Authorization check: world owner or collaborator (can_edit)
+        if (!loaded.can_edit) {
           showToast("You are not authorized to edit this realm.", "error");
           navigate(`/worlds/${worldId}`);
           return;

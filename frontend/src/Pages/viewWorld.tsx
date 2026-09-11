@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Info,
   AlertCircle,
+  Users,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -43,6 +44,7 @@ import {
   type ApiEntity,
 } from "../Components/World/entityConstants";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
+import AccessSharingModal from "../Components/World/AccessSharingModal";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -62,6 +64,8 @@ export interface ApiWorldDetails {
   version_name: string;
   version_notes: string | null;
   can_edit?: boolean;
+  can_delete?: boolean;
+  user_role?: "owner" | "collaborator" | "viewer" | "guest" | "none";
   version_edited_at: string;
   version_edited_by: number | null;
   created_at: string;
@@ -151,6 +155,7 @@ export default function ViewWorldPage() {
   const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
 
   // Fetch world details and versions
   useEffect(() => {
@@ -646,27 +651,41 @@ export default function ViewWorldPage() {
                 <span>{isCopied ? "Copied!" : "Share"}</span>
               </button>
 
-              {/* Creator Controls */}
+              {/* Owner Access Management */}
               {isCreator && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleEditWorld}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#8d74ff]/40 bg-[#8d74ff]/20 px-3.5 py-1.5 text-xs font-semibold text-[#d4c7ff] backdrop-blur-md hover:bg-[#8d74ff]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(141,116,255,0.2)]"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    <span>Edit World</span>
-                  </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAccessModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#31b9c8]/40 bg-[#31b9c8]/20 px-3.5 py-1.5 text-xs font-semibold text-[#9be8f2] backdrop-blur-md hover:bg-[#31b9c8]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(49,185,200,0.2)]"
+                  title="Manage collaborators and viewers"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>Manage Access</span>
+                </button>
+              )}
 
-                  <button
-                    type="button"
-                    onClick={handleOpenDeleteModal}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 p-1.5 text-xs font-semibold text-red-300 backdrop-blur-md hover:bg-red-500/20 hover:text-red-100 transition-all cursor-pointer"
-                    title="Delete realm"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </>
+              {/* Edit World (Owner & Collaborator) */}
+              {canEditWorld && (
+                <button
+                  type="button"
+                  onClick={handleEditWorld}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#8d74ff]/40 bg-[#8d74ff]/20 px-3.5 py-1.5 text-xs font-semibold text-[#d4c7ff] backdrop-blur-md hover:bg-[#8d74ff]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(141,116,255,0.2)]"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>Edit World</span>
+                </button>
+              )}
+
+              {/* Delete World (Owner only) */}
+              {isCreator && (
+                <button
+                  type="button"
+                  onClick={handleOpenDeleteModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 p-1.5 text-xs font-semibold text-red-300 backdrop-blur-md hover:bg-red-500/20 hover:text-red-100 transition-all cursor-pointer"
+                  title="Delete realm"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               )}
             </div>
           </div>
@@ -705,6 +724,26 @@ export default function ViewWorldPage() {
                     <GitBranch className="h-3 w-3 text-[#8d74ff]" />
                     <span>{world.version_name}</span>
                   </span>
+                )}
+
+                {/* User Role Badge */}
+                {user?.user_id && !user.is_guest && (
+                  isCreator ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/15 px-2.5 py-1 text-xs font-semibold text-purple-200 backdrop-blur-md shadow-sm">
+                      <Shield className="h-3 w-3 text-purple-400" />
+                      <span>Owner</span>
+                    </span>
+                  ) : canEditWorld ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/15 px-2.5 py-1 text-xs font-semibold text-cyan-200 backdrop-blur-md shadow-sm">
+                      <Users className="h-3 w-3 text-cyan-400" />
+                      <span>Collaborator</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-slate-500/30 bg-slate-500/15 px-2.5 py-1 text-xs font-semibold text-slate-300 backdrop-blur-md shadow-sm">
+                      <Eye className="h-3 w-3 text-slate-400" />
+                      <span>Viewer</span>
+                    </span>
+                  )
                 )}
               </div>
 
@@ -1286,6 +1325,16 @@ export default function ViewWorldPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {/* Access Sharing Modal */}
+      {isCreator && world && (
+        <AccessSharingModal
+          isOpen={isAccessModalOpen}
+          onClose={() => setIsAccessModalOpen(false)}
+          worldId={world.world_id}
+          worldName={world.name}
+        />
       )}
     </div>
   );

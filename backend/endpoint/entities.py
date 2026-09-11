@@ -243,11 +243,11 @@ async def create_entity(request: Request):
 
             cursor.execute(
                 """
-                INSERT INTO entities (world_id)
-                VALUES (%s)
-                RETURNING entity_id, world_id, created_at, updated_at;
+                INSERT INTO entities (world_id, creator_id)
+                VALUES (%s, %s)
+                RETURNING entity_id, world_id, creator_id, created_at, updated_at;
                 """,
-                (world_id,),
+                (world_id, user_id),
             )
             entity_meta = cursor.fetchone()
             if not entity_meta:
@@ -414,14 +414,15 @@ async def list_entities(request: Request):
                        eb.glyph_shape,
                        eb.glyph_color,
                        eb.version AS blob_version,
-                       v.edited_by AS creator_id,
-                       u.username AS creator_username
+                       COALESCE(e.creator_id, v.edited_by) AS creator_id,
+                       COALESCE(ue.username, uv.username) AS creator_username
 
                 FROM entities e
 
                 {LATEST_ENTITY_BLOB}
                 LEFT JOIN versions v ON v.version = eb.version
-                LEFT JOIN users u ON u.user_id = v.edited_by
+                LEFT JOIN users uv ON uv.user_id = v.edited_by
+                LEFT JOIN users ue ON ue.user_id = e.creator_id
 
                 WHERE e.world_id = %s
                   AND eb.is_active
@@ -457,14 +458,15 @@ def load_entity(cursor, world_id: int, entity_id: int, version: int) -> dict | N
                eb.glyph_color,
                eb.is_active,
                eb.version AS blob_version,
-               v.edited_by AS creator_id,
-               u.username AS creator_username
+               COALESCE(e.creator_id, v.edited_by) AS creator_id,
+               COALESCE(ue.username, uv.username) AS creator_username
 
         FROM entities e
 
         {LATEST_ENTITY_BLOB}
         LEFT JOIN versions v ON v.version = eb.version
-        LEFT JOIN users u ON u.user_id = v.edited_by
+        LEFT JOIN users uv ON uv.user_id = v.edited_by
+        LEFT JOIN users ue ON ue.user_id = e.creator_id
 
         WHERE e.entity_id = %s
           AND e.world_id = %s
