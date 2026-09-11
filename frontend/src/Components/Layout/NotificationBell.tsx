@@ -14,7 +14,7 @@ export interface NotificationItem {
     role?: "collaborator" | "viewer";
     invited_by?: string;
     invited_by_id?: number;
-    [key: string]: any;
+    [key: string]: unknown;
   };
   is_read: boolean;
   is_actioned: boolean;
@@ -25,13 +25,14 @@ function formatRelativeTime(dateString: string): string {
   try {
     const date = new Date(dateString);
     const now = new Date();
-    const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
+    const diffSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
-    if (diffSec < 60) return "Just now";
-    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-    if (diffSec < 604800) return `${Math.floor(diffSec / 86400)}d ago`;
-    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    if (diffSeconds < 60) return "just now";
+    if (diffSeconds < 3600) return `${Math.floor(diffSeconds / 60)}m ago`;
+    if (diffSeconds < 86400) return `${Math.floor(diffSeconds / 3600)}h ago`;
+    if (diffSeconds < 604800) return `${Math.floor(diffSeconds / 86400)}d ago`;
+
+    return date.toLocaleDateString("en-AU", { month: "short", day: "numeric" });
   } catch {
     return "";
   }
@@ -54,17 +55,17 @@ export default function NotificationBell() {
       });
       if (res.ok) {
         const data = await res.json();
-        setUnreadCount(data.count ?? 0);
+        setUnreadCount(Number(data.unread_count) || 0);
       }
     } catch {
-      // Background poll failure is silent
+      // Quiet failure for polling
     }
   }, []);
 
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_URL}/notifications?limit=25`, {
+      const res = await fetch(`${API_URL}/notifications`, {
         credentials: "include",
       });
       if (res.ok) {
@@ -80,6 +81,7 @@ export default function NotificationBell() {
 
   // Polling unread count every 30s when tab is visible
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchUnreadCount();
 
     const interval = setInterval(() => {
@@ -94,6 +96,7 @@ export default function NotificationBell() {
   // When dropdown opens, fetch full notification list
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchNotifications();
     }
   }, [isOpen, fetchNotifications]);

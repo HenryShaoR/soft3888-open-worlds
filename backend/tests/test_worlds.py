@@ -794,6 +794,27 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, JSONResponse)
         self.assertEqual(response.status_code, 400)
 
+    async def test_get_worlds_editable_filter(self):
+        cursor = FakeCursor(returned_worlds=[])
+        connection = FakeConnection(cursor)
+        request = FakeRequest(user_id=1, query_params={"editable": "true"})
+
+        with patch.object(worlds.database, "get_db", return_value=connection):
+            response = await worlds.get_worlds(request=request)
+
+        self.assertEqual(response, {"worlds": []})
+        self.assertEqual(len(cursor.queries), 1)
+        sql_query, params = cursor.queries[0]
+        self.assertIn("can_edit_world(w.world_id, %s)", sql_query)
+        self.assertIn(1, params)
+
+    async def test_get_worlds_invalid_editable(self):
+        request = FakeRequest(user_id=1, query_params={"editable": "invalid"})
+        response = await worlds.get_worlds(request=request)
+        self.assertIsInstance(response, JSONResponse)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.body), {"error": "Invalid editable value"})
+
 
 class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
     async def test_delete_world_success(self):

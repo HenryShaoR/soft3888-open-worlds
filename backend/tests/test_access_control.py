@@ -27,3 +27,22 @@ class AccessControlSchemaTest(unittest.TestCase):
         # Must check world creator OR entity creator while still in worlds_collaborators
         self.assertIn("worlds_collaborators", self.schema_sql)
         self.assertIn("w.creator_id = p_user_id", self.schema_sql)
+        self.assertIn("e.creator_id = p_user_id", self.schema_sql)
+
+    def test_entities_table_has_creator_id(self):
+        self.assertIn("creator_id      BIGINT          REFERENCES users(user_id)", self.schema_sql)
+        self.assertIn("idx_entities_creator_id ON entities(creator_id)", self.schema_sql)
+
+    def test_can_edit_world_allows_owner_and_collaborators(self):
+        self.assertIn("w.creator_id = p_user_id", self.schema_sql)
+        self.assertIn("SELECT 1 FROM worlds_collaborators wc", self.schema_sql)
+
+    def test_can_delete_world_owner_only(self):
+        # Extract can_delete_world definition
+        start = self.schema_sql.find("FUNCTION can_delete_world")
+        end = self.schema_sql.find("FUNCTION can_view_entity", start)
+        func_sql = self.schema_sql[start:end]
+        self.assertIn("w.creator_id = p_user_id", func_sql)
+        self.assertNotIn("worlds_collaborators", func_sql)
+        self.assertNotIn("worlds_viewers", func_sql)
+

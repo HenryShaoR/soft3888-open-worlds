@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS worlds_blobs (
 CREATE TABLE IF NOT EXISTS entities (
     entity_id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
+    creator_id      BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -219,6 +220,7 @@ CREATE INDEX IF NOT EXISTS idx_worlds_blobs_name_trgm ON worlds_blobs USING gin 
 
 -- Entities & Entity Blobs
 CREATE INDEX IF NOT EXISTS idx_entities_world_id ON entities(world_id);
+CREATE INDEX IF NOT EXISTS idx_entities_creator_id ON entities(creator_id);
 CREATE INDEX IF NOT EXISTS idx_entities_blobs_version ON entities_blobs(version);
 CREATE INDEX IF NOT EXISTS idx_entities_blobs_tags ON entities_blobs USING gin (tags);
 CREATE INDEX IF NOT EXISTS idx_entities_blobs_name_trgm ON entities_blobs USING gin (name gin_trgm_ops);
@@ -370,13 +372,18 @@ AS $$
                       FROM worlds_collaborators wc
                       WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
                   )
-                  AND p_user_id = (
-                      SELECT v.edited_by
-                      FROM entities_blobs eb
-                      JOIN versions v ON v.version = eb.version
-                      WHERE eb.entity_id = e.entity_id
-                      ORDER BY eb.version ASC
-                      LIMIT 1
+                  AND (
+                      e.creator_id = p_user_id
+                      OR (
+                          e.creator_id IS NULL AND p_user_id = (
+                              SELECT v.edited_by
+                              FROM entities_blobs eb
+                              JOIN versions v ON v.version = eb.version
+                              WHERE eb.entity_id = e.entity_id
+                              ORDER BY eb.version ASC
+                              LIMIT 1
+                          )
+                      )
                   )
               )
           )

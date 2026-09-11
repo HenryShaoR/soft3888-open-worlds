@@ -170,7 +170,13 @@ export default function CreateEntityPage() {
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => {
         if (ignore) return;
-        setWorld(data.world as ApiWorldDetails);
+        const loadedWorld = data.world as ApiWorldDetails;
+        if (!loadedWorld?.can_edit) {
+          showToast("You do not have permission to add or edit codex entries in this realm", "error");
+          navigate(`/worlds/${worldId}`);
+          return;
+        }
+        setWorld(loadedWorld);
       })
       .catch(() => {
         // quiet failure
@@ -179,7 +185,7 @@ export default function CreateEntityPage() {
     return () => {
       ignore = true;
     };
-  }, [API_URL, worldId]);
+  }, [API_URL, worldId, navigate, showToast]);
 
   // Surface the types this world already uses so custom types are easily reusable
   useEffect(() => {

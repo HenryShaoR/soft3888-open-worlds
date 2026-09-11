@@ -837,6 +837,7 @@ Searches, filters, sorts, and paginates worlds using the latest version snapshot
 | Parameter | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `creator_id` | `number` | No | `-1` | Filter worlds by creator user ID (`-1` matches all creators). |
+| `editable` | `boolean` | No | `false` | Filter worlds where the requesting user has edit permission (`can_edit_world`), returning worlds owned by the user and worlds where the user is an active collaborator. |
 | `name` | `string` | No | `""` | Case-insensitive keyword search matching world name or tags. |
 | `genre` | `string` | No | `""` | Filter by exact genre name. |
 | `tags` | `string` (JSON array) | No | `"[]"` | JSON array of tags (e.g. `["Fantasy", "Sci-Fi"]`). Matches worlds containing any of the specified tags. |
@@ -927,7 +928,9 @@ Also returns `can_edit` so clients can offer the editing controls to collaborato
       views: 11,
       likes: 5,
       is_liked: true,
-      can_edit: true,          // Creator or collaborator; gates the editing controls
+      can_edit: true,          // Creator or collaborator; gates editing controls
+      can_delete: true,        // Owner only; gates deletion controls
+      user_role: "owner",      // Current user's role on realm: "owner" | "collaborator" | "viewer" | "guest"
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z",
       version: 1,

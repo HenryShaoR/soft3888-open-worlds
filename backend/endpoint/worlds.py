@@ -402,6 +402,17 @@ async def get_world(request: Request):
             # offered the editing controls.
             cursor.execute("SELECT can_edit_world(%s, %s) AS can_edit;", (world_id, user_id))
             world["can_edit"] = bool((cursor.fetchone() or {}).get("can_edit"))
+            world["can_delete"] = bool(user_id and world.get("creator_id") == user_id)
+
+            if user_id:
+                if world.get("creator_id") == user_id:
+                    world["user_role"] = "owner"
+                elif world["can_edit"]:
+                    world["user_role"] = "collaborator"
+                else:
+                    world["user_role"] = "viewer"
+            else:
+                world["user_role"] = "guest"
 
             cursor.execute(
                 """
@@ -954,6 +965,7 @@ async def get_worlds(request: Request):
     similar_to = request.query_params.get("similar_to") or ""
     liked_raw = (request.query_params.get("liked") or "false").lower()
     recent_raw = (request.query_params.get("recent") or "false").lower()
+    editable_raw = (request.query_params.get("editable") or "false").lower()
 
     order_by_raw = request.query_params.get("order_by") or "[]"
     order = request.query_params.get("order") or "desc"
@@ -974,8 +986,11 @@ async def get_worlds(request: Request):
             raise ValueError("Invalid liked value")
         if recent_raw not in ("true", "false"):
             raise ValueError("Invalid recent value")
+        if editable_raw not in ("true", "false"):
+            raise ValueError("Invalid editable value")
         liked_only = liked_raw == "true"
         recent_only = recent_raw == "true"
+        editable_only = editable_raw == "true"
 
         order_by_raw = json.loads(order_by_raw)
         if not isinstance(order_by_raw, list):
@@ -1044,6 +1059,10 @@ async def get_worlds(request: Request):
                 AND own_history.user_id = %s
                 AND own_history.last_viewed_at >= CURRENT_TIMESTAMP - INTERVAL '7 days'
           )
+    """)
+
+    EDITABLE_FILTER = sql.SQL("""
+          AND can_edit_world(w.world_id, %s)
     """)
 
     SIMILARITY_FILTER = sql.SQL("""
@@ -1161,7 +1180,7 @@ async def get_worlds(request: Request):
 
         WHERE can_view_world(w.world_id, %s)
           AND (%s = -1 OR w.creator_id = %s)
-        {}{}
+        {}{}{}
           AND (
             %s = ''
                 OR wb.name ILIKE '%%' || %s || '%%'
@@ -1201,6 +1220,7 @@ async def get_worlds(request: Request):
         AFFINITY_SCORE if wants_affinity else sql.SQL(""),
         LIKED_FILTER if liked_only else sql.SQL(""),
         RECENT_FILTER if recent_only else sql.SQL(""),
+        EDITABLE_FILTER if editable_only else sql.SQL(""),
         SIMILARITY_FILTER if similar_to is not None else sql.SQL(""),
         # The direction has to repeat per column: "a, b DESC" would sort a ascending
         sql.SQL(", ").join(
@@ -1228,6 +1248,7 @@ async def get_worlds(request: Request):
         creator_id,
         *((user_id,) if liked_only else ()),
         *((user_id,) if recent_only else ()),
+        *((user_id,) if editable_only else ()),
         keyword,
         keyword,
         keyword,
