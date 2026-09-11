@@ -6,11 +6,9 @@ import AuthLayout, {
   authFieldErrorClassName,
   authLabelClassName,
 } from "../Components/Layout/AuthLayout";
-import {
-  PASSWORD_HINT,
-  PASSWORD_MIN_LENGTH,
-  validatePassword,
-} from "../utils/password";
+import { validatePassword } from "../utils/password";
+import PasswordField from "../Components/Form/PasswordField";
+import PasswordSubmitButton from "../Components/Form/PasswordSubmitButton";
 import { useToast } from "../Context";
 import { useNavigate } from "react-router-dom";
 
@@ -30,7 +28,6 @@ export default function ForgotPasswordPage() {
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -243,73 +240,41 @@ export default function ForgotPasswordPage() {
         }
       >
         <form onSubmit={handleReset} className="space-y-5">
-          <div>
-            <label htmlFor="password" className={authLabelClassName}>
-              NEW PASSWORD
-            </label>
+          <PasswordField
+            id="password"
+            label="NEW PASSWORD"
+            value={password}
+            onChange={(value) => {
+              setPassword(value);
+              setPasswordError("");
+              setError("");
+            }}
+            error={passwordError}
+            autoFocus
+          />
 
-            <div className="relative">
-              <input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                autoFocus
-                minLength={PASSWORD_MIN_LENGTH}
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                  setPasswordError("");
-                  setError("");
-                }}
-                placeholder="Create a password"
-                className={`${
-                  passwordError ? authFieldErrorClassName : authFieldClassName
-                } pr-16`}
-              />
-
-              <button
-                type="button"
-                onClick={() => setShowPassword((value) => !value)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-
-            {passwordError ? (
-              <p className="mt-2 text-sm text-red-100">{passwordError}</p>
-            ) : (
-              <p className="mt-2 text-sm text-[#6f6d77]">{PASSWORD_HINT}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="confirmPassword" className={authLabelClassName}>
-              REPEAT PASSWORD
-            </label>
-
-            <input
-              id="confirmPassword"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              required
-              value={confirmPassword}
-              onChange={(event) => {
-                setConfirmPassword(event.target.value);
-                setPasswordError("");
-                setError("");
-              }}
-              placeholder="Repeat your password"
-              className={authFieldClassName}
-            />
-          </div>
+          <PasswordField
+            id="confirmPassword"
+            label="REPEAT PASSWORD"
+            placeholder="Repeat your password"
+            value={confirmPassword}
+            onChange={(value) => {
+              setConfirmPassword(value);
+              setPasswordError("");
+              setError("");
+            }}
+            showRequirements={false}
+          />
 
           {generalError}
 
-          <button type="submit" disabled={pending} className={authButtonClassName}>
+          <PasswordSubmitButton
+            password={password}
+            passwordInputId="password"
+            disabled={pending}
+          >
             {pending ? "Saving…" : "Reset password"}
-          </button>
+          </PasswordSubmitButton>
         </form>
       </AuthLayout>
     );

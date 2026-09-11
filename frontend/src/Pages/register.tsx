@@ -1,9 +1,10 @@
-import { useState, type SubmitEventHandler } from "react";
-import { useEffect } from "react";
+import { useEffect, useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../Context";
 
-import { PASSWORD_HINT, validatePassword } from "../utils/password";
+import { validatePassword } from "../utils/password";
+import PasswordField from "../Components/Form/PasswordField";
+import PasswordSubmitButton from "../Components/Form/PasswordSubmitButton";
 
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
@@ -14,10 +15,6 @@ export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [phone, setPhone] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -140,9 +137,6 @@ export default function RegisterPage() {
       username: finalUsername,
       email: trimmedEmail,
       password,
-      phone: phone.trim() || null,
-      first_name: firstName.trim() || null,
-      last_name: lastName.trim() || null,
       code: code.trim(),
     };
 
@@ -200,8 +194,9 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#08090d] text-white">
+    <main className="relative h-dvh overflow-hidden bg-[#08090d] text-white">
       <div className="absolute inset-0">
+        {/* Main environmental gradients */}
         <div
           className="
             absolute inset-0
@@ -212,6 +207,7 @@ export default function RegisterPage() {
           "
         />
 
+        {/* Distant moon / portal */}
         <div
           className="
             absolute left-[12%] top-[17%]
@@ -222,6 +218,18 @@ export default function RegisterPage() {
           "
         />
 
+        <div
+          className="
+            absolute left-[18%] top-[25%]
+            h-24 w-24 rounded-full
+            border border-white/5
+            bg-white/[0.025]
+            shadow-[0_0_90px_rgba(172,164,205,0.12)]
+            md:h-32 md:w-32
+          "
+        />
+
+        {/* Abstract mountain / city silhouettes */}
         <div
           className="
             absolute -bottom-24 -left-[5%]
@@ -241,15 +249,35 @@ export default function RegisterPage() {
           "
         />
 
+        {/* Atmospheric fog */}
+        <div
+          className="
+            absolute bottom-[8%] left-[5%]
+            h-24 w-[70%]
+            rounded-full
+            bg-white/[0.025]
+            blur-3xl
+          "
+        />
+
+        {/* Dark vignette */}
         <div
           className="
             absolute inset-0
             bg-[radial-gradient(circle_at_center,transparent_20%,rgba(3,4,7,0.28)_68%,rgba(2,3,5,0.78)_100%)]
           "
         />
+
+        {/* Subtle grain */}
+        <div
+          className="
+            absolute inset-0 opacity-[0.045]
+            [background-image:url('data:image/svg+xml,%3Csvg_viewBox=%220_0_180_180%22_xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter_id=%22n%22%3E%3CfeTurbulence_type=%22fractalNoise%22_baseFrequency=%22.8%22_numOctaves=%223%22_stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect_width=%22100%25%22_height=%22100%25%22_filter=%22url(%23n)%22_opacity=%22.55%22/%3E%3C/svg%3E')]
+          "
+        />
       </div>
 
-      <div className="relative z-10 flex min-h-screen items-start px-6 py-10 lg:items-center lg:px-16 lg:py-12 xl:px-24">
+      <div className="relative z-10 flex h-full items-start px-6 py-10 lg:items-center lg:px-16 lg:py-12 xl:px-24">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
           <div
             className="
@@ -395,47 +423,6 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="password" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    PASSWORD
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      required
-                      value={password}
-                      onChange={(event) => {
-                        setPassword(event.target.value);
-                        setPasswordError("");
-                      }}
-                      placeholder="Create a password"
-                      className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 pr-16 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
-                        passwordError
-                          ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
-                          : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((value) => !value)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
-                    >
-                      {showPassword ? "Hide" : "Show"}
-                    </button>
-                  </div>
-                  {passwordError ? (
-                    <p className="mt-2 text-sm text-red-100">
-                      {passwordError}
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-sm text-[#6f6d77]">
-                      {PASSWORD_HINT}
-                    </p>
-                  )}
-                </div>
-
-                <div>
                   <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
                     VERIFICATION CODE
                   </label>
@@ -474,50 +461,15 @@ export default function RegisterPage() {
                   )}
                 </div>
 
-                <div>
-                  <label htmlFor="phone" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    PHONE
-                  </label>
-                  <input
-                    id="phone"
-                    type="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    placeholder="optional"
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
-                  />
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="firstName" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                      FIRST NAME
-                    </label>
-                    <input
-                      id="firstName"
-                      autoComplete="given-name"
-                      value={firstName}
-                      onChange={(event) => setFirstName(event.target.value)}
-                      placeholder="optional"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="lastName" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                      LAST NAME
-                    </label>
-                    <input
-                      id="lastName"
-                      autoComplete="family-name"
-                      value={lastName}
-                      onChange={(event) => setLastName(event.target.value)}
-                      placeholder="optional"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:border-[#afa2c9]/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-[#9e91bd]/[0.07]"
-                    />
-                  </div>
-                </div>
+                <PasswordField
+                  id="password"
+                  value={password}
+                  onChange={(value) => {
+                    setPassword(value);
+                    setPasswordError("");
+                  }}
+                  error={passwordError}
+                />
 
                 {error && (
                   <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
@@ -525,12 +477,9 @@ export default function RegisterPage() {
                   </p>
                 )}
 
-                <button
-                  type="submit"
-                  className="mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99]"
-                >
+                <PasswordSubmitButton password={password} passwordInputId="password">
                   Create account
-                </button>
+                </PasswordSubmitButton>
               </form>
 
               <p className="mt-7 text-center text-sm text-[#807d88]">

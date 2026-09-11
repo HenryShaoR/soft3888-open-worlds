@@ -35,6 +35,9 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
   - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
   - [`PATCH /worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent)
+  - [`GET /worlds/{world_id}/access`](#get-worldsworld_idaccess)
+  - [`POST /worlds/{world_id}/access`](#post-worldsworld_idaccess)
+  - [`DELETE /worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id)
 - [Entities](#entities)
   - [`POST /worlds/{world_id}/entities`](#post-worldsworld_identities)
   - [`GET /worlds/{world_id}/entities`](#get-worldsworld_identities)
@@ -42,7 +45,19 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`GET /worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions)
   - [`PATCH /worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id)
   - [`DELETE /worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id)
+- [Entity Relations](#entity-relations)
+  - [`GET /worlds/{world_id}/entities/{entity_id}/relations`](#get-worldsworld_identitiesentity_idrelations)
+  - [`GET /worlds/{world_id}/relations`](#get-worldsworld_idrelations)
+  - [`POST /worlds/{world_id}/relations`](#post-worldsworld_idrelations)
+- [Notifications](#notifications)
+  - [`GET /notifications/unread-count`](#get-notificationsunread-count)
+  - [`GET /notifications`](#get-notifications)
+  - [`POST /notifications/{notification_id}/accept`](#post-notificationsnotification_idaccept)
+  - [`POST /notifications/{notification_id}/decline`](#post-notificationsnotification_iddecline)
+  - [`POST /notifications/{notification_id}/read`](#post-notificationsnotification_idread)
+  - [`POST /notifications/read-all`](#post-notificationsread-all)
 - [Images & Media Storage](#images--media-storage)
+  - [`POST /images/upload`](#post-imagesupload)
 - [Middleware & Decorators](#middleware--decorators)
 
   - [`enforce_ip_rate_limit`](#enforce_ip_rate_limit)
@@ -144,7 +159,8 @@ interface World {
   genre: string;
   tags: string[];                // List of tag strings
   image_hash: string | null;     // Content-addressable image hash
-  image_url: string | null;      // Resolved image URL
+  image_url: string | null;      // Resolved image URL (presigned S3 or external URL)
+  s3_key?: string | null;        // S3 object key (e.g. "images/<hash>.webp") when stored in S3
   is_private: boolean;
 }
 
@@ -158,7 +174,8 @@ interface WorldSummary {
   tags: string[];              // List of tag strings
   genre: string;
   image_hash: string | null;   // Image hash
-  image_url: string | null;    // Base64 WebP Data URL or image link
+  image_url: string | null;    // Presigned S3 URL or external image link
+  s3_key?: string | null;      // S3 object key when stored in S3
   is_private: boolean;
   created_at: string;
   updated_at: string;
@@ -184,6 +201,7 @@ interface Entity {
   images: Array<{
     image_hash: string;
     image_url: string;
+    s3_key?: string | null;
     caption: string | null;
     alt: string | null;
   }>;
@@ -196,6 +214,38 @@ interface Entity {
 
 // Verification Code Purpose
 type CodePurpose = "register" | "reset";
+
+// Notification Object
+interface Notification {
+  notification_id: number;
+  type: string;                  // e.g. "share_invite"
+  payload: {
+    world_id?: number;
+    world_name?: string;
+    role?: "collaborator" | "viewer";
+    invited_by?: string;
+    invited_by_id?: number;
+    [key: string]: any;
+  };
+  is_read: boolean;
+  is_actioned: boolean;
+  created_at: string;
+}
+
+// World Access Members & Pending Invitations
+interface WorldAccessMember {
+  user_id: number;
+  username: string;
+  role: "collaborator" | "viewer";
+}
+
+interface WorldAccessPending {
+  notification_id: number;
+  role: "collaborator" | "viewer";
+  user_id: number;
+  username: string;
+  created_at: string;
+}
 ```
 
 ---
@@ -222,12 +272,21 @@ type CodePurpose = "register" | "reset";
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
 | **Worlds** | `PATCH` | [`/worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent) | **Yes** | Name the version being worked on and open the next one |
+| **Worlds** | `GET` | [`/worlds/{world_id}/access`](#get-worldsworld_idaccess) | **Yes** | List collaborators, viewers, and pending invites (owner only) |
+| **Worlds** | `POST` | [`/worlds/{world_id}/access`](#post-worldsworld_idaccess) | **Yes** | Share world access with another user by username |
+| **Worlds** | `DELETE` | [`/worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id) | **Yes** | Revoke collaborator or viewer access (owner only) |
 | **Entities** | `POST` | [`/worlds/{world_id}/entities`](#post-worldsworld_identities) | **Yes** | Add a codex entry to a world |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities`](#get-worldsworld_identities) | **Yes** | List a world's entries, filterable by type |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}`](#get-worldsworld_identitiesentity_id) | **Yes** | Fetch one entry, optionally as of a past version |
 | **Entities** | `GET` | [`/worlds/{world_id}/entities/{entity_id}/versions`](#get-worldsworld_identitiesentity_idversions) | **Yes** | Fetch chronological version history of modifications to an entity |
 | **Entities** | `PATCH` | [`/worlds/{world_id}/entities/{entity_id}`](#patch-worldsworld_identitiesentity_id) | **Yes** | Edit an entry (creator or collaborators) |
 | **Entities** | `DELETE` | [`/worlds/{world_id}/entities/{entity_id}`](#delete-worldsworld_identitiesentity_id) | **Yes** | Soft-delete an entry from the current version |
+| **Notifications** | `GET` | [`/notifications/unread-count`](#get-notificationsunread-count) | **Yes** | Get count of unread notifications |
+| **Notifications** | `GET` | [`/notifications`](#get-notifications) | **Yes** | List user's notifications (paginated) |
+| **Notifications** | `POST` | [`/notifications/{notification_id}/accept`](#post-notificationsnotification_idaccept) | **Yes** | Accept a share invite notification |
+| **Notifications** | `POST` | [`/notifications/{notification_id}/decline`](#post-notificationsnotification_iddecline) | **Yes** | Decline a share invite notification |
+| **Notifications** | `POST` | [`/notifications/{notification_id}/read`](#post-notificationsnotification_idread) | **Yes** | Mark a single notification as read |
+| **Notifications** | `POST` | [`/notifications/read-all`](#post-notificationsread-all) | **Yes** | Mark all notifications as read |
 
 ---
 
@@ -715,7 +774,7 @@ Creates a new world entity. Automatically records world metadata in `worlds`, ge
   description: string;       // Markdown formatted text
   genre: string;
   tags: string[];            // List of tag strings, e.g. ["Fantasy", "Magic"]
-  image_url?: string | null; // Base64 WebP Data URL or image link
+  image_url?: string | null; // S3 key (e.g. "images/<hash>.webp"), Base64 WebP Data URL, or external link
   image_hash?: string | null;// Pre-existing image hash
   is_private: boolean;
   version_name?: string;     // Defaults to "v1.0"
@@ -782,6 +841,7 @@ Searches, filters, sorts, and paginates worlds using the latest version snapshot
 | Parameter | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `creator_id` | `number` | No | `-1` | Filter worlds by creator user ID (`-1` matches all creators). |
+| `editable` | `boolean` | No | `false` | Filter worlds where the requesting user has edit permission (`can_edit_world`), returning worlds owned by the user and worlds where the user is an active collaborator. |
 | `name` | `string` | No | `""` | Case-insensitive keyword search matching world name or tags. |
 | `genre` | `string` | No | `""` | Filter by exact genre name. |
 | `tags` | `string` (JSON array) | No | `"[]"` | JSON array of tags (e.g. `["Fantasy", "Sci-Fi"]`). Matches worlds containing any of the specified tags. |
@@ -872,7 +932,9 @@ Also returns `can_edit` so clients can offer the editing controls to collaborato
       views: 11,
       likes: 5,
       is_liked: true,
-      can_edit: true,          // Creator or collaborator; gates the editing controls
+      can_edit: true,          // Creator or collaborator; gates editing controls
+      can_delete: true,        // Owner only; gates deletion controls
+      user_role: "owner",      // Current user's role on realm: "owner" | "collaborator" | "viewer" | "guest"
       created_at: "2026-08-21T01:05:00.000000Z",
       updated_at: "2026-08-21T01:05:00.000000Z",
       version: 1,
@@ -1009,7 +1071,7 @@ All fields are optional. Only include fields that should be modified:
   description?: string;      // Updated lore / markdown text (min 10 chars)
   genre?: string;            // Updated primary genre
   tags?: string[];           // Updated list of tag strings, e.g. ["Fantasy", "High Magic"]
-  image_url?: string | null; // Updated cover image URL or Base64 WebP Data URL (null to clear)
+  image_url?: string | null; // Updated cover S3 key, external URL, or Base64 WebP Data URL (null to clear)
   is_private?: boolean;      // Updated privacy flag
   version_name?: string;     // Optional new version tag (e.g. "v1.5.2"). Omit to update active version in-place.
   notes?: string;            // Release changelog / notes (applied to new version or active version)
@@ -1223,6 +1285,199 @@ Edits — to world metadata, entities, or images — always write into a world's
 
 ---
 
+### `GET /worlds/{world_id}/access`
+
+Lists the current collaborators, viewers, and pending invitations for a world. Only the world's owner (creator) may access this endpoint.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+
+#### Responses
+
+- **`200 OK`**: Member and pending list retrieved successfully.
+  ```typescript
+  {
+    members: Array<{
+      user_id: number;
+      username: string;
+      role: "collaborator" | "viewer";
+    }>;
+    pending: Array<{
+      notification_id: number;
+      role: "collaborator" | "viewer";
+      user_id: number;
+      username: string;
+      created_at: string;
+    }>;
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id`.
+  ```typescript
+  {
+    error: "Missing/invalid world ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the owner of the world.
+  ```typescript
+  {
+    error: "Only the owner can manage access"
+  }
+  ```
+
+- **`404 Not Found`**: World does not exist.
+  ```typescript
+  {
+    error: "World not found"
+  }
+  ```
+
+---
+
+### `POST /worlds/{world_id}/access`
+
+Shares access to a world with another user by username, inviting them to become either a `collaborator` or a `viewer`. Creates a pending invitation notification for the target user (or updates their existing pending invitation if they already have one pending for this world). Only the world owner may share access.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+
+#### Request Body
+
+```typescript
+{
+  username: string;              // Target user's exact username
+  role: "collaborator" | "viewer"; // Desired access role
+}
+```
+
+#### Responses
+
+- **`200 OK`**: Invitation created or updated successfully.
+  ```typescript
+  {
+    shared: true,
+    username: string,
+    role: "collaborator" | "viewer"
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id`, missing `username`, invalid `role`, or attempted to share with oneself.
+  ```typescript
+  {
+    error: "Username is required"
+  }
+  // or { "error": "Role must be 'collaborator' or 'viewer'" }
+  // or { "error": "You cannot share access with yourself" }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the world's owner.
+  ```typescript
+  {
+    error: "Only the owner can share access"
+  }
+  ```
+
+- **`404 Not Found`**: World not found, or target user not found / inactive / deleted.
+  ```typescript
+  {
+    error: "World not found"
+  }
+  // or { "error": "User 'alice' not found" }
+  ```
+
+- **`409 Conflict`**: Target user already has the requested role on this world.
+  ```typescript
+  {
+    error: "User 'alice' already has collaborator access"
+  }
+  ```
+
+---
+
+### `DELETE /worlds/{world_id}/access/{target_user_id}`
+
+Revokes a collaborator or viewer's access to a world. Also cancels any pending invitations for the user. Creates a `share_revoked` notification and sends an informational email to the target user notifying them of the revocation (no action required). Only the world owner may revoke access.
+
+Alternatively, clients may send `DELETE /worlds/{world_id}/access` with a JSON body `{ "user_id": target_user_id }` or query parameter `?user_id=target_user_id`.
+
+- **Authentication**: **Required** (`@require_session`)
+- **Permission**: Owner only (`creator_id == user_id`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world. |
+| `target_user_id` | integer | **Yes** | User ID whose access is being revoked. |
+
+#### Responses
+
+- **`200 OK`**: Access revoked successfully.
+  ```typescript
+  {
+    revoked: true,
+    user_id: number,
+    username: string
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid `world_id` or `target_user_id`, or attempting to revoke access from oneself (the owner).
+  ```typescript
+  {
+    error: "Cannot revoke access from the owner"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`403 Forbidden`**: Caller is not the world's owner.
+  ```typescript
+  {
+    error: "Only the owner can revoke access"
+  }
+  ```
+
+- **`404 Not Found`**: World not found, user not found, or user does not currently hold access or pending invite.
+  ```typescript
+  {
+    error: "User 'alice' does not have access to this world"
+  }
+  ```
+
+---
+
 ## Entities
 
 Entities are the codex entries inside a world: characters, locations, factions and anything else a world needs. Their content is versioned the same way world metadata is — the row lives in `entities`, and each version's text lives in `entities_blobs`, so past versions keep the entries they had.
@@ -1246,7 +1501,7 @@ Creates an entry in the world's current version.
   entity_type: string;   // Required; preset or custom, max 40 chars
   description?: string;  // Markdown, defaults to ""
   tags?: string[];       // Defaults to []
-  images?: string[];     // Image URLs, max 10; each registered in `images` by SHA-256 hash
+  images?: string[];     // Array of S3 keys (e.g. "images/<hash>.webp") or external image URLs, max 10
   glyph_shape?: string | null;  // Knowledge graph node shape; null follows the entity type
   glyph_color?: number | null;  // RGB 0-16777215; null follows the entity type
   relations?: EntityRelationDraft[]; // Optional relations to existing active entities
@@ -1288,7 +1543,7 @@ draft uses this shape:
       glyph_shape: "hexagon",
       glyph_color: 1152385,
       is_active: true,
-      images: [{ image_hash: "3a7b9c...", image_url: "https://...", caption: null, alt: null }],
+      images: [{ image_hash: "3a7b9c...", image_url: "https://...", s3_key: "images/3a7b9c....webp", caption: null, alt: null }],
       creator_id: 7,
       creator_username: "archivist",
       created_at: "2026-08-25T02:53:05.223186Z",
@@ -1681,20 +1936,319 @@ world's current version.
 
 ---
 
+## Notifications
+
+Notifications alert users to events requiring attention or action, such as invitations to view or collaborate on a world.
+
+### `GET /notifications/unread-count`
+
+Returns the number of unread notifications for the currently logged-in user.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Responses
+
+- **`200 OK`**: Unread count retrieved.
+  ```typescript
+  {
+    count: number;
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
+### `GET /notifications`
+
+Retrieves a paginated list of notifications for the currently logged-in user, ordered by most recent first.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Query Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :---: | :--- |
+| `limit` | integer | `20` | Maximum number of notifications to return (capped at 50). |
+| `offset` | integer | `0` | Number of notifications to skip for pagination. |
+
+#### Responses
+
+- **`200 OK`**: Notifications retrieved.
+  ```typescript
+  {
+    notifications: Array<{
+      notification_id: number;
+      type: string;
+      payload: Record<string, any>;
+      is_read: boolean;
+      is_actioned: boolean;
+      created_at: string;
+    }>;
+  }
+  ```
+
+- **`400 Bad Request`**: Invalid pagination query parameters.
+  ```typescript
+  {
+    error: "Invalid pagination parameters"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
+### `POST /notifications/{notification_id}/accept`
+
+Accepts an actionable notification (e.g. `share_invite`). If accepting a world access invitation, grants the user membership in `worlds_collaborators` or `worlds_viewers` (switching roles if they previously had the other role), and marks the notification as actioned and read.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `notification_id` | integer | **Yes** | Unique identifier of the notification. |
+
+#### Responses
+
+- **`200 OK`**: Invitation accepted and access granted.
+  ```typescript
+  {
+    accepted: true,
+    world_id: number,
+    role: "collaborator" | "viewer"
+  }
+  ```
+
+- **`400 Bad Request`**: Missing/invalid notification ID, notification type is not actionable (not `share_invite`), or invalid notification payload.
+  ```typescript
+  {
+    error: "This notification cannot be accepted"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`404 Not Found`**: Notification does not exist for this user, or the invited world no longer exists.
+  ```typescript
+  {
+    error: "Notification not found"
+  }
+  // or { "error": "The world no longer exists" }
+  ```
+
+- **`409 Conflict`**: Notification has already been actioned (accepted or declined).
+  ```typescript
+  {
+    error: "This notification has already been actioned"
+  }
+  ```
+
+---
+
+### `POST /notifications/{notification_id}/decline`
+
+Declines an actionable notification (e.g. `share_invite`), marking it as actioned and read without granting access.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `notification_id` | integer | **Yes** | Unique identifier of the notification. |
+
+#### Responses
+
+- **`200 OK`**: Invitation declined.
+  ```typescript
+  {
+    declined: true
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid notification ID.
+  ```typescript
+  {
+    error: "Missing/invalid notification ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+- **`404 Not Found`**: Notification does not exist for this user.
+  ```typescript
+  {
+    error: "Notification not found"
+  }
+  ```
+
+- **`409 Conflict`**: Notification has already been actioned.
+  ```typescript
+  {
+    error: "This notification has already been actioned"
+  }
+  ```
+
+---
+
+### `POST /notifications/{notification_id}/read`
+
+Marks a single notification as read.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `notification_id` | integer | **Yes** | Unique identifier of the notification. |
+
+#### Responses
+
+- **`200 OK`**: Notification marked as read.
+  ```typescript
+  {
+    success: true
+  }
+  ```
+
+- **`400 Bad Request`**: Missing or invalid notification ID.
+  ```typescript
+  {
+    error: "Missing/invalid notification ID"
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
+### `POST /notifications/read-all`
+
+Marks all unread notifications for the logged-in user as read.
+
+- **Authentication**: **Required** (`@require_session`)
+
+#### Responses
+
+- **`200 OK`**: All unread notifications marked as read.
+  ```typescript
+  {
+    success: true
+  }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  {
+    error: "You are not logged in"
+  }
+  ```
+
+---
+
 ## Images & Media Storage
 
-Image assets in OpenWorld are stored and managed during world and entity creation/updates rather than uploaded beforehand through a separate endpoint.
+Image assets in OpenWorld are uploaded through the dedicated `/images/upload` endpoint and referenced by their persistent storage `s3_key`. Presigned S3 URLs are generated on read with a 1-hour expiration time and are never stored in the database.
+
+---
+
+### `POST /images/upload`
+
+Uploads an image asset to S3 storage, automatically sanitizing, resizing, and compressing it to WebP format. Returns the persistent storage `s3_key`, a temporary presigned `image_url` for immediate client-side rendering/preview, and the computed SHA-256 `image_hash`.
+
+Clients use `s3_key` when submitting entity or world creation/update requests. This prevents temporary presigned URLs from being saved in the database or breaking on cache expiration.
+
+#### Request
+
+- **Headers**:
+  - `Cookie: access_token=<session_id>`
+  - `Content-Type: multipart/form-data` OR `Content-Type: application/json`
+- **Body**:
+  - **Multipart**: Form field `file` containing an image binary (`image/png`, `image/jpeg`, `image/webp`, `image/gif`).
+  - **JSON**:
+    ```typescript
+    {
+      image?: string;     // Base64 Data URL or raw base64 string
+      image_url?: string; // Alternative property name for base64 data
+      data?: string;      // Alternative property name for base64 data
+    }
+    ```
+
+#### Image Processing & Constraints
+
+- **Maximum Raw Size**: 10 MB (`MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024`).
+- **Processing**: EXIF metadata stripped, orientation auto-rotated, downscaled to a max dimension of 1600px width/height while preserving aspect ratio, and compressed to WebP (`quality=82`).
+- **Storage Path**: AWS S3 / Cloudflare R2 under `images/<sha256>.webp`.
+- **Database**: Upserted into `images` table:
+  ```sql
+  INSERT INTO images (image_hash, image_url, s3_key, uploaded_by)
+  VALUES (%s, NULL, %s, %s)
+  ON CONFLICT (image_hash) DO NOTHING;
+  ```
+
+#### Responses
+
+- **`200 OK`**: Image uploaded, compressed, and registered.
+  ```typescript
+  {
+    s3_key: string;     // e.g. "images/344556ad7e43ec8bdb8cdecb93c3f909008fefd2337bedbda0b135e8f2b299d2.webp"
+    image_url: string;  // Fresh 1-hour presigned GET URL for immediate UI preview
+    image_hash: string; // 64-character SHA-256 hex digest of the compressed WebP asset
+  }
+  ```
+
+- **`400 Bad Request`**: No image file or data provided, or invalid/corrupted/unsupported image file.
+- **`401 Unauthorized`**: Unauthenticated (missing or invalid session cookie).
+- **`413 Payload Too Large`**: Image exceeds 10MB limit.
+- **`500 Internal Server Error`**: S3 storage upload or database write failure.
+
+---
 
 ### Architecture & Storage Flow
 
-1. **Payload Submission**: Clients include image data directly in the `image_url` property (or `images` array for entities):
-   - **Base64 Data URL** (e.g. `data:image/png;base64,...`) or raw base64 data string.
-   - **External URL** (e.g. `https://example.com/art.png`).
-2. **Sanitization, Compression & S3 Storage**:
-   - For Base64 images: sanitized, stripped of EXIF metadata, auto-rotated, downscaled to a max dimension of 1600px, compressed to WebP (`quality=82`), and uploaded to AWS S3 under `images/<sha256>.webp`.
-   - Stored in the `images` table with `image_url = NULL` and `s3_key = 'images/<sha256>.webp'`.
-   - For external URLs: stored with `image_url = '<url>'` and `s3_key = NULL`.
-3. **Database Constraint (`images` table)**:
+OpenWorld uses direct S3 key tracking to avoid caching expired presigned URLs and prevent redundant data uploads:
+
+1. **Asset Upload**:
+   - The client uploads image files directly to `POST /images/upload`.
+   - The backend sanitizes, auto-rotates, downscales (max 1600px), converts to WebP (`quality=82`), uploads to S3 under `images/<sha256>.webp`, and records the entry in the `images` table with `s3_key = 'images/<sha256>.webp'` and `image_url = NULL`.
+   - The endpoint returns `{ s3_key, image_url, image_hash }`. The frontend stores `s3_key` for submission and uses the presigned `image_url` for local preview.
+
+2. **Payload Submission**:
+   - When creating or updating worlds (`POST /worlds/new`, `PATCH /worlds/{world_id}`) or entities (`POST /worlds/{world_id}/entities`, `PATCH /worlds/{world_id}/entities/{entity_id}`), clients supply `s3_key` directly (e.g. `"images/<sha256>.webp"`), or an external HTTP(S) URL.
+   - Presigned S3 URLs are NEVER sent back or parsed via regex; clients and backend track the canonical `s3_key`.
+   - If a client provides an external URL (e.g. `https://example.com/art.png`), it is stored with `image_url = '<url>'` and `s3_key = NULL`.
+   - If a client supplies raw base64 data directly to world/entity creation endpoints, it is processed into S3 on the fly following the same compression and storage rules.
+
+3. **Database Constraints (`images` table)**:
    ```sql
    CREATE TABLE IF NOT EXISTS images (
        image_hash      TEXT NOT NULL PRIMARY KEY,
@@ -1708,11 +2262,17 @@ Image assets in OpenWorld are stored and managed during world and entity creatio
        CONSTRAINT check_image_source CHECK ((image_url IS NULL) <> (s3_key IS NULL))
    );
    ```
-   Exactly one of `image_url` or `s3_key` must be non-null.
+   Exactly one of `image_url` or `s3_key` must be non-null:
+   - For S3-managed images: `image_url = NULL`, `s3_key = 'images/<sha256>.webp'`.
+   - For external images: `image_url = '<url>'`, `s3_key = NULL`.
+
 4. **Resolution on Retrieval**:
-   - When world/entity endpoints return image information to the client, the backend inspects `image_url` first:
-     - If `image_url` is NOT NULL: returned as-is.
-     - If `image_url` is NULL: generates a fresh presigned S3 GET URL from `s3_key` (valid for 1 hour) and returns it in `image_url`.
+   - World and entity retrieval endpoints return both `image_url` and `s3_key`:
+     - If `s3_key` is present: `image_url` is dynamically resolved into a fresh presigned GET URL (1-hour TTL), and `s3_key` is provided so the client can reuse it in future updates without URL parsing.
+     - If `image_url` is an external URL: returned as-is (`s3_key = NULL`).
+
+5. **Cache Expiration Strategy**:
+   - Redis cached responses use fixed-window TTLs without sliding expiration on cache reads (`client.expire`), guaranteeing that cached presigned URLs naturally expire and are refreshed before their S3 signature invalidates.
 
 ---
 

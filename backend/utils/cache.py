@@ -32,10 +32,6 @@ def _json_serial(obj: Any) -> Any:
 def get_cache(key: str, ttl: int = DEFAULT_CACHE_TTL) -> Any | None:
     """Retrieve and deserialize a JSON-encoded value from Redis.
 
-    A hit pushes the expiry back, so an entry lasts a day of inactivity
-    rather than a day of life: what nobody reads releases its memory, and
-    what is read often stays warm.
-
     Fails open: returns None if Redis is unreachable or on any error.
     """
     try:
@@ -43,7 +39,6 @@ def get_cache(key: str, ttl: int = DEFAULT_CACHE_TTL) -> Any | None:
         data = client.get(key)
         if data is None:
             return None
-        client.expire(key, ttl)
         if isinstance(data, bytes):
             data = data.decode("utf-8")
         return json.loads(data)

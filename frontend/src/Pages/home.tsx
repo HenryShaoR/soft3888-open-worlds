@@ -533,7 +533,7 @@ export default function HomePage() {
   useEffect(() => {
     if (!user?.user_id) return;
 
-    fetch(`${API_URL}/worlds?creator_id=${user.user_id}&order_by=["created_at"]`, {
+    fetch(`${API_URL}/worlds?editable=true&order_by=["updated_at"]`, {
       credentials: "include",
     })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
@@ -542,7 +542,7 @@ export default function HomePage() {
         setMyWorlds(worlds.map(formatWorld));
       })
       .catch((err) => {
-        console.error("Failed to load my worlds:", err);
+        console.error("Failed to load editable worlds:", err);
       })
       .finally(() => {
         setIsLoadingMyWorlds(false);

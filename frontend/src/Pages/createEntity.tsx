@@ -144,12 +144,14 @@ export default function CreateEntityPage() {
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
+  const [s3KeyMap, setS3KeyMap] = useState<Record<string, string>>({});
   const [imageDraft, setImageDraft] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   // Versioning State
   const [newVersionName, setNewVersionName] = useState("");
   const [versionNotes, setVersionNotes] = useState("");
+  const [isUpdateCurrentMode, setIsUpdateCurrentMode] = useState(false);
 
   // UI / Submission State
   const [isSaving, setIsSaving] = useState(false);
@@ -170,7 +172,13 @@ export default function CreateEntityPage() {
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => {
         if (ignore) return;
-        setWorld(data.world as ApiWorldDetails);
+        const loadedWorld = data.world as ApiWorldDetails;
+        if (!loadedWorld?.can_edit) {
+          showToast("You do not have permission to add or edit codex entries in this realm", "error");
+          navigate(`/worlds/${worldId}`);
+          return;
+        }
+        setWorld(loadedWorld);
       })
       .catch(() => {
         // quiet failure
@@ -179,7 +187,7 @@ export default function CreateEntityPage() {
     return () => {
       ignore = true;
     };
-  }, [API_URL, worldId]);
+  }, [API_URL, worldId, navigate, showToast]);
 
   // Surface the types this world already uses so custom types are easily reusable
   useEffect(() => {
@@ -243,7 +251,18 @@ export default function CreateEntityPage() {
         setGlyphColor(hexFromRgbInt(entity.glyph_color));
         setDescription(entity.description ?? "");
         setTags(entity.tags ?? []);
-        setImages((entity.images ?? []).map((img) => img.image_url));
+        const keyMap: Record<string, string> = {};
+        const imgUrls: string[] = [];
+        for (const img of entity.images ?? []) {
+          if (img.image_url) {
+            imgUrls.push(img.image_url);
+            if (img.s3_key) {
+              keyMap[img.image_url] = img.s3_key;
+            }
+          }
+        }
+        setImages(imgUrls);
+        setS3KeyMap(keyMap);
       })
       .catch((err) => {
         if (ignore) return;
@@ -322,8 +341,9 @@ export default function CreateEntityPage() {
     if (description.trim() !== (originalEntity.description || "").trim()) return true;
     if (JSON.stringify(tags) !== JSON.stringify(originalEntity.tags || [])) return true;
 
-    const originalImages = (originalEntity.images || []).map((img) => img.image_url);
-    if (JSON.stringify(images) !== JSON.stringify(originalImages)) return true;
+    const originalKeys = (originalEntity.images || []).map((img) => img.s3_key || img.image_url);
+    const currentKeys = images.map((url) => s3KeyMap[url] || url);
+    if (JSON.stringify(currentKeys) !== JSON.stringify(originalKeys)) return true;
     if (relationsHaveChanges) return true;
 
     const originalShape = isEntityGlyphShape(originalEntity.glyph_shape)
@@ -333,7 +353,7 @@ export default function CreateEntityPage() {
     if (glyphColor !== hexFromRgbInt(originalEntity.glyph_color)) return true;
 
     return false;
-  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, relationsHaveChanges, glyphShape, glyphColor]);
+  }, [isEditMode, originalEntity, name, isCustomOpen, customType, entityType, description, tags, images, s3KeyMap, relationsHaveChanges, glyphShape, glyphColor]);
 
   const relatedEntityOptions = useMemo(
     () => availableEntities.filter((entity) => entity.entity_id !== Number(entityId)),
@@ -399,7 +419,7 @@ export default function CreateEntityPage() {
     setErrors((prev) => ({ ...prev, images: "" }));
   };
 
-  // Image Upload handler - Read as Base64 Data URL locally; stored to S3 upon Entity submit
+  // Image Upload handler - uploads directly to backend /images/upload and stores s3_key
   const handleUploadFile = async (file: File) => {
     if (images.length >= MAX_ENTITY_IMAGES) {
       showToast(`Maximum limit of ${MAX_ENTITY_IMAGES} images reached.`, "error");
@@ -413,21 +433,30 @@ export default function CreateEntityPage() {
 
     setIsUploadingImage(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch(`${API_URL}/images/upload`, {
+        method: "POST",
+        credentials: "include",
+        body: formData,
       });
 
-      if (dataUrl) {
-        setImages((prev) => [...prev, dataUrl]);
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to upload image.", "error");
+        return;
+      }
+
+      if (data.image_url && data.s3_key) {
+        setImages((prev) => [...prev, data.image_url]);
+        setS3KeyMap((prev) => ({ ...prev, [data.image_url]: data.s3_key }));
         setErrors((prev) => ({ ...prev, images: "" }));
-        showToast("Image added to gallery!", "success");
+        showToast("Image uploaded to gallery!", "success");
       }
     } catch (err) {
-      console.error("Image read failed:", err);
-      showToast("Could not read image file.", "error");
+      console.error("Image upload failed:", err);
+      showToast("Could not upload image file.", "error");
     } finally {
       setIsUploadingImage(false);
     }
@@ -491,24 +520,17 @@ export default function CreateEntityPage() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!validateForm()) {
-      showToast("Please check the form for missing or invalid fields.", "error");
-      const firstErrorKey = Object.keys(errors)[0];
-      const el = document.getElementById(firstErrorKey);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      return;
-    }
+  const executeSave = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
+    const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
+    const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
 
     const chosenType = isCustomOpen ? normaliseEntityType(customType) : entityType;
     const trimmedName = name.trim();
     const currentWorldVersion = world?.version_name || "v1.0";
     const isVersionNameChanged =
-      Boolean(newVersionName.trim()) && newVersionName.trim() !== currentWorldVersion;
+      !effectiveUpdateCurrent &&
+      Boolean(effectiveVersionName.trim()) &&
+      effectiveVersionName.trim() !== currentWorldVersion;
 
     setIsSaving(true);
 
@@ -520,7 +542,7 @@ export default function CreateEntityPage() {
           headers: { "Content-Type": "application/json" },
           credentials: "include",
           body: JSON.stringify({
-            version_name: newVersionName.trim(),
+            version_name: effectiveVersionName.trim(),
             notes: versionNotes.trim(),
           }),
         });
@@ -540,7 +562,7 @@ export default function CreateEntityPage() {
           setIsSaving(false);
           return;
         }
-      } else if (versionNotes.trim() && hasChanges) {
+      } else if (versionNotes.trim() && (isEditMode ? hasChanges : true)) {
         // Update active version notes if notes were modified
         await fetch(`${API_URL}/worlds/${worldId}`, {
           method: "PATCH",
@@ -566,7 +588,7 @@ export default function CreateEntityPage() {
           entity_type: chosenType,
           description: description.trim(),
           tags,
-          images,
+          images: images.map((url) => s3KeyMap[url] || url),
           glyph_shape: glyphShape,
           glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
           ...(!isEditMode || relationsHaveChanges
@@ -629,6 +651,58 @@ export default function CreateEntityPage() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!validateForm()) {
+      showToast("Please check the form for missing or invalid fields.", "error");
+      const firstErrorKey = Object.keys(errors)[0];
+      const el = document.getElementById(firstErrorKey);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    if (isEditMode && !hasChanges) {
+      showToast("No changes to save.", "info");
+      navigate(`/worlds/${worldId}/entities/${entityId}`);
+      return;
+    }
+
+    if (!isUpdateCurrentMode && !newVersionName.trim()) {
+      const errorMsg = isEditMode
+        ? "Please provide a version name or choose to update the current version directly."
+        : "Please provide a version name or choose to append to the current version directly.";
+      setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+      showToast(errorMsg, "error");
+      const el = document.getElementById("newVersionName");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+      return;
+    }
+
+    if (
+      !isUpdateCurrentMode &&
+      world?.version_name &&
+      newVersionName.trim().toLowerCase() === world.version_name.trim().toLowerCase()
+    ) {
+      const errorMsg = `'${world.version_name}' is already the current realm version. Please choose a new version name or switch to '${isEditMode ? "Update Current" : "Append to Current"}'.`;
+      setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+      showToast(errorMsg, "error");
+      const el = document.getElementById("newVersionName");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+      return;
+    }
+
+    await executeSave();
   };
 
   // Readiness Checklist Helpers
@@ -1451,24 +1525,26 @@ export default function CreateEntityPage() {
                   />
                 </div>
 
-                {/* Version Management (Edit Mode Only - Right Sidebar Above Save - Collapsible) */}
-                {isEditMode && (
-                  <VersionControlCard
-                    currentVersionName={world?.version_name || "v1.0"}
-                    newVersionName={newVersionName}
-                    onVersionNameChange={(val) => {
-                      setNewVersionName(val);
-                      if (errors.newVersionName) {
-                        setErrors((prev) => ({ ...prev, newVersionName: "" }));
-                      }
-                    }}
-                    versionNotes={versionNotes}
-                    onVersionNotesChange={(val) => setVersionNotes(val)}
-                    hasContentChanges={hasChanges}
-                    error={errors.newVersionName}
-                    contentTypeName="character"
-                  />
-                )}
+                {/* Version Management (Right Sidebar Above Save - Collapsible) */}
+                <VersionControlCard
+                  currentVersionName={world?.version_name || "v1.0"}
+                  newVersionName={newVersionName}
+                  onVersionNameChange={(val) => {
+                    setNewVersionName(val);
+                    if (errors.newVersionName) {
+                      setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                    }
+                  }}
+                  versionNotes={versionNotes}
+                  onVersionNotesChange={(val) => setVersionNotes(val)}
+                  hasContentChanges={isEditMode ? hasChanges : true}
+                  error={errors.newVersionName}
+                  contentTypeName={entityType || "character"}
+                  isUpdateCurrentMode={isUpdateCurrentMode}
+                  onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
+                  showUpdateCurrentOption={true}
+                  isCreateMode={!isEditMode}
+                />
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">

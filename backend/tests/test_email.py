@@ -20,6 +20,9 @@ from util import import_real
 email_module = import_real("utils.email")
 GmailEmail = email_module.GmailEmail
 EmailConfigError = email_module.EmailConfigError
+email_templates = import_real("utils.email_templates")
+access_shared_email = email_templates.access_shared_email
+access_revoked_email = email_templates.access_revoked_email
 
 
 FULL_ENV = {
@@ -228,6 +231,67 @@ class SendEmailHelperTest(unittest.TestCase):
 
         # One connection, to the configured host — never to smtp.gmail.com.
         mock_smtp.assert_called_once_with("smtp.example.com", 2525)
+
+
+class AccessSharedEmailTemplateTest(unittest.TestCase):
+    def test_access_shared_email_collaborator(self):
+        subject, text, html = access_shared_email("Aethelgard", "collaborator", "alice")
+
+        self.assertIn("alice", subject)
+        self.assertIn("Aethelgard", subject)
+        self.assertIn("collaborator", text)
+        self.assertIn("Aethelgard", text)
+        self.assertIn("alice", text)
+        self.assertIn("notification", text.lower())
+        self.assertIn("collaborator", html)
+        self.assertIn("Aethelgard", html)
+        # Ensure no links in the email body as required
+        self.assertNotIn("http://", text)
+        self.assertNotIn("https://", text)
+        self.assertNotIn("href=", html)
+
+    def test_access_shared_email_viewer(self):
+        subject, text, html = access_shared_email("Aethelgard", "viewer", "bob")
+
+        self.assertIn("bob", subject)
+        self.assertIn("Aethelgard", subject)
+        self.assertIn("viewer", text)
+        self.assertIn("bob", text)
+        self.assertIn("notification", text.lower())
+        self.assertNotIn("http://", text)
+        self.assertNotIn("https://", text)
+        self.assertNotIn("href=", html)
+
+
+class AccessRevokedEmailTemplateTest(unittest.TestCase):
+    def test_access_revoked_email_collaborator(self):
+        subject, text, html = access_revoked_email("Aethelgard", "collaborator", "alice")
+
+        self.assertIn("Aethelgard", subject)
+        self.assertIn("revoked", subject.lower())
+        self.assertIn("collaborator", text)
+        self.assertIn("Aethelgard", text)
+        self.assertIn("alice", text)
+        self.assertIn("no", text.lower())
+        self.assertIn("action", text.lower())
+        self.assertIn("collaborator", html)
+        self.assertIn("Aethelgard", html)
+        self.assertNotIn("http://", text)
+        self.assertNotIn("https://", text)
+        self.assertNotIn("href=", html)
+
+    def test_access_revoked_email_viewer(self):
+        subject, text, html = access_revoked_email("Aethelgard", "viewer", "bob")
+
+        self.assertIn("Aethelgard", subject)
+        self.assertIn("revoked", subject.lower())
+        self.assertIn("viewer", text)
+        self.assertIn("bob", text)
+        self.assertIn("no", text.lower())
+        self.assertIn("action", text.lower())
+        self.assertNotIn("http://", text)
+        self.assertNotIn("https://", text)
+        self.assertNotIn("href=", html)
 
 
 if __name__ == "__main__":

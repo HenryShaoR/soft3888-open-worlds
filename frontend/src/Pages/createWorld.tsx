@@ -54,11 +54,13 @@ export default function CreateWorldPage() {
   const [category, setCategory] = useState("Fantasy");
   const [tags, setTags] = useState<string[]>(["Fantasy", "High Magic", "Open World"]);
   const [imageUrl, setImageUrl] = useState(PRESET_COVERS[2].url);
+  const [s3Key, setS3Key] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [description, setDescription] = useState(DEFAULT_LORE);
   const [isPrivate, setIsPrivate] = useState(false);
   const [newVersionName, setNewVersionName] = useState("");
   const [versionNotes, setVersionNotes] = useState("");
+  const [isUpdateCurrentMode, setIsUpdateCurrentMode] = useState(false);
 
   // UI / Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -105,8 +107,8 @@ export default function CreateWorldPage() {
         if (unmounted) return;
         const loaded: ApiWorldDetails = data.world;
 
-        // Authorization check: creator only
-        if (user?.user_id && Number(user.user_id) !== Number(loaded.creator_id)) {
+        // Authorization check: world owner or collaborator (can_edit)
+        if (!loaded.can_edit) {
           showToast("You are not authorized to edit this realm.", "error");
           navigate(`/worlds/${worldId}`);
           return;
@@ -128,6 +130,7 @@ export default function CreateWorldPage() {
         }
         setTags(parsedTags);
         setImageUrl(loaded.image_url || "");
+        setS3Key(loaded.s3_key || null);
         setDescription(loaded.description || "");
         setIsPrivate(Boolean(loaded.is_private));
         setVersionNotes(loaded.version_notes || "");
@@ -224,7 +227,9 @@ export default function CreateWorldPage() {
     if (name.trim() !== (originalWorld.name || "").trim()) return true;
     if (category !== (originalWorld.genre || "")) return true;
     if (description.trim() !== (originalWorld.description || "").trim()) return true;
-    if (imageUrl.trim() !== (originalWorld.image_url || "").trim()) return true;
+    const currentKey = selectedFile ? "new_file" : (s3Key || imageUrl.trim());
+    const originalKey = originalWorld.s3_key || (originalWorld.image_url || "").trim();
+    if (currentKey !== originalKey) return true;
     if (isPrivate !== Boolean(originalWorld.is_private)) return true;
 
     const origTags = Array.isArray(originalWorld.tags)
@@ -235,17 +240,17 @@ export default function CreateWorldPage() {
     if (JSON.stringify(tags) !== JSON.stringify(origTags)) return true;
 
     return false;
-  }, [isEditMode, originalWorld, selectedFile, name, category, description, imageUrl, isPrivate, tags]);
+  }, [isEditMode, originalWorld, selectedFile, name, category, description, imageUrl, s3Key, isPrivate, tags]);
 
   const isVersionNameChanged = useMemo(() => {
-    if (!hasContentChanges) return false;
+    if (!hasContentChanges || isUpdateCurrentMode) return false;
     const trimmed = newVersionName.trim();
     if (!trimmed) return false;
     if (originalWorld?.version_name && trimmed === originalWorld.version_name.trim()) {
       return false;
     }
     return true;
-  }, [hasContentChanges, newVersionName, originalWorld]);
+  }, [hasContentChanges, isUpdateCurrentMode, newVersionName, originalWorld]);
 
   // Overall change detection for Edit mode
   const hasChanges = useMemo(() => {
@@ -276,39 +281,45 @@ export default function CreateWorldPage() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!validateForm()) {
-      showToast("Please check the form for missing or invalid fields.", "error");
-      const firstErrorKey = Object.keys(errors)[0];
-      const el = document.getElementById(firstErrorKey);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      return;
-    }
+  const executeSubmit = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
+    const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
+    const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
+    const effectiveIsVersionNameChanged =
+      !effectiveUpdateCurrent &&
+      Boolean(effectiveVersionName.trim()) &&
+      (!originalWorld?.version_name || effectiveVersionName.trim() !== originalWorld.version_name.trim());
 
     setIsSubmitting(true);
-    let finalImageUrl: string | null = imageUrl.trim() || null;
+    let finalImageUrl: string | null;
 
-    // Step 1: Convert custom file to Base64 Data URL if selected
+    // Step 1: Upload custom file directly to /images/upload if selected
     if (selectedFile) {
       try {
-        finalImageUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(selectedFile);
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        const uploadRes = await fetch(`${API_URL}/images/upload`, {
+          method: "POST",
+          credentials: "include",
+          body: formData,
         });
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok) {
+          showToast(uploadData.error || "Failed to upload image file.", "error");
+          setIsSubmitting(false);
+          return;
+        }
+        finalImageUrl = uploadData.s3_key;
+        setS3Key(uploadData.s3_key);
+        setImageUrl(uploadData.image_url);
       } catch (uploadErr) {
-        console.error("Failed to read image file:", uploadErr);
-        showToast("Could not read the selected image file. Please try again.", "error");
+        console.error("Failed to upload image file:", uploadErr);
+        showToast("Could not upload the selected image file. Please try again.", "error");
         setIsSubmitting(false);
         return;
       }
+    } else {
+      finalImageUrl = s3Key || (imageUrl.trim() || null);
     }
-
 
     // Step 2: Handle Edit Mode via PATCH (Only send modified fields)
     if (isEditMode && worldId) {
@@ -334,7 +345,8 @@ export default function CreateWorldPage() {
         patchPayload.description = description.trim();
       }
 
-      if (finalImageUrl !== (originalWorld?.image_url ?? null)) {
+      const origKey = originalWorld?.s3_key || (originalWorld?.image_url ?? null);
+      if (finalImageUrl !== origKey) {
         patchPayload.image_url = finalImageUrl;
       }
 
@@ -342,8 +354,8 @@ export default function CreateWorldPage() {
         patchPayload.is_private = isPrivate;
       }
 
-      if (isVersionNameChanged) {
-        patchPayload.version_name = newVersionName.trim();
+      if (effectiveIsVersionNameChanged) {
+        patchPayload.version_name = effectiveVersionName.trim();
       }
 
       if (versionNotes.trim() !== (originalWorld?.version_notes || "").trim()) {
@@ -401,7 +413,7 @@ export default function CreateWorldPage() {
     }
 
     // Step 3: Handle Create Mode via POST
-    const payload = {
+    const payload: Record<string, unknown> = {
       name: name.trim(),
       description: description.trim(),
       genre: category,
@@ -409,6 +421,12 @@ export default function CreateWorldPage() {
       image_url: finalImageUrl,
       is_private: isPrivate,
     };
+    if (effectiveVersionName.trim()) {
+      payload.version_name = effectiveVersionName.trim();
+    }
+    if (versionNotes.trim()) {
+      payload.notes = versionNotes.trim();
+    }
 
     try {
       const response = await fetch(`${API_URL}/worlds/new`, {
@@ -458,6 +476,68 @@ export default function CreateWorldPage() {
       showToast("Could not connect to the server. Please verify backend status.", "error");
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!validateForm()) {
+      showToast("Please check the form for missing or invalid fields.", "error");
+      const firstErrorKey = Object.keys(errors)[0];
+      const el = document.getElementById(firstErrorKey);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    if (isEditMode) {
+      if (!hasChanges && !selectedFile) {
+        showToast("No changes were made.", "info");
+        navigate(`/worlds/${worldId}`);
+        return;
+      }
+      if (!isUpdateCurrentMode && !newVersionName.trim()) {
+        const errorMsg = "Please provide a version name or choose to update the current version directly.";
+        setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+        showToast(errorMsg, "error");
+        const el = document.getElementById("newVersionName");
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.focus();
+        }
+        return;
+      }
+      if (
+        !isUpdateCurrentMode &&
+        originalWorld?.version_name &&
+        newVersionName.trim().toLowerCase() === originalWorld.version_name.trim().toLowerCase()
+      ) {
+        const errorMsg = `'${originalWorld.version_name}' is already the current version. Please choose a new version name or switch to 'Update Current'.`;
+        setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+        showToast(errorMsg, "error");
+        const el = document.getElementById("newVersionName");
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.focus();
+        }
+        return;
+      }
+    } else {
+      if (!newVersionName.trim()) {
+        const errorMsg = "Please provide an initial version name for this realm (e.g. v1.0).";
+        setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
+        showToast(errorMsg, "error");
+        const el = document.getElementById("newVersionName");
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.focus();
+        }
+        return;
+      }
+    }
+
+    await executeSubmit();
   };
 
   // Checklist items
@@ -715,6 +795,7 @@ export default function CreateWorldPage() {
                             type="button"
                             onClick={() => {
                               setSelectedFile(null);
+                              setS3Key(null);
                               setImageUrl(preset.url);
                             }}
                             className={`group relative h-20 overflow-hidden rounded-xl border text-left transition-all duration-200 cursor-pointer ${isSelected
@@ -827,10 +908,12 @@ export default function CreateWorldPage() {
                     views={isEditMode ? (originalWorld?.views ?? 0) : 0}
                     version={
                       isEditMode
-                        ? isVersionNameChanged
+                        ? isUpdateCurrentMode
+                          ? originalWorld?.version_name || "v1.0"
+                          : isVersionNameChanged
                           ? newVersionName.trim()
                           : originalWorld?.version_name || "Initial"
-                        : "Initial"
+                        : newVersionName.trim() || "v1.0"
                     }
                     isLiked={false}
                     onToggleLike={() => {}}
@@ -838,24 +921,26 @@ export default function CreateWorldPage() {
                   />
                 </div>
 
-                {/* Version Management (Edit Mode Only - Right Sidebar Above Save - Collapsible) */}
-                {isEditMode && (
-                  <VersionControlCard
-                    currentVersionName={originalWorld?.version_name || "v1.0"}
-                    newVersionName={newVersionName}
-                    onVersionNameChange={(val) => {
-                      setNewVersionName(val);
-                      if (errors.newVersionName) {
-                        setErrors((prev) => ({ ...prev, newVersionName: "" }));
-                      }
-                    }}
-                    versionNotes={versionNotes}
-                    onVersionNotesChange={(val) => setVersionNotes(val)}
-                    hasContentChanges={hasContentChanges}
-                    error={errors.newVersionName}
-                    contentTypeName="world"
-                  />
-                )}
+                {/* Version Management (Right Sidebar Above Save - Collapsible) */}
+                <VersionControlCard
+                  currentVersionName={isEditMode ? (originalWorld?.version_name || "v1.0") : "v1.0"}
+                  newVersionName={newVersionName}
+                  onVersionNameChange={(val) => {
+                    setNewVersionName(val);
+                    if (errors.newVersionName) {
+                      setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                    }
+                  }}
+                  versionNotes={versionNotes}
+                  onVersionNotesChange={(val) => setVersionNotes(val)}
+                  hasContentChanges={isEditMode ? hasContentChanges : true}
+                  error={errors.newVersionName}
+                  contentTypeName="world"
+                  isUpdateCurrentMode={isUpdateCurrentMode}
+                  onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
+                  showUpdateCurrentOption={isEditMode}
+                  isCreateMode={!isEditMode}
+                />
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">

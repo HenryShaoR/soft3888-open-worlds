@@ -226,6 +226,68 @@ def password_changed_email() -> tuple[str, str, str]:
     return subject, text, _shell(subject, f"Your {APP_NAME} password was just changed.", content)
 
 
+def access_shared_email(
+    world_name: str,
+    role: str,
+    inviter_username: str,
+) -> tuple[str, str, str]:
+    """Sent when an owner invites a user to collaborate or view a world."""
+    role_label = "collaborator" if role == "collaborator" else "viewer"
+    subject = f"{inviter_username} invited you to {world_name} on {APP_NAME}"
+    heading = "World Access Invitation"
+    lead = (
+        f"{inviter_username} has invited you to be a {role_label} on the world &ldquo;{world_name}&rdquo;."
+    )
+    instruction = (
+        f"To accept or decline this invitation, log in to your {APP_NAME} account and check your notifications."
+    )
+
+    text = (
+        f"{heading}\n\n"
+        f"{inviter_username} has invited you to be a {role_label} on the world \"{world_name}\".\n\n"
+        f"{instruction}\n\n"
+        f"{FOOTER_TEXT}"
+    )
+
+    content = f"""\
+        <h1 style="margin:0 0 14px 0; font-family:Helvetica,Arial,sans-serif; font-size:26px; line-height:34px; font-weight:bold; letter-spacing:-0.4px; color:{HEADING};">{heading}</h1>
+        <p style="margin:0 0 16px 0; font-family:Helvetica,Arial,sans-serif; font-size:15px; line-height:24px; color:{BODY};">{lead}</p>
+        <p style="margin:0 0 32px 0; font-family:Helvetica,Arial,sans-serif; font-size:14px; line-height:22px; color:{MUTED};">{instruction}</p>
+"""
+
+    return subject, text, _shell(subject, f"{inviter_username} invited you to {world_name} as a {role_label}.", content)
+
+
+def access_revoked_email(
+    world_name: str,
+    role: str,
+    owner_username: str,
+) -> tuple[str, str, str]:
+    """Sent when an owner revokes a user's collaborator or viewer access."""
+    role_label = "collaborator" if role == "collaborator" else "viewer"
+    subject = f"Your {role_label} access to {world_name} on {APP_NAME} was revoked"
+    heading = "World Access Revoked"
+    lead = (
+        f"{owner_username} has revoked your {role_label} access to the world &ldquo;{world_name}&rdquo;."
+    )
+    tail = "No further action is required on your part."
+
+    text = (
+        f"{heading}\n\n"
+        f"{owner_username} has revoked your {role_label} access to the world \"{world_name}\".\n\n"
+        f"{tail}\n\n"
+        f"{FOOTER_TEXT}"
+    )
+
+    content = f"""\
+        <h1 style="margin:0 0 14px 0; font-family:Helvetica,Arial,sans-serif; font-size:26px; line-height:34px; font-weight:bold; letter-spacing:-0.4px; color:{HEADING};">{heading}</h1>
+        <p style="margin:0 0 16px 0; font-family:Helvetica,Arial,sans-serif; font-size:15px; line-height:24px; color:{BODY};">{lead}</p>
+        <p style="margin:0 0 32px 0; font-family:Helvetica,Arial,sans-serif; font-size:14px; line-height:22px; color:{MUTED};">{tail}</p>
+"""
+
+    return subject, text, _shell(subject, f"Your access to {world_name} was revoked by {owner_username}.", content)
+
+
 if __name__ == "__main__":
     """Write browsable copies of every template: python -m utils.email_templates"""
     import base64
@@ -241,9 +303,11 @@ if __name__ == "__main__":
         "welcome.html": welcome_email("tristanchen22"),
         "password-reset.html": verification_code_email("605174", purpose="reset"),
         "password-changed.html": password_changed_email(),
+        "access-shared.html": access_shared_email("Aethelgard", "collaborator", "alice"),
+        "access-revoked.html": access_revoked_email("Aethelgard", "collaborator", "alice"),
     }
 
     for filename, (subject, _text, html) in previews.items():
         browsable = html.replace(f"cid:{LOGO_CID}", data_uri)
         (out / filename).write_text(browsable, encoding="utf-8")
-        print(f"{out / filename}  \u2014  {subject}")
+        print(f"{out / filename}  —  {subject}")
