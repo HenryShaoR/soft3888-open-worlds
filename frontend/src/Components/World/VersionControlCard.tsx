@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GitBranch, ChevronDown, AlertCircle } from "lucide-react";
+import { GitBranch, ChevronDown, AlertCircle, Sparkles, RefreshCw } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { FormField } from "../Form/FormField";
 import { RichMarkdownEditor } from "../Markdown/RichMarkdownEditor";
@@ -14,6 +14,10 @@ export interface VersionControlCardProps {
   error?: string;
   contentTypeName?: string; // e.g. "world", "character", "entity", "entry"
   defaultOpen?: boolean;
+  isUpdateCurrentMode?: boolean;
+  onIsUpdateCurrentModeChange?: (isUpdateCurrent: boolean) => void;
+  showUpdateCurrentOption?: boolean;
+  isCreateMode?: boolean;
 }
 
 export function VersionControlCard({
@@ -26,10 +30,40 @@ export function VersionControlCard({
   error,
   contentTypeName = "content",
   defaultOpen = true,
+  isUpdateCurrentMode = false,
+  onIsUpdateCurrentModeChange,
+  showUpdateCurrentOption = true,
+  isCreateMode = false,
 }: VersionControlCardProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [prevError, setPrevError] = useState<string | undefined>(error);
+
+  if (error !== prevError) {
+    setPrevError(error);
+    if (error) {
+      setIsOpen(true);
+    }
+  }
+
+  const updateOptionTitle = isCreateMode ? "Append to Current" : "Update Current";
+
+  const isCurrentVersionName =
+    Boolean(currentVersionName) &&
+    showUpdateCurrentOption &&
+    !isUpdateCurrentMode &&
+    Boolean(newVersionName.trim()) &&
+    newVersionName.trim().toLowerCase() === currentVersionName.trim().toLowerCase();
+
+  const activeError =
+    error ||
+    (isCurrentVersionName
+      ? `'${currentVersionName}' is already the current version. Please choose a new version name or switch to '${updateOptionTitle}'.`
+      : undefined);
+
   const isVersionNameChanged =
-    Boolean(newVersionName.trim()) && newVersionName.trim() !== currentVersionName;
+    Boolean(newVersionName.trim()) &&
+    !isCurrentVersionName &&
+    !isUpdateCurrentMode;
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/90 p-5 shadow-lg backdrop-blur-xl transition-all duration-200 space-y-4">
@@ -51,11 +85,15 @@ export function VersionControlCard({
             <Badge variant="purple" size="sm">
               {currentVersionName}
             </Badge>
-            {isVersionNameChanged && (
+            {isUpdateCurrentMode ? (
+              <span className="text-[10px] text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded">
+                In-place
+              </span>
+            ) : isVersionNameChanged ? (
               <span className="text-[10px] text-emerald-400 font-bold">
                 → {newVersionName.trim()}
               </span>
-            )}
+            ) : null}
           </div>
           <div className="rounded-lg p-1 text-[#8b90a0] hover:bg-white/[0.06] hover:text-white transition-colors">
             <ChevronDown
@@ -76,43 +114,106 @@ export function VersionControlCard({
             </div>
           )}
 
-          <FormField
-            id="newVersionName"
-            label="New Version Name (Optional)"
-            error={error}
-            description={
-              hasContentChanges
-                ? "Leave empty to append changes to the current active version."
-                : `Disabled: no changes made to ${contentTypeName}.`
-            }
-          >
-            <input
+          {/* Strategy Selector (New Version vs Update Current) */}
+          {showUpdateCurrentOption && onIsUpdateCurrentModeChange && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-[#8e93a4] uppercase tracking-wider">
+                Version Strategy
+              </label>
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/[0.03] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => onIsUpdateCurrentModeChange(false)}
+                  disabled={!hasContentChanges}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                    !isUpdateCurrentMode
+                      ? "bg-[#8d74ff] text-white shadow-md shadow-[#8d74ff]/30 font-bold"
+                      : "text-[#8e93a4] hover:text-white hover:bg-white/[0.05]"
+                  } disabled:opacity-40 disabled:cursor-not-allowed`}
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span>New Version</span>
+                  <span className={`text-[9px] px-1 py-0.2 rounded font-bold uppercase tracking-wider ${
+                    !isUpdateCurrentMode ? "bg-white/20 text-white" : "bg-white/[0.08] text-[#9b9fae]"
+                  }`}>
+                    Default
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onIsUpdateCurrentModeChange(true);
+                    onVersionNameChange("");
+                  }}
+                  disabled={!hasContentChanges}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                    isUpdateCurrentMode
+                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-md font-bold"
+                      : "text-[#8e93a4] hover:text-white hover:bg-white/[0.05]"
+                  } disabled:opacity-40 disabled:cursor-not-allowed`}
+                >
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                  <span>{updateOptionTitle}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Mode-Specific Content */}
+          {isUpdateCurrentMode ? (
+            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs text-amber-200/90 flex items-start gap-2.5">
+              <RefreshCw className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-semibold text-amber-300">
+                  {isCreateMode ? `Appending to ${currentVersionName}` : `Updating ${currentVersionName} In-Place`}
+                </p>
+                <p className="text-[11px] text-amber-200/70">
+                  Changes will be saved directly into active version <strong>{currentVersionName}</strong> without creating a new checkpoint.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <FormField
               id="newVersionName"
-              type="text"
-              value={newVersionName}
-              onChange={(e) => onVersionNameChange(e.target.value)}
-              disabled={!hasContentChanges}
-              placeholder={
+              label={showUpdateCurrentOption ? "New Version Name" : "Initial Version Name"}
+              error={activeError}
+              description={
                 hasContentChanges
-                  ? "e.g. v1.5.2 or beta-13.2.7"
-                  : `Make changes to ${contentTypeName} to enable`
+                  ? "Specify a version name to create a new version checkpoint for this update."
+                  : `Disabled: no changes made to ${contentTypeName}.`
               }
-              className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/[0.04]"
-            />
-          </FormField>
+            >
+              <input
+                id="newVersionName"
+                type="text"
+                value={newVersionName}
+                onChange={(e) => onVersionNameChange(e.target.value)}
+                disabled={!hasContentChanges}
+                placeholder={
+                  hasContentChanges
+                    ? "e.g. v1.5.2 or Season-2"
+                    : `Make changes to ${contentTypeName} to enable`
+                }
+                className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/[0.04]"
+              />
+            </FormField>
+          )}
 
           <FormField
             id="versionNotes"
             label={
-              isVersionNameChanged
+              isUpdateCurrentMode
+                ? `Changelog for ${currentVersionName}`
+                : isVersionNameChanged
                 ? `New Changelog for ${newVersionName.trim()}`
-                : `Changelog for ${currentVersionName}`
+                : `Changelog for New Version`
             }
             description={
               hasContentChanges
-                ? isVersionNameChanged
-                  ? "Write release notes for this new version checkpoint."
-                  : "Update the changelog notes for this active version."
+                ? isUpdateCurrentMode
+                  ? `Update the changelog notes for current active version ${currentVersionName}.`
+                  : "Write release notes or summary for this new version checkpoint."
                 : `Disabled: no changes made to ${contentTypeName}.`
             }
           >
@@ -139,9 +240,13 @@ export function VersionControlCard({
           <span>
             {!hasContentChanges
               ? "No changes made yet"
+              : isUpdateCurrentMode
+              ? `Updating in-place (${currentVersionName})`
+              : isCurrentVersionName
+              ? `Version matches current (${currentVersionName})`
               : isVersionNameChanged
               ? `Will checkpoint as "${newVersionName.trim()}"`
-              : `Updating in-place (${currentVersionName})`}
+              : "New version name required on save"}
           </span>
         </div>
       )}
