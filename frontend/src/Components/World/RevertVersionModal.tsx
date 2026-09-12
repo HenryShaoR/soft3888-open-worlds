@@ -1,9 +1,19 @@
 import { useState, useId } from "react";
-import { RotateCcw, AlertTriangle, Calendar, User, FileText } from "lucide-react";
+import {
+  RotateCcw,
+  AlertTriangle,
+  Calendar,
+  User,
+  FileText,
+  History,
+  CheckCircle2,
+} from "lucide-react";
 import { Modal } from "../UI/Modal";
 import { Button } from "../UI/Button";
 import { Badge } from "../UI/Badge";
 import Spinner from "../UI/Spinner";
+import { RichMarkdownEditor } from "../Markdown/RichMarkdownEditor";
+import { MarkdownPreview } from "../Markdown/MarkdownPreview";
 import { useToast } from "../../Context";
 import type { VersionItem } from "./VersionHistoryTimeline";
 
@@ -30,7 +40,6 @@ function RevertFormContent({
 }: RevertFormContentProps) {
   const { showToast } = useToast();
   const versionNameInputId = useId();
-  const notesInputId = useId();
 
   const versionNumber = targetVersion.version_number ?? targetVersion.version;
   const [versionName, setVersionName] = useState(
@@ -90,103 +99,135 @@ function RevertFormContent({
   };
 
   return (
-    <form onSubmit={handleConfirmRevert} className="space-y-5">
-      {/* Informational Callout */}
-      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200/90 leading-relaxed space-y-2">
-        <div className="flex items-center gap-2 font-bold text-amber-300">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>Version Rollback</span>
-        </div>
-        <p>
-          Reverting does <strong>not</strong> delete history. A brand new version checkpoint will be created that restores world lore and all entities to their exact configuration at this snapshot.
-        </p>
-      </div>
-
-      {/* Snapshot Summary Box */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#090c13] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-white">{targetVersion.version_name}</span>
-            <Badge variant="purple" size="sm">
-              Snapshot #{versionNumber}
-            </Badge>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-[#8c90a2]">
-            <div className="flex items-center gap-1">
-              <Calendar className="h-3 w-3 text-[#8d74ff]" />
-              <span>
-                {new Date(targetVersion.edited_at).toLocaleDateString(undefined, {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                })}
-              </span>
-            </div>
-            {targetVersion.edited_by_username && (
-              <div className="flex items-center gap-1">
-                <User className="h-3 w-3 text-[#54d8e4]" />
-                <span>@{targetVersion.edited_by_username}</span>
+    <form onSubmit={handleConfirmRevert} className="space-y-6">
+      {/* 2-Column Responsive Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* ================================================================= */}
+        {/* LEFT COLUMN: Snapshot Details & Rollback Safety Guidance (5 cols) */}
+        {/* ================================================================= */}
+        <div className="lg:col-span-5 flex flex-col gap-4 h-full">
+          {/* Target Snapshot Details Card */}
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c1019] p-4.5 flex-1 flex flex-col min-h-0 shadow-sm">
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] pb-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#8d74ff]/20 text-[#8d74ff]">
+                  <History className="h-3.5 w-3.5" />
+                </div>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#b8b5c8]">
+                  Target Snapshot
+                </span>
               </div>
-            )}
+              <Badge variant="purple" size="sm">
+                Snapshot #{versionNumber}
+              </Badge>
+            </div>
+
+            <div className="shrink-0 pt-3 pb-2">
+              <h4 className="text-base font-bold text-white tracking-tight">
+                {targetVersion.version_name}
+              </h4>
+            </div>
+
+            {/* Snapshot Changelog Notes Preview: takes up exactly the height remaining */}
+            <div className="flex-1 min-h-[100px] lg:min-h-0 flex flex-col rounded-xl border border-white/[0.06] bg-[#07090f] p-3 text-xs text-[#c8c5d8] overflow-y-auto leading-relaxed">
+              {targetVersion.notes ? (
+                <MarkdownPreview content={targetVersion.notes} />
+              ) : (
+                <em className="text-[#646878]">No changelog notes recorded for this snapshot.</em>
+              )}
+            </div>
+
+            {/* Metadata Rows: Date & Author */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#8c90a2] pt-3 shrink-0 border-t border-white/[0.06] mt-3">
+              <div className="flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 text-[#8d74ff] shrink-0" />
+                <span>
+                  {new Date(targetVersion.edited_at).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </span>
+              </div>
+              {targetVersion.edited_by_username && (
+                <div className="flex items-center gap-1.5 truncate">
+                  <User className="h-3.5 w-3.5 text-[#54d8e4] shrink-0" />
+                  <span className="truncate">@{targetVersion.edited_by_username}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Rollback Safety Callout */}
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200/90 leading-relaxed space-y-2.5 shrink-0">
+            <div className="flex items-center gap-2 font-bold text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Non-Destructive Rollback</span>
+            </div>
+            <p className="text-xs text-amber-200/80">
+              Reverting creates a <strong>brand new version checkpoint</strong> that restores
+              world lore and entity data to this snapshot state.
+            </p>
+            <ul className="space-y-1.5 text-[11px] text-amber-300/80 pt-1.5 border-t border-amber-500/20">
+              <li className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Complete chronological history is retained</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Lore text & entities restored to snapshot</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>Can be reverted or updated again at any time</span>
+              </li>
+            </ul>
           </div>
         </div>
 
-        {targetVersion.snapshot_name && (
-          <div className="text-xs text-[#b8b5c8]">
-            <span className="text-[#7d8294] font-medium">Realm Name at Snapshot: </span>
-            <span className="font-semibold text-white">{targetVersion.snapshot_name}</span>
+        {/* ================================================================= */}
+        {/* RIGHT COLUMN: New Version Name & Markdown Notes Editor (7 cols)   */}
+        {/* ================================================================= */}
+        <div className="lg:col-span-7 space-y-4 flex flex-col h-full">
+          {/* New Version Name Input */}
+          <div className="shrink-0">
+            <label
+              htmlFor={versionNameInputId}
+              className="block text-xs font-semibold uppercase tracking-wider text-[#b8b5c8] mb-1.5 flex items-center justify-between"
+            >
+              <span>New Version Name</span>
+              <span className="text-[11px] font-normal text-[#8d74ff]">Required</span>
+            </label>
+            <input
+              id={versionNameInputId}
+              type="text"
+              value={versionName}
+              onChange={(e) => setVersionName(e.target.value)}
+              placeholder={`Revert to ${targetVersion.version_name}`}
+              disabled={isSubmitting}
+              required
+              className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder-[#5a5f70] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff] transition"
+            />
           </div>
-        )}
 
-        {targetVersion.notes && (
-          <div className="text-xs text-[#9d9aa8] line-clamp-2 italic">
-            &ldquo;{targetVersion.notes}&rdquo;
+          {/* New Version Notes Markdown Editor */}
+          <div className="flex-1 flex flex-col min-h-0">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#b8b5c8] mb-1 flex items-center gap-1.5 shrink-0">
+              <FileText className="h-3.5 w-3.5 text-[#8d74ff]" />
+              <span>Version Changelog & Notes</span>
+            </label>
+            <p className="text-[11px] text-[#787c8d] mb-2 shrink-0">
+              Document the reason or context for rolling back to this version snapshot.
+            </p>
+            <RichMarkdownEditor
+              value={notes}
+              onChange={(newMd) => setNotes(newMd)}
+              placeholder="Describe the context or reason for this rollback..."
+              minHeight="200px"
+              disabled={isSubmitting}
+              showTemplates={false}
+            />
           </div>
-        )}
-      </div>
-
-      {/* Form Inputs: Version Name & Changelog Notes */}
-      <div className="space-y-4">
-        <div>
-          <label
-            htmlFor={versionNameInputId}
-            className="block text-xs font-semibold uppercase tracking-wider text-[#b8b5c8] mb-1.5"
-          >
-            New Version Name
-          </label>
-          <input
-            id={versionNameInputId}
-            type="text"
-            value={versionName}
-            onChange={(e) => setVersionName(e.target.value)}
-            placeholder={`Revert to ${targetVersion.version_name}`}
-            disabled={isSubmitting}
-            required
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-sm text-white placeholder-[#5a5f70] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff] transition"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={notesInputId}
-            className="block text-xs font-semibold uppercase tracking-wider text-[#b8b5c8] mb-1.5 flex items-center gap-1.5"
-          >
-            <FileText className="h-3 w-3 text-[#8d74ff]" />
-            <span>Version Changelog & Notes</span>
-          </label>
-          <textarea
-            id={notesInputId}
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Describe the reason for this revert..."
-            disabled={isSubmitting}
-            className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-sm text-white placeholder-[#5a5f70] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff] transition leading-relaxed resize-y"
-          />
-          <p className="mt-1 text-[11px] text-[#717688]">
-            Document the reason or context for rolling back to this version snapshot.
-          </p>
         </div>
       </div>
 
@@ -198,33 +239,35 @@ function RevertFormContent({
       )}
 
       {/* Action Footer */}
-      <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onClose}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-white/[0.08]">
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
 
-        <Button
-          type="submit"
-          variant="primary"
-          size="sm"
-          disabled={isSubmitting || !versionName.trim()}
-          leftIcon={
-            isSubmitting ? (
-              <Spinner spinnerClassName="h-3.5 w-3.5" containerClassName="h-3.5 w-3.5" />
-            ) : (
-              <RotateCcw className="h-3.5 w-3.5" />
-            )
-          }
-          className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-bold shadow-[0_0_20px_rgba(245,158,11,0.25)] cursor-pointer"
-        >
-          {isSubmitting ? "Creating Version..." : "Confirm & Revert"}
-        </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={isSubmitting || !versionName.trim()}
+            leftIcon={
+              isSubmitting ? (
+                <Spinner spinnerClassName="h-3.5 w-3.5" containerClassName="h-3.5 w-3.5" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" />
+              )
+            }
+            className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-bold shadow-[0_0_20px_rgba(245,158,11,0.25)] cursor-pointer"
+          >
+            {isSubmitting ? "Creating Version..." : "Confirm & Revert"}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -239,6 +282,8 @@ export function RevertVersionModal({
 }: RevertVersionModalProps) {
   if (!targetVersion) return null;
 
+  const versionNumber = targetVersion.version_number ?? targetVersion.version;
+
   return (
     <Modal
       isOpen={isOpen}
@@ -251,12 +296,12 @@ export function RevertVersionModal({
           <div>
             <span className="text-white font-bold text-base">Revert to Historical Version</span>
             <span className="block text-xs text-[#8e92a4] font-normal">
-              Restore realm to {targetVersion.version_name}
+              Restore realm to {targetVersion.version_name} (Snapshot #{versionNumber})
             </span>
           </div>
         </div>
       }
-      maxWidth="lg"
+      maxWidth="5xl"
     >
       <RevertFormContent
         key={targetVersion.version}

@@ -7,7 +7,6 @@ import {
   Copy,
   Check,
   History,
-  RotateCcw,
 } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { Button } from "../UI/Button";
@@ -38,8 +37,6 @@ export interface VersionHistoryTimelineProps {
   totalWorldVersions?: number;
   activeVersion?: string | number | null;
   onSelectVersion?: (version: VersionItem) => void;
-  canRevert?: boolean;
-  onRevertVersion?: (version: VersionItem) => void;
   targetType?: "world" | "character" | "entity";
   isLoading?: boolean;
   emptyMessage?: string;
@@ -49,8 +46,6 @@ export function VersionHistoryTimeline({
   versions,
   activeVersion,
   onSelectVersion,
-  canRevert = false,
-  onRevertVersion,
   targetType = "world",
   isLoading = false,
   emptyMessage,
@@ -229,18 +224,6 @@ export function VersionHistoryTimeline({
                       leftIcon={<History className="h-3.5 w-3.5" />}
                     >
                       Checkout this Version
-                    </Button>
-                  )}
-
-                  {!isLatest && canRevert && onRevertVersion && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => onRevertVersion(ver)}
-                      leftIcon={<RotateCcw className="h-3.5 w-3.5 text-amber-400" />}
-                      className="border-amber-500/30 text-amber-300 hover:bg-amber-500/10 hover:border-amber-500/50 cursor-pointer"
-                    >
-                      Revert to this Version
                     </Button>
                   )}
                 </div>

@@ -23,6 +23,7 @@ import {
   Info,
   AlertCircle,
   Users,
+  RotateCcw,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -130,6 +131,16 @@ export default function ViewWorldPage() {
   // Versions state
   const [versionsList, setVersionsList] = useState<ApiWorldVersion[]>([]);
   const [isLoadingVersions, setIsLoadingVersions] = useState<boolean>(false);
+
+  const isLatestVersion = useMemo(() => {
+    if (!versionQuery || versionsList.length === 0) return false;
+    return (
+      String(versionsList[0].version) === String(versionQuery) ||
+      versionsList[0].version_name === versionQuery
+    );
+  }, [versionQuery, versionsList]);
+
+  const isHistoricalWorldPage = Boolean(versionQuery && !isLatestVersion);
 
   // Similar realms
   const [similarWorlds, setSimilarWorlds] = useState<ApiSimilarWorld[]>([]);
@@ -410,6 +421,29 @@ export default function ViewWorldPage() {
     navigate(`/worlds/${worldId}/edit`);
   };
 
+  // Revert Historical Snapshot Action
+  const handleOpenHistoricalRevert = () => {
+    if (!versionQuery) return;
+    const target = versionsList.find(
+      (v) =>
+        String(v.version) === String(versionQuery) ||
+        v.version_name === versionQuery
+    );
+    if (target) {
+      setRevertingVersion(target);
+    } else if (world) {
+      setRevertingVersion({
+        version: world.version ?? Number(versionQuery),
+        version_name: world.version_name || String(versionQuery),
+        notes: world.version_notes,
+        edited_at: world.version_edited_at || new Date().toISOString(),
+        edited_by: world.version_edited_by ?? null,
+        edited_by_username: null,
+        snapshot_name: world.name,
+      });
+    }
+  };
+
   // Delete confirmation check
   const isDeleteConfirmed = useMemo(() => {
     if (!world) return false;
@@ -666,6 +700,15 @@ export default function ViewWorldPage() {
                       },
                     ]
                     : []),
+                  ...(canEditWorld && isHistoricalWorldPage
+                    ? [
+                      {
+                        label: "Revert to this Version",
+                        icon: <RotateCcw className="h-4 w-4 text-amber-400" />,
+                        onClick: handleOpenHistoricalRevert,
+                      },
+                    ]
+                    : []),
                   ...(isCreator
                     ? [
                       {
@@ -769,30 +812,8 @@ export default function ViewWorldPage() {
             versionIdentifier={versionQuery}
             versionName={world.version_name || versionQuery}
             targetType="realm"
-            onReturnToActive={() => {
-              setSearchParams({});
-              showToast("Returned to latest version", "info");
-            }}
-            canRevert={canEditWorld}
-            onRevert={() => {
-              const target = versionsList.find(
-                (v) =>
-                  String(v.version) === String(versionQuery) ||
-                  v.version_name === versionQuery
-              );
-              if (target) {
-                setRevertingVersion(target);
-              } else if (world) {
-                setRevertingVersion({
-                  version: world.version,
-                  version_name: world.version_name || String(versionQuery),
-                  notes: world.version_notes,
-                  edited_at: world.version_edited_at,
-                  edited_by: world.version_edited_by,
-                  edited_by_username: null,
-                });
-              }
-            }}
+            canRevert={canEditWorld && isHistoricalWorldPage}
+            onRevert={handleOpenHistoricalRevert}
           />
         )}
         {/* ======================================================================= */}
@@ -1041,7 +1062,6 @@ export default function ViewWorldPage() {
             <VersionTabHeader
               title="World Version History"
               subtitle="Every version snapshot preserves world lore, metadata configuration, and markdown changelogs."
-              onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
             />
 
             <VersionHistoryTimeline
@@ -1058,8 +1078,6 @@ export default function ViewWorldPage() {
                 setActiveTab("lore");
                 showToast(`Switched view to version ${ver.version_name}`, "info");
               }}
-              canRevert={canEditWorld}
-              onRevertVersion={(ver) => setRevertingVersion(ver as ApiWorldVersion)}
               targetType="world"
               isLoading={isLoadingVersions}
             />
