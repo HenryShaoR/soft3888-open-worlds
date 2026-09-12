@@ -12,161 +12,125 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 |  |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 |  |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Risk Analyst |
+| **2**  | Yuchen Liu | 540671263 | yliu0603 | Manager |
 | **3**  | Fudong Chen | 540237920 | fche0907 |  |
 | **4**  | Chengye Li | 540016705 | chli0861 |  |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
-| **6**  | Xiang Li | 530216124 | xili7505 |  |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Tracker |
+| **6**  | Xiang Li | 530216124 | xili7505 | Customer liason |
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
 | **~~8~~** | — | — | — | — |
 
 Everyone automatically gets the roles of developer and tester
 
-**Submission Date:** DD/MM/2026
+**Submission Date:** 13/09/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
-| **7** | **What’s Next** |  |  |  |  |
-| **…** | …..   |  |  |  |  |
+| **1** | What has been completed?  | UI-UX update |Approved and merged to main | Yuchen Liu | NA |
+| **2** | What has been completed? |New Version as default|Approved and merged to main | Ruiheng Shao | NA|
+| **3** | What has been completed?  | Access Control |Approved and merged to main | Ruiheng Shao | NA |
+| **4** | What has been completed?  | Knowledge Graph |Approved and merged to main | Chengye Li and Xuaho Qiu| NA |
+| **5** | What has been completed?  | World Search page |Approved and merged to main | Xiang Li | NA |
+| **6** | What is in progress?  | AI assistance in World Creation  | explore how to efficiently use AI | Yuchen Liu  | NA |
+| **7** | What is in progress?  | Caching | still exploring | Ruiheng Shao  | NA |
+| **8** | What is working well?  | Weekly rapid development | keep strong motivated  | ALL |  |
+| **9** | What needs improvement?  | Teams communication on related parts |  Team should discuss technical details more frequently| ALL | NA  |
+| **10** | Reminders  |Keep claiming issue  | update issue and make contribution  |ALL  | NA |
+| **11** | What needs to be completed before the next meeting?  | AI world creation | complete first trial and merge it to main | Yuchen Liu | NA |
+
 
 ## In-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 11/09/2026, the 6th meeting
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** Merewether Building
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Xuhao Qiu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
-
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
+**Apologies:** NA
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+Team progress demo, especially the refined knowledge graph. In addtion, discussed the progressive report and presentation with tutor to get the feedback.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+Several parts in the Progressive report could be polished.
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+* From last week a updated knowledge graph was completed and got great effect.  
+* We also demonstated the whole functionalities we have so far.
+* Got advice about report and presentation. 
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+* Yuchen Liu is responsible for team to finish AI World Creation part by next week  
+* Ruiheng Shao is responsible for team to work on the caching by next week.  
 
 ## Out-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 08/09/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** PNR
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Xuhao Qiu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
-
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
+**Apologies:** NA
 
 ### Main Discussions
-
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+Current development progress and report writing.
 
 ### Key Takeaways
-
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+We shall start the AI function using Gemini.
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+* We decided the part of report allocation
+* We discussed the AI features.
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
-
+* All teammates start own part
+  
 ## Client Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 03/09/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Xuhao Qiu
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** NA
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+Demo of the knowledge graph.
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+* Use external tools to support strong scalability.  
 
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+* From last week, knowledge graph was completed and presented to the client
+* Discussed the technical ideas about AI creation with client  
 
 ### What’s Next
-
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+* Team is responsible for AI world creation feature by next week
+* Team is responsible for report writing
+* Team is responsible for discussing the version control.
 
 # Individual Progress Report
 
