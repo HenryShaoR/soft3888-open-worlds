@@ -115,6 +115,25 @@ body [class*="_editorRoot"],
   background-color: rgba(141, 116, 255, 0.2) !important;
 }
 
+.mdxeditor .sp-wrapper {
+  background-color: #0e121b;
+}
+
+.mdxeditor .sp-layout {
+  background-color: #0e121b;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Readonly display mode: remove borders and paddings so it renders cleanly */
+.mdxeditor-readOnly .mdxeditor {
+  background: transparent;
+  border: none;
+}
+
+.mdxeditor-readOnly .mdxeditor .mdxeditor-root-contenteditable {
+  padding: 0;
+}
+
 /* Inline code styling */
 .mdxeditor code {
   font-size: 1em !important;

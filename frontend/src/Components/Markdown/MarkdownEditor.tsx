@@ -17,6 +17,7 @@ import {
   toolbarPlugin,
   UndoRedo,
   BoldItalicUnderlineToggles,
+  StrikeThroughSupSubToggles,
   CodeToggle,
   ListsToggle,
   BlockTypeSelect,
@@ -48,8 +49,6 @@ export interface RichMarkdownEditorProps {
 const ALL_LANGUAGES = {
   js: "JavaScript",
   ts: "TypeScript",
-  tsx: "TypeScript (React)",
-  jsx: "JavaScript (React)",
   css: "CSS",
   html: "HTML",
   python: "Python",
@@ -141,17 +140,15 @@ function FullscreenButton({
   onToggle: () => void;
 }) {
   return (
-    <div className="ml-auto flex items-center gap-1 pl-2">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8c90a2] hover:bg-white/[0.08] hover:text-white transition cursor-pointer"
-        title={isFullscreen ? "Exit Fullscreen (Esc)" : "Toggle Fullscreen"}
-        aria-label="Toggle Fullscreen"
-      >
-        {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={onToggle}
+      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8c90a2] hover:bg-white/[0.08] hover:text-white transition cursor-pointer"
+      title={isFullscreen ? "Exit Fullscreen (Esc)" : "Toggle Fullscreen"}
+      aria-label="Toggle Fullscreen"
+    >
+      {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+    </button>
   );
 }
 
@@ -192,12 +189,12 @@ function EditableMDXEditor({
     if (!isFullscreen) {
       setIsFullscreen(true);
       if (document.fullscreenEnabled && !document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+        document.documentElement.requestFullscreen().catch(() => { });
       }
     } else {
       setIsFullscreen(false);
       if (document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       }
     }
   };
@@ -224,7 +221,7 @@ function EditableMDXEditor({
         e.stopPropagation();
         setIsFullscreen(false);
         if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
+          document.exitFullscreen().catch(() => { });
         }
       }
     };
@@ -262,10 +259,12 @@ function EditableMDXEditor({
       diffSourcePlugin({ viewMode: "rich-text" }),
       toolbarPlugin({
         toolbarContents: () => (
-          <DiffSourceToggleWrapper options={["rich-text", "source"]}>
+          <>
+            <DiffSourceToggleWrapper options={["rich-text", "source"]}>
             <UndoRedo />
             <Separator />
             <BoldItalicUnderlineToggles />
+            <StrikeThroughSupSubToggles options={["Strikethrough"]} />
             <CodeToggle />
             <Separator />
             <ListsToggle />
@@ -277,8 +276,10 @@ function EditableMDXEditor({
             <InsertTable />
             <InsertThematicBreak />
             <InsertCodeBlock />
+            </DiffSourceToggleWrapper>
+            <Separator />
             <FullscreenButton isFullscreen={isFullscreen} onToggle={handleToggleFullscreen} />
-          </DiffSourceToggleWrapper>
+          </>
         ),
       }),
     ],
@@ -289,11 +290,10 @@ function EditableMDXEditor({
   const editorElement = (
     <div
       ref={containerRef}
-      className={`dark-theme dark-editor flex flex-col bg-[#0b0e16] transition-all duration-200 ${
-        isFullscreen
-          ? "fixed inset-0 z-[60] h-screen w-screen rounded-none border-0 overflow-hidden shadow-2xl"
-          : `relative rounded-2xl border border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:ring-2 focus-within:ring-[#8d74ff]/20 ${className}`
-      }`.trim()}
+      className={`dark-theme dark-editor flex flex-col bg-[#0b0e16] transition-all duration-200 ${isFullscreen
+        ? "fixed inset-0 z-[60] h-screen w-screen rounded-none border-0 overflow-hidden shadow-2xl"
+        : `relative rounded-2xl border border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:ring-2 focus-within:ring-[#8d74ff]/20 ${className}`
+        }`.trim()}
     >
       {/* Editor Content Area */}
       <div
@@ -307,9 +307,8 @@ function EditableMDXEditor({
           readOnly={isReadOnly}
           placeholder={placeholder}
           plugins={editablePlugins}
-          contentEditableClassName={`p-5 prose prose-invert max-w-none text-sm leading-relaxed text-[#efedf4] ${
-            isFullscreen ? "max-w-5xl mx-auto p-8 text-base" : ""
-          } ${contentEditableClassName}`.trim()}
+          contentEditableClassName={`p-5 prose prose-invert max-w-none text-sm leading-relaxed text-[#efedf4] ${isFullscreen ? "max-w-5xl mx-auto p-8 text-base" : ""
+            } ${contentEditableClassName}`.trim()}
           className="dark-theme"
         />
       </div>
