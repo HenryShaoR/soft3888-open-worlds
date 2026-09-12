@@ -154,6 +154,23 @@ function SearchResults({ criteria, setSubtitle }: { criteria: SearchCriteria, se
     return () => controller.abort();
   }, [query, attempt]);
 
+  useEffect(() => {
+    if (state.status === "ready") {
+      if (state.worlds.length > 0) {
+        setSubtitle(
+          `${state.worlds.length} ${state.worlds.length === 1 ? "world" : "worlds"} on this page${state.hasMore ? " · More results available" : ""
+          }`,
+        );
+      } else {
+        setSubtitle(criteria.page > 1 ? "No more results on this page" : "No matching worlds");
+      }
+    } else if (state.status === "loading") {
+      setSubtitle("Loading worlds...");
+    } else if (state.status === "error") {
+      setSubtitle(state.message);
+    }
+  }, [state, criteria.page, setSubtitle]);
+
   const pageLink = (page: number) => `/search?${createSearchParams({ ...criteria, page })}`;
 
   if (state.status === "loading") return <SearchLoading />;
@@ -176,8 +193,6 @@ function SearchResults({ criteria, setSubtitle }: { criteria: SearchCriteria, se
       </Link>
     </SearchMessage>
   );
-
-  setSubtitle(`${state.worlds.length} ${state.worlds.length === 1 ? "world" : "worlds"} on this page${state.hasMore ? " · More results available" : ""}`);
 
   return (
     <>
