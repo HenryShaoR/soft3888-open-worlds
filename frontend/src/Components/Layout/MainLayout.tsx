@@ -81,11 +81,13 @@ export default function MainLayout({
       update_world: worldId ? `/worlds/${worldId}/edit` : null,
       patch_entity: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
       update_entity: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
+      relation_creation: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
+      relation_update: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
     };
     const destination = destinations[proposal.function as keyof typeof destinations];
     if (!destination) throw new Error("Open or save the relevant world or entity first, then apply this change.");
     navigate(destination, { state: { aiChange: {
-      proposal: proposal.operation === "create" ? { ...proposal, base: null } : proposal,
+      proposal: proposal.target !== "relation" && proposal.operation === "create" ? { ...proposal, base: null } : proposal,
       mode,
     } } });
   };

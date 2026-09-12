@@ -101,6 +101,74 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("fake-secret-for-unit-tests", body["error"])
         return body["error"]
 
+    def add_relationship_context(self):
+        self.payload["context"]["world"]["id"] = "1"
+        self.payload["context"]["entity"]["id"] = "10"
+        self.payload["context"]["relation"] = {
+            "world_id": "1", "entity_id": "10",
+            "entities": [{"id": 20, "name": "Archive", "entity_type": "location"}],
+            "relations": [{"key": "existing-5", "relation_id": 5, "other_entity_id": 20,
+                           "relation_type": "guards", "directed": True, "direction": "outgoing", "color": "#123abc"}],
+        }
+
+    async def test_relationship_tools_receive_current_context_and_return_reviewable_proposals(self):
+        self.add_relationship_context()
+        for function, arguments in (("relation_creation", {"other_entity_id": 20, "relation_type": "lives"}),
+                                    ("relation_update", {"relation_key": "existing-5", "relation_type": "guard"})):
+            with self.subTest(function=function):
+                self.payload["prompt"] = "Revise the keeper's connection to the Archive"
+                self.mock_provider(provider_response(text="", calls=[{"name": function, "args": arguments}]))
+                result = await ai.chat(request=request_for(self.payload))
+                proposal = result["proposals"][0]
+                self.assertEqual(proposal["function"], function)
+                self.assertEqual(proposal["target"], "relation")
+                self.assertEqual(proposal["base"]["entity_id"], "10")
+                body = json.loads(self.urlopen.call_args.args[0].data)
+                self.assertEqual(len(body["tools"][0]["functionDeclarations"]), 8)
+                self.assertEqual(json.loads(body["contents"][-1]["parts"][0]["text"])["context"], self.payload["context"])
+                self.assertIn("relation_creation", body["systemInstruction"]["parts"][0]["text"])
+                self.assertIn("relation_update", body["systemInstruction"]["parts"][0]["text"])
+
+    async def test_invalid_relationship_context_rejected_before_provider(self):
+        for fields in ({"world_id": "2"}, {"entity_id": "11"}, {"relations": "invalid"},
+                       {"entities": [{"id": 0, "name": "Invalid", "entity_type": "character"}]}):
+            self.add_relationship_context()
+            self.payload["context"]["relation"].update(fields)
+            self.assert_error(await ai.chat(request=request_for(self.payload)), 400)
+        self.urlopen.assert_not_called()
+
+    async def test_relationship_tool_failures_are_actionable_errors(self):
+        self.add_relationship_context()
+        for name, arguments, status in (("relation_creation", {"other_entity_id": 999, "relation_type": "ally"}, 422),
+                                        ("relation_update", {"relation_key": "missing", "directed": False}, 422),
+                                        ("relation_update", {"relation_key": "existing-5", "color": "red"}, 502)):
+            self.mock_provider(provider_response(text="", calls=[{"name": name, "args": arguments}]))
+            self.assert_error(await ai.chat(request=request_for(self.payload)), status)
+
+    async def test_create_entity_includes_reviewable_relationships_and_short_label_instructions(self):
+        self.add_relationship_context()
+        self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": {
+            **ENTITY_FIELDS, "relations": [{"other_entity_id": 20, "relation_type": "owns", "directed": True}],
+        }}]))
+        result = await ai.chat(request=request_for(self.payload))
+        self.assertEqual(len(result["proposals"]), 1)
+        self.assertEqual(result["proposals"][0]["relationships"][0]["arguments"]["relation_type"], "owns")
+        body = json.loads(self.urlopen.call_args.args[0].data)
+        prompt = body["systemInstruction"]["parts"][0]["text"]
+        self.assertIn("at most 5 LETTERS", prompt)
+        self.assertIn("reviewed together", prompt)
+
+    async def test_world_only_context_can_create_an_entity_with_relationships(self):
+        self.add_relationship_context()
+        del self.payload["context"]["entity"]
+        del self.payload["context"]["relation"]["entity_id"]
+        self.payload["context"]["relation"]["relations"] = []
+        self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": {
+            **ENTITY_FIELDS, "relations": [{"other_entity_id": 20, "relation_type": "owns"}],
+        }}]))
+        result = await ai.chat(request=request_for(self.payload))
+        self.assertEqual(result["proposals"][0]["relationships"][0]["base"]["world_id"], "1")
+
     async def test_missing_or_invalid_session_never_calls_provider(self):
         result = await ai.chat(request=request_for(self.payload, cookie=False))
         self.assert_error(result, 401)

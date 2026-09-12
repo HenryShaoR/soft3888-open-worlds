@@ -21,6 +21,25 @@ export const ENTITY_TYPE_LABELS: Record<PresetEntityType, string> = {
 export const MAX_ENTITY_IMAGES = 10;
 export const MAX_ENTITY_TYPE_LENGTH = 40;
 
+/** Read all active entity choices from one world/version, with a shared deadline. */
+export async function fetchWorldEntities(apiUrl: string, worldId: string, signal: AbortSignal, version?: string): Promise<ApiEntity[]> {
+  const entities: ApiEntity[] = [];
+  let snapshot = version;
+  while (entities.length <= 10000) {
+    const query = new URLSearchParams({ limit: "200", offset: String(entities.length) });
+    if (snapshot) query.set("version", snapshot);
+    const response = await fetch(`${apiUrl}/worlds/${encodeURIComponent(worldId)}/entities?${query}`, { credentials: "include", signal });
+    if (!response.ok) throw new Error("Could not load this world's entity choices.");
+    const data = await response.json();
+    if (!Array.isArray(data.entities)) throw new Error("Invalid entity choices.");
+    snapshot ??= data.version == null ? undefined : String(data.version);
+    entities.push(...data.entities);
+    if (entities.length > 10000) break;
+    if (data.entities.length < 200) return entities;
+  }
+  throw new Error("This world has too many entities to load for relationship suggestions.");
+}
+
 export function normaliseEntityType(value: string): string {
   return value.trim().split(/\s+/).join(" ").toLowerCase();
 }

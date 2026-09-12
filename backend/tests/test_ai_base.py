@@ -37,6 +37,200 @@ class AIBaseTest(unittest.TestCase):
                        "description": "## History\nOld keeper.\n\n## Role\nProtects books."}
         self.context = {"world": self.world, "entity": self.entity}
 
+    def relation_context(self):
+        return {"world": {**self.world, "id": "1"}, "entity": {**self.entity, "id": "10"}, "relation": {
+            "world_id": "1", "entity_id": "10",
+            "entities": [{"id": 20, "name": "Moon Archive", "entity_type": "location"},
+                         {"id": 30, "name": "Rival", "entity_type": "character"}],
+            "relations": [{"key": "existing-5", "relation_id": 5, "other_entity_id": 20,
+                           "relation_type": "guards", "directed": True, "direction": "incoming", "color": "#123abc"}],
+        }}
+
+    def test_relation_creation_uses_current_entity_and_defaults_without_mutating_context(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        proposal = self.provider.dispatch_function({"name": "relation_creation", "args": {
+            "other_entity_id": 30, "relation_type": "ally",
+        }}, context)
+        self.assertEqual(proposal["target"], "relation")
+        self.assertEqual(proposal["operation"], "create")
+        self.assertEqual(proposal["arguments"], {"other_entity_id": 30, "relation_type": "ally", "directed": False,
+                                                   "direction": "outgoing", "color": "#8d74ff"})
+        self.assertEqual(proposal["base"], {"world_id": "1", "entity_id": "10", "relation": None})
+        self.assertIn("Keeper ↔ Rival", proposal["content"])
+        self.assertEqual(context, before)
+
+    def test_relation_creation_supports_unsaved_entities_and_incoming_direction(self):
+        context = self.relation_context()
+        del context["entity"]["id"]
+        del context["relation"]["entity_id"]
+        context["relation"]["relations"] = []
+        result = self.provider.relation_creation({"other_entity_id": 20, "relation_type": "home",
+            "directed": True, "direction": "incoming", "color": "#ABCDEF"}, context)
+        self.assertIn("Moon Archive → Keeper", result["content"])
+        self.assertNotIn("entity_id", result["base"])
+
+    def test_relation_creation_rejects_missing_self_unknown_cross_world_and_duplicate_targets(self):
+        context = self.relation_context()
+        for other in (10, 999, True, -1, 20.0, "30", None, [], 9007199254740992):
+            with self.subTest(other=other):
+                self.assert_ai_error(lambda: self.provider.relation_creation({"other_entity_id": other, "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0]["relation_type"] = "guard"
+        self.assert_ai_error(lambda: self.provider.relation_creation({"other_entity_id": 20, "relation_type": "guard",
+            "directed": True, "direction": "incoming", "color": "#123ABC"}, context), 422)
+        context["relation"]["world_id"] = "2"
+        self.assert_ai_error(lambda: self.provider.relation_creation({"other_entity_id": 30, "relation_type": "ally"}, context), 422)
+        self.assert_ai_error(lambda: self.provider.relation_creation({}, self.context), 422)
+
+    def test_relation_update_preserves_endpoints_direction_and_omitted_fields(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        result = self.provider.dispatch_function({"name": "relation_update", "args": {
+            "relation_key": "existing-5", "relation_type": "hosts",
+        }}, context)
+        self.assertEqual(result["arguments"], {"relation_key": "existing-5", "relation_type": "hosts"})
+        self.assertEqual(result["base"]["relation"], context["relation"]["relations"][0])
+        self.assertIn("Moon Archive → Keeper", result["content"])
+        self.assertIn("hosts", result["content"])
+        self.assertIn("#123abc", result["content"])
+        self.assertEqual(context, before)
+        result["base"]["relation"]["relation_type"] = "changed externally"
+        self.assertEqual(context, before)
+
+    def test_relation_update_can_revise_an_unsaved_relationship(self):
+        context = self.relation_context()
+        relation = context["relation"]["relations"][0]
+        del relation["relation_id"]
+        relation["key"] = "draft-uuid"
+        result = self.provider.relation_update({"relation_key": "draft-uuid", "directed": False, "color": "#000000"}, context)
+        self.assertIn("↔", result["content"])
+        self.assertEqual(result["base"]["relation"]["key"], "draft-uuid")
+
+    def test_relation_update_rejects_unknown_removed_and_incomplete_relationships(self):
+        context = self.relation_context()
+        self.assert_ai_error(lambda: self.provider.relation_update({"relation_key": "missing", "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0]["other_entity_id"] = None
+        self.assert_ai_error(lambda: self.provider.relation_update({"relation_key": "existing-5", "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0]["other_entity_id"] = 999
+        self.assert_ai_error(lambda: self.provider.relation_update({"relation_key": "existing-5", "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0].update(other_entity_id=20, relation_type="")
+        self.assert_ai_error(lambda: self.provider.relation_update({"relation_key": "existing-5", "directed": False}, context), 422)
+        self.provider.relation_update({"relation_key": "existing-5", "relation_type": "ally"}, context)
+
+    def test_relation_tools_reject_malformed_arguments_and_immutable_fields(self):
+        context = self.relation_context()
+        for fields in ({"relation_type": ""}, {"relation_type": "x" * 81}, {"relation_type": "two\nlines"},
+                       {"relation_type": 3}, {"directed": "false"}, {"color": "red"}, {"color": 123},
+                       {"entity_id": 30}, {"relation_id": 99}):
+            for tool, identifier in ((self.provider.relation_creation, {"other_entity_id": 30, "relation_type": "ally"}),
+                                     (self.provider.relation_update, {"relation_key": "existing-5"})):
+                with self.subTest(fields=fields, tool=tool.__name__):
+                    self.assert_ai_error(lambda: tool({**identifier, **fields}, context))
+        for args in ({}, None, [], {"relation_key": "existing-5"}, {"relation_key": [], "directed": False},
+                     {"relation_key": "existing-5", "direction": "outgoing"},
+                     {"relation_key": "existing-5", "other_entity_id": 30}):
+            with self.subTest(args=args):
+                self.assert_ai_error(lambda: self.provider.relation_update(args, context))
+
+    def test_relation_count_limit_allows_updates_but_not_creation(self):
+        context = self.relation_context()
+        template = context["relation"]["relations"][0]
+        context["relation"]["relations"] = [{**template, "key": f"existing-{i}", "relation_id": i} for i in range(1, 51)]
+        self.assert_ai_error(lambda: self.provider.relation_creation({"other_entity_id": 30, "relation_type": "ally"}, context), 422)
+        self.provider.relation_update({"relation_key": "existing-5", "relation_type": "x" * 5}, context)
+
+    def test_relation_context_rejects_malformed_or_duplicate_identifiers(self):
+        for update in ({"entities": {}}, {"relations": {}}, {"world_id": "2"}, {"entity_id": "11"}, {"unexpected": True},
+                       {"entities": [{"id": True, "name": "A", "entity_type": "character"}]},
+                       {"entities": [{"id": 10, "name": "Self", "entity_type": "character"}]}):
+            context = self.relation_context()
+            context["relation"].update(update)
+            with self.subTest(update=update):
+                self.assert_ai_error(lambda: self.provider.validate_relation_context(context["relation"], context), 400)
+        for collection in ("entities", "relations"):
+            context = self.relation_context()
+            context["relation"][collection].append(copy.deepcopy(context["relation"][collection][0]))
+            self.assert_ai_error(lambda: self.provider.validate_relation_context(context["relation"], context), 400)
+
+    def test_relation_response_forwards_latest_drafts_and_full_lore(self):
+        context = self.relation_context()
+        context["entity"]["description"] = "Latest unsaved keeper lore"
+        self.provider.response = AIResponse(function_calls=[{"name": "relation_update", "args": {"relation_key": "existing-5", "directed": False}}])
+        result = self.provider.respond("Make the relationship mutual", context, system_prompt="System", history=[])
+        self.assertEqual(result["proposals"][0]["function"], "relation_update")
+        self.assertEqual(self.provider.requests[-1]["context"], context)
+        self.assertEqual(json.loads(self.provider.prepare_prompt("Query", context)[0]["text"])["context"], context)
+
+    def test_create_entity_bundles_relationships_on_new_entity_not_current_saved_entity(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        result = self.provider.create_entity({**self.entity, "name": "Newcomer", "relations": [
+            {"other_entity_id": 20, "relation_type": "owns", "directed": True},
+            {"other_entity_id": 10, "relation_type": "ally"},
+        ]}, context)
+        self.assertNotIn("relations", result["arguments"])
+        self.assertEqual(len(result["relationships"]), 2)
+        self.assertIn("Newcomer → Moon Archive", result["content"])
+        self.assertIn("Newcomer ↔ Keeper", result["content"])
+        for child in result["relationships"]:
+            self.assertEqual(child["base"], {"world_id": "1", "relation": None})
+        self.assertEqual(context, before)
+
+    def test_create_entity_can_use_world_page_choices_without_a_current_entity(self):
+        context = self.relation_context()
+        del context["entity"]
+        del context["relation"]["entity_id"]
+        context["relation"]["relations"] = []
+        result = self.provider.create_entity({**self.entity, "relations": [{"other_entity_id": 20, "relation_type": "rules"}]}, context)
+        self.assertEqual(result["relationships"][0]["arguments"]["relation_type"], "rules")
+        self.assert_ai_error(lambda: self.provider.relation_creation({"other_entity_id": 20, "relation_type": "rules"}, context), 422)
+
+    def test_create_entity_requires_relationships_if_targets_exist_but_allows_empty_world(self):
+        context = self.relation_context()
+        for fields in (self.entity, {**self.entity, "relations": []}):
+            self.assert_ai_error(lambda: self.provider.create_entity(fields, context))
+        context["relation"]["entities"] = []
+        context["relation"]["relations"] = []
+        del context["entity"]["id"]
+        del context["relation"]["entity_id"]
+        self.assertNotIn("relationships", self.provider.create_entity({**self.entity, "relations": []}, context))
+        del context["relation"]
+        self.assert_ai_error(lambda: self.provider.create_entity(self.entity, context), 422)
+
+    def test_create_entity_rejects_invalid_duplicate_or_unavailable_bundled_relationships(self):
+        context = self.relation_context()
+        for relations, status in ((None, 502), ({}, 502), ([{}] * 51, 502),
+            ([{"other_entity_id": 999, "relation_type": "ally"}], 422),
+            ([{"other_entity_id": 20, "relation_type": "guards"}], 502),
+            ([{"other_entity_id": 20, "relation_type": "ally"}] * 2, 422)):
+            with self.subTest(relations=relations):
+                self.assert_ai_error(lambda: self.provider.create_entity({**self.entity, "relations": relations}, context), status)
+
+    def test_ai_relationship_labels_are_at_most_five_letters_and_preserve_legacy_context(self):
+        context = self.relation_context()
+        for label in ("rival", "ally", "owns", "A", "同盟"):
+            self.provider.relation_creation({"other_entity_id": 30, "relation_type": label}, context)
+        for label in ("allies", "ally of", "a b", "a-b", "123", "", "ally "):
+            with self.subTest(label=label):
+                self.assert_ai_error(lambda: self.provider.relation_creation({"other_entity_id": 30, "relation_type": label}, context))
+                self.assert_ai_error(lambda: self.provider.relation_update({"relation_key": "existing-5", "relation_type": label}, context))
+        context["relation"]["relations"][0]["relation_type"] = "long legacy label"
+        self.provider.validate_relation_context(context["relation"], context)
+        result = self.provider.relation_update({"relation_key": "existing-5", "color": "#ffffff"}, context)
+        self.assertIn("long legacy label", result["content"])
+
+    def test_create_entity_schema_requires_relationships_and_documents_label_limit(self):
+        schema = next(item["parameters"] for item in self.provider.function_declarations if item["name"] == "create_entity")
+        self.assertIn("relations", schema["required"])
+        fields = schema["properties"]["relations"]["items"]
+        self.assertEqual(fields["required"], ["other_entity_id", "relation_type"])
+        self.assertIn("5 letters", fields["properties"]["relation_type"]["description"])
+
+    def test_separate_creation_calls_cannot_attach_new_entity_relationships_to_old_entity(self):
+        self.provider.response = AIResponse(function_calls=[{"name": "create_entity", "args": self.entity},
+            {"name": "relation_creation", "args": {"other_entity_id": 20, "relation_type": "ally"}}])
+        self.assert_ai_error(lambda: self.provider.respond("Create an ally", self.relation_context(), system_prompt="System", history=[]))
+
     def assert_ai_error(self, operation, status=502):
         with self.assertRaises(AIError) as caught:
             operation()
@@ -64,11 +258,18 @@ class AIBaseTest(unittest.TestCase):
     def test_function_declarations_match_callable_handlers_and_required_fields(self):
         declarations = self.provider.function_declarations
         self.assertEqual({item["name"] for item in declarations}, set(self.provider.function_handlers))
-        self.assertEqual(len(declarations), 6)
+        self.assertEqual(len(declarations), 8)
         for declaration in declarations:
+            if declaration["name"].startswith("relation_"):
+                required = ["other_entity_id", "relation_type"] if declaration["name"] == "relation_creation" else ["relation_key"]
+                self.assertEqual(declaration["parameters"]["required"], required)
+                self.assertTrue(callable(self.provider.function_handlers[declaration["name"]]))
+                continue
             operation, target = declaration["name"].split("_")
             schema = declaration["parameters"]
             expected = {"section", "replacement_section"} if operation == "patch" else set(self.context[target])
+            if declaration["name"] == "create_entity":
+                expected.add("relations")
             self.assertEqual(set(schema["properties"]), expected)
             self.assertEqual(set(schema.get("required", [])), set() if operation == "update" else expected)
             self.assertTrue(callable(self.provider.function_handlers[declaration["name"]]))

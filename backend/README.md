@@ -6,7 +6,7 @@ docker run -p 8000:8000 backend
 
 AI providers use the Strategy pattern. `ai/ai.py` defines the abstract `ai`
 class with provider methods `generate` and `extract_response`;
-`ai/Gemini.py` implements both. The base class also owns the six concrete tool
+`ai/Gemini.py` implements both. The base class also owns the eight concrete tool
 methods, document validation, proposal formatting, and `respond` orchestration.
 `function_declarations` provides fresh schemas for each request, while
 `function_handlers` dispatches to bound instance methods so subclasses can
@@ -44,7 +44,7 @@ Context may contain `world`, `entity`, both, or neither. An entity document uses
 `name`, `entity_type`, `tags`, `description`, and optional `id`. Every request
 sends the latest full description, including World Lore & Codex when available.
 The shared `ai.prepare_prompt` includes this context in every user message for
-normal queries and all six functions. In particular, `update_entity` receives the
+normal queries and all eight functions. In particular, `update_entity` receives the
 complete current entity description and is instructed to revise it while keeping
 established details unless the user requests otherwise.
 Both patch functions use that current editor content, including unsaved edits,
@@ -53,7 +53,8 @@ precedence over older descriptions in conversation history. Entity patches also
 receive the current world lore when available; context is not repeated in replies.
 History contains up to 12 `{role: "user" | "assistant", content: string}` entries.
 
-The `ai` base class declares six functions for Gemini to choose in `AUTO` mode:
+The `ai` base class declares eight functions for Gemini to choose in `AUTO` mode
+(at most six calls in a single response):
 
 | Function | Arguments |
 | --- | --- |
@@ -62,6 +63,27 @@ The `ai` base class declares six functions for Gemini to choose in `AUTO` mode:
 | `patch_world`, `patch_entity` | `section`, `replacement_section` |
 | `update_world` | Only changed world fields |
 | `update_entity` | Only changed entity fields |
+| `relation_creation` | `other_entity_id`, `relation_type`; optional `directed`, `direction` (`outgoing`/`incoming`), `color` (`#RRGGBB`) |
+| `relation_update` | `relation_key`; only changed `relation_type`, `directed`, or `color` |
+
+Entity detail and editor pages also provide `context.relation`: `world_id`, optional
+`entity_id` (absent for new entities), `entities` with the other active same-world
+entity IDs/names/types, and `relations` with the current saved and unsaved edge
+drafts. Each edge has a stable `key`, optional `relation_id`, `other_entity_id`,
+`relation_type`, `directed`, `direction`, and hex `color`. The eligible entity list
+is paginated using a fixed world version and a five-second loading deadline.
+The AI receives this context alongside the full current entity and world lore.
+It must choose IDs/keys from that context or ask for clarification.
+
+Relationship proposals use `target: "relation"` and `operation: "create"` or
+`"update"`. Their `base` identifies the world, current entity, and original edge
+for stale-change checks. Accept adds a new edge or updates the selected edge;
+Append retains the original and adds a separate proposed edge. Both actions
+update the entity form's relationship drafts, including for unsaved entities.
+Saving the form persists them in the existing entity transaction, with server
+checks for edit permission, active same-world endpoints, and versioning. Updates
+preserve endpoints and direction; `directed` can switch between mutual/directed.
+Unknown targets, self-links, stale updates, and identical new edges are rejected.
 
 A patch's `section` is the exact original Markdown section (heading and body),
 which must occur exactly once in the current description. Its replacement is
@@ -75,7 +97,7 @@ Markdown answer with no change controls. Unknown or malformed calls are rejected
 
 Responses are `{response: string, proposals: []}`. Each proposal contains
 `function`, `target`, `operation`, `arguments`, formatted Markdown `content`, and
-its original document `base`. The chatbot displays world creation fields in
+its original document or relationship `base`. The chatbot displays world creation fields in
 Title / Genre / Tags / Description order; patches display only updated content.
 
 Every proposal has **Accept this change** and **Append this change** buttons.
@@ -108,7 +130,7 @@ Backend test coverage is organized by responsibility:
 
 | Backend file | Tests | Main checks |
 | --- | --- | --- |
-| `ai/ai.py` | `tests/test_ai_base.py` | Abstract contract, schemas, field boundaries, all six tools, proposal formatting, section preservation, complete prompt context, and response dispatch |
+| `ai/ai.py` | `tests/test_ai_base.py` | Abstract contract, schemas, field boundaries, all eight tools, relationship validation, proposal formatting, section preservation, complete prompt context, and response dispatch |
 | `ai/Gemini.py` | `tests/test_gemini.py` | Standard `.env` loading, environment precedence, credentials, request payloads, five-second network timeout, provider errors, and text/function response parsing |
 | `ai/routes.py` | `tests/test_ai.py` | Authentication, request validation, current context, normal replies, all tool routes, service/body deadlines, retries, concurrent requests, and ASGI integration |
 | `database/database.py` (connection-pool fix) | `tests/test_database_pool.py` | Replacing stale connections, preserving transaction mode, and avoiding retries of application writes |

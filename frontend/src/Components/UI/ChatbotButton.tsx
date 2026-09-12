@@ -14,7 +14,7 @@ const SUGGESTED_PROMPTS = [
 
 export interface ChatbotButtonProps {
   context?: AIContext;
-  handlers?: Partial<Record<AITarget, (proposal: AIProposal, mode: ApplyMode) => void>>;
+  handlers?: Partial<Record<AITarget | "relation", (proposal: AIProposal, mode: ApplyMode) => void>>;
   onApply?: (proposal: AIProposal, mode: ApplyMode) => void;
 }
 
@@ -156,7 +156,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   const applyChange = (message: ChatMessage, mode: ApplyMode) => {
     if (!message.proposal || message.applied) return;
     try {
-      const createAnother = message.proposal.operation === "create" && props.context?.[message.proposal.target]?.id;
+      const createAnother = message.proposal.target !== "relation" && message.proposal.operation === "create" && props.context?.[message.proposal.target]?.id;
       const handler = createAnother ? props.onApply : props.handlers?.[message.proposal.target] ?? props.onApply;
       if (!handler) throw new Error("Open a creation or edit form to apply this change.");
       handler(message.proposal, mode);
@@ -226,7 +226,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                 How can I help you build your world?
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#9599a6]">
-                Ask a question, create a world or entity, or update part of your lore.
+                Ask a question, develop your lore, or create and update entity relationships.
               </p>
               <div className="mt-5 flex flex-col gap-2">
                 {SUGGESTED_PROMPTS.map((suggestion) => (
@@ -263,6 +263,9 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                   )}
                   {message.proposal && (
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                      {message.proposal.target === "relation" && message.proposal.operation === "update" && (
+                        <p className="w-full text-xs text-[#9599a6]">Accept updates this relationship. Append keeps it and adds a separate relationship.</p>
+                      )}
                       <button type="button" disabled={Boolean(message.applied) || isSubmitting}
                         onClick={() => applyChange(message, "accept")}
                         className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
