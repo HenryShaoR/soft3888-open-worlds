@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Modal } from "../UI/Modal";
-import { Button } from "../UI/Button";
+import { Modal } from "../UI/Modal.tsx";
+import { Button } from "../UI/Button.tsx";
 import { BookOpen, PlusCircle } from "lucide-react";
-import { MarkdownPreview } from "./MarkdownPreview";
-import { LORE_TEMPLATES, type LoreTemplate } from "./markdownTemplates";
+import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
+import { LORE_TEMPLATES, type LoreTemplate } from "./markdownTemplates.tsx";
 
 export interface TemplateSelectorModalProps {
   isOpen: boolean;
@@ -91,7 +91,7 @@ export function TemplateSelectorModal({
             2. Template Preview
           </label>
           <div className="max-h-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#090c13] p-4 text-xs">
-            <MarkdownPreview content={selectedTemplate.content} />
+            <MarkdownEditor value={selectedTemplate.content} readOnly minHeight="120px" />
           </div>
         </div>
 

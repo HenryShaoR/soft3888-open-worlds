@@ -27,7 +27,7 @@ import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
 import { ActionMenu } from "../Components/UI/ActionMenu";
-import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
+import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
 import { EntityKnowledgeGraph } from "../Components/World/EntityKnowledgeGraph";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
@@ -657,7 +657,7 @@ function EntityDetails() {
               <section id="wiki-description" aria-label="Codex Lore" className="scroll-mt-24 space-y-4">
                 <div ref={articleRef} className="prose prose-invert max-w-none text-[#d6d2e6] [&_h1]:scroll-mt-24 [&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24">
                   {entity.description && entity.description.trim() ? (
-                    <MarkdownPreview content={entity.description} />
+                    <MarkdownEditor value={entity.description} readOnly />
                   ) : (
                     <p className="text-sm italic text-[#757a8a]">
                       No codex story or backstory has been written for this entity yet.

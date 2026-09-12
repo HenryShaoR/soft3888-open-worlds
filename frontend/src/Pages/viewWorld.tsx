@@ -30,7 +30,7 @@ import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
 import { ActionMenu } from "../Components/UI/ActionMenu";
-import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
+import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
 import { WorldKnowledgeGraph } from "../Components/World/WorldKnowledgeGraph";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
@@ -784,7 +784,7 @@ export default function ViewWorldPage() {
               <section aria-label="Realm Chronicle & Lore">
                 <div className="prose prose-invert max-w-none text-[#d6d2e6]">
                   {world.description ? (
-                    <MarkdownPreview content={world.description} />
+                    <MarkdownEditor value={world.description} readOnly />
                   ) : (
                     <p className="text-sm italic text-[#757a8a]">
                       No lore has been written for this realm yet.

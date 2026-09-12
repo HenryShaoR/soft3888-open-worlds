@@ -2,7 +2,7 @@ import { useState } from "react";
 import { GitBranch, ChevronDown, AlertCircle, Sparkles, RefreshCw } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { FormField } from "../Form/FormField";
-import { RichMarkdownEditor } from "../Markdown/RichMarkdownEditor";
+import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 
 export interface VersionControlCardProps {
   currentVersionName?: string;
@@ -224,11 +224,10 @@ export function VersionControlCard({
                   : ""
               }
             >
-              <RichMarkdownEditor
+              <MarkdownEditor
                 value={versionNotes}
                 onChange={(newMd) => onVersionNotesChange(newMd)}
                 disabled={!hasContentChanges}
-                showTemplates={false}
                 placeholder="List key updates, lore additions, or balance changes..."
                 minHeight="120px"
               />
