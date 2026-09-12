@@ -30,6 +30,7 @@ import { useAuth, useToast } from "../Context";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
+import { ActionMenu } from "../Components/UI/ActionMenu";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
 import { WorldKnowledgeGraph } from "../Components/World/WorldKnowledgeGraph";
@@ -143,7 +144,6 @@ export default function ViewWorldPage() {
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
-  const [isCopied, setIsCopied] = useState(false);
 
   // Entities state
   const [entities, setEntities] = useState<ApiEntity[]>([]);
@@ -346,9 +346,7 @@ export default function ViewWorldPage() {
           shareUrl.searchParams.set("version", version);
         }
         await navigator.clipboard.writeText(shareUrl.toString());
-        setIsCopied(true);
         showToast("World link copied to clipboard!", "success");
-        setTimeout(() => setIsCopied(false), 2500);
       } else {
         showToast(`World link: ${shareUrl}`, "info");
       }
@@ -622,7 +620,7 @@ export default function ViewWorldPage() {
               <span>Explore Realms</span>
             </Link>
 
-            {/* Action Buttons: Like, Share, Edit, Delete */}
+            {/* Action Buttons: Like, Action Menu */}
             <div className="flex items-center gap-2">
               {/* Like Button */}
               <button
@@ -641,53 +639,44 @@ export default function ViewWorldPage() {
                 <span>{likeCount}</span>
               </button>
 
-              {/* Share Button */}
-              <button
-                type="button"
-                onClick={() => handleShare()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.08] hover:text-white transition-all cursor-pointer"
-                title="Share realm link"
-              >
-                {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5" />}
-                <span>{isCopied ? "Copied!" : "Share"}</span>
-              </button>
-
-              {/* Owner Access Management */}
-              {isCreator && (
-                <button
-                  type="button"
-                  onClick={() => setIsAccessModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#31b9c8]/40 bg-[#31b9c8]/20 px-3.5 py-1.5 text-xs font-semibold text-[#9be8f2] backdrop-blur-md hover:bg-[#31b9c8]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(49,185,200,0.2)]"
-                  title="Manage collaborators and viewers"
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  <span>Manage Access</span>
-                </button>
-              )}
-
-              {/* Edit World (Owner & Collaborator) */}
-              {canEditWorld && (
-                <button
-                  type="button"
-                  onClick={handleEditWorld}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#8d74ff]/40 bg-[#8d74ff]/20 px-3.5 py-1.5 text-xs font-semibold text-[#d4c7ff] backdrop-blur-md hover:bg-[#8d74ff]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(141,116,255,0.2)]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  <span>Edit World</span>
-                </button>
-              )}
-
-              {/* Delete World (Owner only) */}
-              {isCreator && (
-                <button
-                  type="button"
-                  onClick={handleOpenDeleteModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 p-1.5 text-xs font-semibold text-red-300 backdrop-blur-md hover:bg-red-500/20 hover:text-red-100 transition-all cursor-pointer"
-                  title="Delete realm"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
+              {/* Action Menu: Share, Manage Access, Edit, Delete */}
+              <ActionMenu
+                items={[
+                  {
+                    label: "Share",
+                    icon: <Share2 className="h-4 w-4" />,
+                    onClick: handleShare,
+                  },
+                  ...(isCreator
+                    ? [
+                        {
+                          label: "Manage Access",
+                          icon: <Users className="h-4 w-4" />,
+                          onClick: () => setIsAccessModalOpen(true),
+                        },
+                      ]
+                    : []),
+                  ...(canEditWorld
+                    ? [
+                        {
+                          label: "Edit World",
+                          icon: <Edit3 className="h-4 w-4" />,
+                          onClick: handleEditWorld,
+                        },
+                      ]
+                    : []),
+                  ...(isCreator
+                    ? [
+                        {
+                          label: "Delete World",
+                          icon: <Trash2 className="h-4 w-4" />,
+                          onClick: handleOpenDeleteModal,
+                          variant: "danger" as const,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           </div>
 

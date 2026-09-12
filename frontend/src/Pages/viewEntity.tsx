@@ -5,7 +5,6 @@ import {
   Edit3,
   Layers,
   Share2,
-  Check,
   Maximize2,
   Sparkles,
   BookOpen,
@@ -27,6 +26,7 @@ import { useToast } from "../Context";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
+import { ActionMenu } from "../Components/UI/ActionMenu";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
 import { EntityKnowledgeGraph } from "../Components/World/EntityKnowledgeGraph";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
@@ -131,7 +131,6 @@ function EntityDetails() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [modalImageIndex, setModalImageIndex] = useState(0);
-  const [isCopied, setIsCopied] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -332,9 +331,7 @@ function EntityDetails() {
           shareUrl.searchParams.set("version", versionQuery);
         }
         await navigator.clipboard.writeText(shareUrl.toString());
-        setIsCopied(true);
         showToast("Codex entry link copied to clipboard! ✨", "success");
-        setTimeout(() => setIsCopied(false), 2500);
       } else {
         showToast(`Entry link: ${shareUrl}`, "info");
       }
@@ -510,43 +507,36 @@ function EntityDetails() {
               <span>Back to {world?.name || "Realm"} Codex</span>
             </Link>
 
-            {/* Action Buttons: Share, Edit, Delete */}
+            {/* Action Menu (Vertical ... icon): Share, Edit, Delete */}
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleShare}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.08] hover:text-white transition-all cursor-pointer"
-                title="Share entry link"
-              >
-                {isCopied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                ) : (
-                  <Share2 className="h-3.5 w-3.5" />
-                )}
-                <span>{isCopied ? "Copied!" : "Share"}</span>
-              </button>
-
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => navigate(`/worlds/${worldId}/entities/${entityId}/edit`)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#8d74ff]/40 bg-[#8d74ff]/20 px-3.5 py-1.5 text-xs font-semibold text-[#d4c7ff] backdrop-blur-md hover:bg-[#8d74ff]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(141,116,255,0.2)]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  <span>Edit Entry</span>
-                </button>
-              )}
-
-              {canDelete && (
-                <button
-                  type="button"
-                  onClick={() => setIsDeleteModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/15 px-3.5 py-1.5 text-xs font-semibold text-[#ff9292] backdrop-blur-md hover:bg-red-500/25 hover:text-[#ffadad] transition-all cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete Entry</span>
-                </button>
-              )}
+              <ActionMenu
+                items={[
+                  {
+                    label: "Share",
+                    icon: <Share2 className="h-4 w-4" />,
+                    onClick: handleShare,
+                  },
+                  ...(canEdit
+                    ? [
+                        {
+                          label: "Edit Entry",
+                          icon: <Edit3 className="h-4 w-4" />,
+                          onClick: () => navigate(`/worlds/${worldId}/entities/${entityId}/edit`),
+                        },
+                      ]
+                    : []),
+                  ...(canDelete
+                    ? [
+                        {
+                          label: "Delete Entry",
+                          icon: <Trash2 className="h-4 w-4" />,
+                          onClick: () => setIsDeleteModalOpen(true),
+                          variant: "danger" as const,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           </div>
 
