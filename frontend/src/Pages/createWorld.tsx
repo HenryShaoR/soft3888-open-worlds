@@ -770,10 +770,37 @@ export default function CreateWorldPage() {
                 </div>
               </Card>
 
-              {/* Section 2: Cover Art */}
+              {/* Section 2: Guided Rich Markdown Codex */}
+              <Card
+                id="description"
+                title="2. World Lore & Codex"
+                subtitle="Craft rich descriptions using the visual editor below with built-in styling buttons, tables, and lore templates."
+                icon={<BookOpen className="h-5 w-5" />}
+              >
+                <FormField
+                  id="description"
+                  label="Codex Overview & Story Lore"
+                  required
+                  error={errors.description}
+                >
+                  <RichMarkdownEditor
+                    value={description}
+                    onChange={(newMd) => {
+                      setDescription(newMd);
+                      if (errors.description) {
+                        setErrors((prev) => ({ ...prev, description: "" }));
+                      }
+                    }}
+                    placeholder="Describe the creation myth, key factions, geography, magic rules, or technological tiers..."
+                    minHeight="320px"
+                  />
+                </FormField>
+              </Card>
+
+              {/* Section 3: Cover Art */}
               <Card
                 id="cover"
-                title="2. Cover Banner & Visual Aesthetic"
+                title="3. Cover Banner & Visual Aesthetic"
                 subtitle="Upload your custom cover image with drag and drop, or pick a curated atmospheric theme banner."
                 icon={<ImageIcon className="h-5 w-5" />}
               >
@@ -846,33 +873,6 @@ export default function CreateWorldPage() {
                     </div>
                   </div>
                 </div>
-              </Card>
-
-              {/* Section 3: Guided Rich Markdown Codex */}
-              <Card
-                id="description"
-                title="3. World Lore & Codex"
-                subtitle="Craft rich descriptions using the visual editor below with built-in styling buttons, tables, and lore templates."
-                icon={<BookOpen className="h-5 w-5" />}
-              >
-                <FormField
-                  id="description"
-                  label="Codex Overview & Story Lore"
-                  required
-                  error={errors.description}
-                >
-                  <RichMarkdownEditor
-                    value={description}
-                    onChange={(newMd) => {
-                      setDescription(newMd);
-                      if (errors.description) {
-                        setErrors((prev) => ({ ...prev, description: "" }));
-                      }
-                    }}
-                    placeholder="Describe the creation myth, key factions, geography, magic rules, or technological tiers..."
-                    minHeight="320px"
-                  />
-                </FormField>
               </Card>
 
               {/* Section 4: Privacy & Permissions */}

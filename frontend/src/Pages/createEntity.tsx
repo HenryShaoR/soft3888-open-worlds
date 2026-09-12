@@ -980,11 +980,40 @@ export default function CreateEntityPage() {
               </Card>
 
               {/* ------------------------------------------------------------- */}
-              {/* SECTION 2: Visual Imagery & Gallery                           */}
+              {/* SECTION 2: Codex Lore & Detailed Narrative                    */}
+              {/* ------------------------------------------------------------- */}
+              <Card
+                id="lore"
+                title="2. Codex Lore & Narrative"
+                subtitle="Write background history, stats, physical features, or secrets using rich markdown."
+                icon={<Sparkles className="h-5 w-5" />}
+              >
+                <FormField
+                  id="description"
+                  label="Description & Narrative Lore"
+                  counter={{ current: description.length, max: DESCRIPTION_MAX }}
+                  error={errors.description}
+                >
+                  <RichMarkdownEditor
+                    value={description}
+                    onChange={(newMd) => {
+                      setDescription(newMd);
+                      if (errors.description) {
+                        setErrors((prev) => ({ ...prev, description: "" }));
+                      }
+                    }}
+                    placeholder="Describe origins, powers, location features, faction alignments, or key lore moments..."
+                    minHeight="320px"
+                  />
+                </FormField>
+              </Card>
+
+              {/* ------------------------------------------------------------- */}
+              {/* SECTION 3: Visual Imagery & Gallery                           */}
               {/* ------------------------------------------------------------- */}
               <Card
                 id="imagery"
-                title="2. Visual Imagery & Gallery"
+                title="3. Visual Imagery & Gallery"
                 subtitle={`Attach concept art, portraits, maps, or sketches (up to ${MAX_ENTITY_IMAGES}).`}
                 icon={<ImageIcon className="h-5 w-5" />}
                 action={
@@ -1127,35 +1156,6 @@ export default function CreateEntityPage() {
                     </div>
                   )}
                 </div>
-              </Card>
-
-              {/* ------------------------------------------------------------- */}
-              {/* SECTION 3: Codex Lore & Detailed Narrative                    */}
-              {/* ------------------------------------------------------------- */}
-              <Card
-                id="lore"
-                title="3. Codex Lore & Narrative"
-                subtitle="Write background history, stats, physical features, or secrets using rich markdown."
-                icon={<Sparkles className="h-5 w-5" />}
-              >
-                <FormField
-                  id="description"
-                  label="Description & Narrative Lore"
-                  counter={{ current: description.length, max: DESCRIPTION_MAX }}
-                  error={errors.description}
-                >
-                  <RichMarkdownEditor
-                    value={description}
-                    onChange={(newMd) => {
-                      setDescription(newMd);
-                      if (errors.description) {
-                        setErrors((prev) => ({ ...prev, description: "" }));
-                      }
-                    }}
-                    placeholder="Describe origins, powers, location features, faction alignments, or key lore moments..."
-                    minHeight="320px"
-                  />
-                </FormField>
               </Card>
 
               {/* ------------------------------------------------------------- */}
