@@ -518,22 +518,22 @@ function EntityDetails() {
                   },
                   ...(canEdit
                     ? [
-                        {
-                          label: "Edit Entry",
-                          icon: <Edit3 className="h-4 w-4" />,
-                          onClick: () => navigate(`/worlds/${worldId}/entities/${entityId}/edit`),
-                        },
-                      ]
+                      {
+                        label: "Edit Entry",
+                        icon: <Edit3 className="h-4 w-4" />,
+                        onClick: () => navigate(`/worlds/${worldId}/entities/${entityId}/edit`),
+                      },
+                    ]
                     : []),
                   ...(canDelete
                     ? [
-                        {
-                          label: "Delete Entry",
-                          icon: <Trash2 className="h-4 w-4" />,
-                          onClick: () => setIsDeleteModalOpen(true),
-                          variant: "danger" as const,
-                        },
-                      ]
+                      {
+                        label: "Delete Entry",
+                        icon: <Trash2 className="h-4 w-4" />,
+                        onClick: () => setIsDeleteModalOpen(true),
+                        variant: "danger" as const,
+                      },
+                    ]
                     : []),
                 ]}
               />
@@ -544,52 +544,25 @@ function EntityDetails() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end pt-4">
             {/* Left Column: Title & Metadata */}
             <div className="lg:col-span-8 space-y-4">
-              {/* Badges Bar */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Badge
-                  variant={badgeVariant}
-                  size="md"
-                  icon={<EntityTypeIcon type={entity.entity_type} className="h-3.5 w-3.5" />}
-                  className="shadow-sm backdrop-blur-md"
-                >
-                  {entityTypeLabel(entity.entity_type)}
-                </Badge>
-
-                {world && (
-                  <Link
-                    to={worldVersionPath}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm hover:border-[#8d74ff]/40 hover:text-white transition-colors"
-                  >
-                    <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
-                    <span>Realm: {world.name}</span>
-                  </Link>
-                )}
-
-                <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm">
-                  <GitBranch className="h-3 w-3 text-[#8d74ff]" />
-                  <span>
-                    {world?.version_name ||
-                      (versionQuery ? `v${versionQuery}` : "Active Version")}
-                  </span>
-                </span>
-              </div>
-
               {/* World Name Title */}
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight drop-shadow-lg">
                 {entity.name}
               </h1>
 
               {/* Creator & Host Realm Info */}
-              <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-[11px] font-bold text-white shadow-sm">
-                    {entityCreatorDisplayName.charAt(0).toUpperCase()}
-                  </div>
-                  <span className="text-[#e2deef]">
-                    by <span className="font-semibold text-white">{entityCreatorDisplayName}</span>
-                  </span>
+
+              <Link
+                to={`/users/${entity.creator_id}`}
+                className="group/creator inline-flex w-fit items-center gap-2 rounded-full px-1 py-0.5 font-medium transition hover:bg-white/[0.06]"
+                title={`View ${entityCreatorDisplayName}'s profile`}
+              >
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-[11px] font-bold text-white shadow-sm transition group-hover/creator:scale-110">
+                  {entityCreatorDisplayName.charAt(0).toUpperCase()}
                 </div>
-              </div>
+                <span className="text-[#e2deef] group-hover/creator:text-white group-hover/creator:underline">
+                  by {entityCreatorDisplayName}
+                </span>
+              </Link>
 
               {/* Tags Pills */}
               {entity.tags && entity.tags.length > 0 && (
@@ -714,17 +687,21 @@ function EntityDetails() {
                 title="Entry Specifications"
                 icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
                 footer={
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md">
+                  <Link
+                    to={`/users/${entity.creator_id}`}
+                    className="group/creator flex items-center gap-3 rounded-xl p-1 -m-1 transition hover:bg-white/[0.05]"
+                    title={`View ${entityCreatorDisplayName}'s profile`}
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md transition group-hover/creator:scale-105">
                       {entityCreatorDisplayName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-bold text-white">{entityCreatorDisplayName}</span>
+                        <span className="truncate text-xs font-bold text-white group-hover/creator:underline">{entityCreatorDisplayName}</span>
                       </div>
-                      <p className="text-[11px] text-[#848796]">Entry Author</p>
+                      <p className="text-[11px] text-[#848796]">Entity Creator</p>
                     </div>
-                  </div>
+                  </Link>
                 }
               >
                 <SpecsRow
