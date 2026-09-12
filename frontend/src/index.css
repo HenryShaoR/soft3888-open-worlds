@@ -7,7 +7,8 @@
    [class*="_editorRoot"] overrides the library's internal CSS-module
    class that sets the light defaults (._editorRoot_er3ed_53) */
 :root,
-[class*="_editorRoot"] {
+body [class*="_editorRoot"],
+.mdxeditor {
   --basePageBg: #0b0e16;
   --baseBase: #0e121b;
   --baseBgSubtle: #121622;
@@ -80,23 +81,49 @@
   color: #5e6270;
 }
 
-.mdxeditor .sp-wrapper {
-  background-color: #0e121b;
+/* Code block text colors */
+.mdxeditor .cm-editor .cm-content,
+.mdxeditor .cm-editor .cm-line {
+  color: #c8c4da;
 }
 
-.mdxeditor .sp-layout {
-  background-color: #0e121b;
-  border-color: rgba(255, 255, 255, 0.1);
+/* Code block cursor */
+.mdxeditor .cm-editor .cm-cursor,
+.mdxeditor .cm-editor .cm-dropCursor {
+  border-left-color: #ffffff;
 }
 
-/* Readonly display mode: remove borders and paddings so it renders cleanly */
-.mdxeditor-readOnly .mdxeditor {
-  background: transparent;
-  border: none;
+/* Code block active line highlight (dimmer) */
+.mdxeditor .cm-editor .cm-activeLine {
+  background-color: rgba(255, 255, 255, 0.03);
 }
 
-.mdxeditor-readOnly .mdxeditor .mdxeditor-root-contenteditable {
-  padding: 0;
+/* Code block active line number */
+.mdxeditor .cm-editor .cm-activeLineGutter {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+/* Code block text selection */
+.mdxeditor .cm-editor .cm-selectionBackground,
+.mdxeditor .cm-editor.cm-focused>.cm-scroller>.cm-selectionLayer .cm-selectionBackground,
+.mdxeditor .cm-editor .cm-content ::selection {
+  background-color: rgba(141, 116, 255, 0.25) !important;
+}
+
+.mdxeditor .cm-editor .cm-selectionMatch {
+  background-color: rgba(141, 116, 255, 0.2) !important;
+}
+
+/* Inline code styling */
+.mdxeditor code {
+  font-size: 1em !important;
+}
+
+/* Remove Tailwind Typography's default backticks on inline code */
+.mdxeditor code::before,
+.mdxeditor code::after {
+  content: none !important;
 }
 
 /* Custom subtle scrollbar styling for horizontal containers */
