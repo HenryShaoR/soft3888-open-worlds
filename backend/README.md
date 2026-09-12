@@ -92,10 +92,32 @@ handlers through `useAIEditor`; detail pages supply read context. General pages
 support normal queries without a world/entity request-type switch.
 
 Run regression tests:
+
 ```bash
-python -m unittest tests.test_ai
+# From backend/, with the backend virtual environment activated:
+python -m unittest tests.test_ai_base tests.test_gemini tests.test_ai tests.test_database_pool
+# Entire backend suite, from backend/:
+python -m unittest discover -s tests
+# Alternatively, from the repository root:
+backend/.venv/bin/python -m unittest discover -s backend/tests
 # From frontend/:
 node --test tests/aiChanges.test.mjs
 ```
+
+Backend test coverage is organized by responsibility:
+
+| Backend file | Tests | Main checks |
+| --- | --- | --- |
+| `ai/ai.py` | `tests/test_ai_base.py` | Abstract contract, schemas, field boundaries, all six tools, proposal formatting, section preservation, complete prompt context, and response dispatch |
+| `ai/Gemini.py` | `tests/test_gemini.py` | Standard `.env` loading, environment precedence, credentials, request payloads, five-second network timeout, provider errors, and text/function response parsing |
+| `ai/routes.py` | `tests/test_ai.py` | Authentication, request validation, current context, normal replies, all tool routes, service/body deadlines, retries, concurrent requests, and ASGI integration |
+| `database/database.py` (connection-pool fix) | `tests/test_database_pool.py` | Replacing stale connections, preserving transaction mode, and avoiding retries of application writes |
+
+`ai/__init__.py` contains only the package docstring; importing the AI classes
+in these tests exercises package initialization. The removed `endpoint/ai.py`
+and `ai/functions.py` behavior is covered in its current locations above.
+Test files are exercised by running the suite, rather than by tests of tests.
+The AI tests mock provider HTTP, authentication storage, and logging and use fake
+keys. The `.env` tests use temporary files and restore the process environment.
 
 Provider reference: [Gemini generateContent function calling](https://ai.google.dev/api/generate-content#method:-models.generatecontent).

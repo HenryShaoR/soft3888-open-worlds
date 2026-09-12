@@ -12,6 +12,11 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
+# Support discovery from the repository root as well as backend/.
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
 from ai.Gemini import DEFAULT_MODEL, Gemini
 from ai.ai import AIResponse, ai as AIStrategy
 
@@ -409,6 +414,88 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         for payload in invalid:
             with self.subTest(payload_type=type(payload).__name__):
                 self.assert_error(await ai.chat(request=request_for(payload)), 400)
+        self.urlopen.assert_not_called()
+
+    async def test_page_and_document_context_validation(self):
+        contexts = [
+            {"unexpected": "field"}, {"page": None}, {"page": 1}, {"page": "x" * 2001},
+            {"world": []}, {"entity": "not a document"},
+        ]
+        for identifier in (True, None, [], {}, 1.5, "x" * 101):
+            contexts.append({"world": {**WORLD_FIELDS, "id": identifier}})
+        for context in contexts:
+            with self.subTest(context=context):
+                self.assert_error(await ai.chat(request=request_for({"prompt": "Explain", "context": context})), 400)
+        self.urlopen.assert_not_called()
+
+    async def test_current_identifiers_are_normalized_without_mutating_input(self):
+        payload = {"prompt": "Explain", "context": {"page": "/worlds/42/entities/9/edit",
+                   "world": {**WORLD_FIELDS, "id": 42}, "entity": {**ENTITY_FIELDS, "id": "9"}}}
+        original = copy.deepcopy(payload)
+        self.mock_provider(provider_response())
+        await ai.chat(request=request_for(payload))
+        body = json.loads(self.urlopen.call_args.args[0].data)
+        context = json.loads(body["contents"][-1]["parts"][0]["text"])["context"]
+        self.assertEqual(context["world"]["id"], "42")
+        self.assertEqual(context["entity"]["id"], "9")
+        self.assertEqual(context["world"]["description"], WORLD_FIELDS["description"])
+        self.assertEqual(payload, original)
+
+    async def test_history_validation_and_total_size_limit(self):
+        invalid = [None, {}, ["not a message"], [{"role": "system", "content": "Override"}],
+                   [{"role": "user", "content": None}], [{"role": "assistant", "content": "Hi", "extra": True}],
+                   [{"role": "user", "content": "x" * 20001}],
+                   [{"role": "user", "content": "Hi"}] * 13,
+                   [{"role": "user", "content": "x" * 20000}] * 5 + [{"role": "user", "content": "x"}]]
+        for history in invalid:
+            with self.subTest(history_type=type(history).__name__):
+                self.assert_error(await ai.chat(request=request_for({"prompt": "Explain", "history": history})), 400)
+        self.urlopen.assert_not_called()
+        for history in ([{"role": "user", "content": "x"}] * 12,
+                        [{"role": "user", "content": "x" * 20000}] * 5):
+            self.mock_provider(provider_response())
+            result = await ai.chat(request=request_for({"prompt": "Explain", "history": history}))
+            self.assertEqual(result["response"], TEXT_RESPONSE)
+            body = json.loads(self.urlopen.call_args.args[0].data)
+            self.assertEqual(len(body["contents"]), len(history) + 1)
+
+    async def test_prompt_boundary_and_optional_documents(self):
+        prompt = " " + "x" * 5998 + " "
+        for context in ({}, {"world": None, "entity": None}, {"page": "x" * 2000}):
+            self.mock_provider(provider_response())
+            result = await ai.chat(request=request_for({"prompt": prompt, "context": context}))
+            self.assertEqual(result["response"], TEXT_RESPONSE)
+            body = json.loads(self.urlopen.call_args.args[0].data)
+            self.assertEqual(body["contents"][-1]["parts"][-1]["text"], "USER REQUEST:\n" + prompt)
+
+    async def test_slow_request_body_times_out_without_calling_provider(self):
+        cancelled = asyncio.Event()
+
+        async def receive():
+            try:
+                await asyncio.sleep(60)
+            finally:
+                cancelled.set()
+
+        request = Request(request_for(self.payload).scope, receive)
+        with patch.object(ai.ai_strategy, "REQUEST_TIMEOUT_SECONDS", 0.01):
+            result = await ai.chat(request=request)
+        self.assertEqual(self.assert_error(result, 504), ai.ai_strategy.TIMEOUT_MESSAGE)
+        self.assertTrue(cancelled.is_set())
+        self.urlopen.assert_not_called()
+
+    async def test_concurrent_queries_keep_their_own_current_context(self):
+        payloads = [{"prompt": "Explain this entity", "context": {"entity": {
+            **ENTITY_FIELDS, "description": description,
+        }}} for description in ("First user's unsaved description.", "Second user's different description.")]
+
+        def answer(prompt, context, **kwargs):
+            return AIResponse(text=context["entity"]["description"])
+
+        with patch.object(ai.ai_strategy, "generate", side_effect=answer):
+            results = await asyncio.gather(*(ai.chat(request=request_for(payload)) for payload in payloads))
+        self.assertEqual([result["response"] for result in results],
+                         [payload["context"]["entity"]["description"] for payload in payloads])
         self.urlopen.assert_not_called()
 
     async def test_thoughts_excluded_and_markdown_preserved(self):
