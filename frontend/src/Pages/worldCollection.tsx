@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  CalendarDays,
   Clock3,
   Compass,
   Heart,
   RefreshCw,
   Search,
-  X,
 } from "lucide-react";
 
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import { useAuth } from "../Context";
+import { compactNumber } from "../utils/number";
 
 export type WorldCollectionMode = "liked" | "recent";
 
@@ -81,36 +80,11 @@ function normaliseWorld(world: ApiCollectionWorld): CollectionWorld {
   };
 }
 
-function compactNumber(value: number): string {
-  return new Intl.NumberFormat("en", {
-    notation: value >= 1_000 ? "compact" : "standard",
-    maximumFractionDigits: 1,
-  }).format(value);
-}
-
 function wasViewedWithinLastWeek(world: CollectionWorld): boolean {
   if (!world.lastViewedAt) return false;
   const viewedAt = new Date(world.lastViewedAt).getTime();
   if (Number.isNaN(viewedAt)) return false;
   return viewedAt >= Date.now() - 7 * 24 * 60 * 60 * 1_000;
-}
-
-function formatDate(value: string, prefix: string): string {
-  if (!value) return `${prefix} date unavailable`;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return `${prefix} date unavailable`;
-
-  return `${prefix} ${new Intl.DateTimeFormat("en-AU", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date)}`;
-}
-
-function PageIcon({ mode }: { mode: WorldCollectionMode }) {
-  return mode === "liked" ? <Heart className="h-6 w-6 fill-current" /> : <Clock3 className="h-6 w-6" />;
 }
 
 export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMode }) {
@@ -226,40 +200,14 @@ export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMod
   );
 
   const isLikedPage = mode === "liked";
-  const title = isLikedPage ? "Liked Worlds" : "Recently Viewed";
-  const subtitle = isLikedPage
-    ? "A collection of realms you have saved for another adventure."
-    : "Worlds you opened during the past seven days, newest visit first.";
   const emptyTitle = isLikedPage ? "No liked worlds yet" : "No recent worlds";
   const emptyBody = isLikedPage
     ? "Explore the community and tap the heart on any realm you want to keep close."
     : "Worlds you open will appear here for seven days, making it easy to continue exploring.";
-  const accent = isLikedPage
-    ? "border-rose-400/25 bg-rose-400/10 text-rose-300"
-    : "border-cyan-400/25 bg-cyan-400/10 text-cyan-300";
 
   return (
-    <div className="mx-auto max-w-[1500px] px-6 py-9 lg:px-10 lg:py-12">
-      <section className="relative overflow-hidden rounded-[22px] border border-white/[0.08] bg-[linear-gradient(120deg,#1d123d_0%,#141936_52%,#08252a_100%)] px-6 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.3)] sm:px-9">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#4fd1db]/10 blur-3xl" />
-        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border ${accent}`}>
-              <PageIcon mode={mode} />
-            </div>
-            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">{title}</h1>
-            <p className="mt-3 text-sm leading-6 text-[#aaaabd] sm:text-base">{subtitle}</p>
-          </div>
-          <div className="rounded-xl border border-white/[0.08] bg-black/15 px-4 py-3 text-center backdrop-blur-sm">
-            <p className="text-2xl font-bold text-white">{isLoading ? "—" : worlds.length}</p>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#858a98]">
-              {isLikedPage ? "Saved realms" : "This week"}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="mt-9">
+    <div className="mx-auto max-w-[1500px] px-6 lg:px-10">
+      <section className="py-9">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-[#f1f1f6]">{isLikedPage ? "Your favourites" : "Pick up where you left off"}</h2>
@@ -267,28 +215,6 @@ export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMod
               {isLoading ? "Loading worlds…" : `${filteredWorlds.length} ${filteredWorlds.length === 1 ? "world" : "worlds"} shown`}
             </p>
           </div>
-
-          <label className="relative block w-full sm:w-80">
-            <span className="sr-only">Search this collection</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#747987]" />
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search this collection…"
-              className="w-full rounded-xl border border-white/[0.09] bg-white/[0.035] py-2.5 pl-10 pr-9 text-sm text-[#ececf2] outline-none placeholder:text-[#707583] transition focus:border-[#8d74ff]/50 focus:ring-2 focus:ring-[#8d74ff]/15"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm("")}
-                aria-label="Clear collection search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#747987] transition hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </label>
         </div>
 
         {isLoading ? (
@@ -322,32 +248,22 @@ export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMod
         ) : (
           <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {filteredWorlds.map((world) => (
-              <div key={world.id} className="min-w-0">
-                <WorldCard
-                  id={world.id}
-                  name={world.name}
-                  creatorName={world.creatorName}
-                  category={world.category}
-                  isPrivate={world.isPrivate}
-                  description={world.description}
-                  tags={world.tags}
-                  likes={world.likes}
-                  views={compactNumber(world.views)}
-                  version={world.version}
-                  imageUrl={world.imageUrl}
-                  isLiked={world.isLiked}
-                  onLikeChange={(liked, likes) => handleLikeChange(world.id, liked, likes)}
-                  onClick={() => navigate(`/worlds/${world.id}`)}
-                />
-                <div className="mx-2 flex items-center gap-2 rounded-b-xl border border-t-0 border-white/[0.08] bg-[#10141d] px-3.5 py-3 text-[11px] text-[#858a98] shadow-[0_12px_30px_rgba(0,0,0,0.22)]">
-                  {isLikedPage ? <CalendarDays className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
-                  <span className="truncate">
-                    {isLikedPage
-                      ? formatDate(world.updatedAt, "Updated")
-                      : formatDate(world.lastViewedAt, "Viewed")}
-                  </span>
-                </div>
-              </div>
+              <WorldCard
+                id={world.id}
+                name={world.name}
+                creatorName={world.creatorName}
+                category={world.category}
+                isPrivate={world.isPrivate}
+                description={world.description}
+                tags={world.tags}
+                likes={world.likes}
+                views={compactNumber(world.views)}
+                version={world.version}
+                imageUrl={world.imageUrl}
+                isLiked={world.isLiked}
+                onLikeChange={(liked, likes) => handleLikeChange(world.id, liked, likes)}
+                onClick={() => navigate(`/worlds/${world.id}`)}
+              />
             ))}
           </div>
         )}

@@ -1,10 +1,15 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useToast } from "../../Context";
 import NotificationBell from "./NotificationBell";
 import { ChatbotButton, type ChatbotButtonProps } from "../UI/ChatbotButton";
 import { ChatbotContext } from "../../Context/Chatbot";
 import type { AIProposal, ApplyMode } from "../../utils/aiChanges";
+import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
+import { parseSearchParams } from "../../utils/worldSearch";
+import Logo from "../../assets/react.svg";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const SEARCHABLE_PATHS = new Set([
   "/home",
@@ -12,6 +17,10 @@ const SEARCHABLE_PATHS = new Set([
   "/worlds/liked",
   "/worlds/recent",
 ]);
+
+function isSearchablePath(pathname: string): boolean {
+  return SEARCHABLE_PATHS.has(pathname) || /^\/users\/[^/]+$/.test(pathname);
+}
 
 export interface MainLayoutUser {
   userId: number | string | null;
@@ -42,7 +51,7 @@ export default function MainLayout({
   const chatbotProps: ChatbotButtonProps = chatbot?.routeKey === location.key
     ? chatbot.configuration
     : {};
-  const searchesCurrentPage = SEARCHABLE_PATHS.has(location.pathname);
+  const searchesCurrentPage = isSearchablePath(location.pathname);
   const locationKey = `${location.pathname}${location.search}`;
   const routeSearchTerm =
     searchesCurrentPage
@@ -54,18 +63,23 @@ export default function MainLayout({
   });
   const searchTerm = searchDraft.source === locationKey ? searchDraft.value : routeSearchTerm;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { user: authUser, logout } = useAuth();
+  const { user: authUser, logout, isLoading } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+
+  const searchCriteria = useMemo(
+    () => parseSearchParams(new URLSearchParams(location.search)),
+    [location.search],
+  );
 
   const user: MainLayoutUser | null =
     initialUser !== undefined
       ? initialUser
       : authUser
         ? {
-            userId: authUser.user_id,
-            username: authUser.username,
-          }
+          userId: authUser.user_id,
+          username: authUser.username,
+        }
         : null;
   const isGuest = authUser?.is_guest === true;
   const isAuthenticatedUser = Boolean(user?.userId) && !isGuest;
@@ -92,9 +106,8 @@ export default function MainLayout({
     } } });
   };
 
-  const handleSearchSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const query = searchTerm.trim();
+  const executeSearch = (queryText: string) => {
+    const query = queryText.trim();
 
     if (onSearch) {
       onSearch(query);
@@ -105,8 +118,11 @@ export default function MainLayout({
     // Let the destination URL become the source of truth, including when the
     // user later returns here with the browser back/forward buttons.
     setSearchDraft({ source: "", value: "" });
-    const isCollection = location.pathname === "/worlds/liked" || location.pathname === "/worlds/recent";
-    const targetPath = isCollection ? location.pathname : "/search";
+    const isCurrentPage =
+      location.pathname === "/worlds/liked" ||
+      location.pathname === "/worlds/recent" ||
+      /^\/users\/[^/]+$/.test(location.pathname);
+    const targetPath = isCurrentPage ? location.pathname : "/search";
     const nextParams = new URLSearchParams(
       location.pathname === targetPath ? location.search : "",
     );
@@ -115,6 +131,11 @@ export default function MainLayout({
     nextParams.delete("page");
     const nextQuery = nextParams.toString();
     navigate(`${targetPath}${nextQuery ? `?${nextQuery}` : ""}`);
+  };
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    executeSearch(searchTerm);
   };
 
   const handleClearSearch = () => {
@@ -164,7 +185,12 @@ export default function MainLayout({
     if (onCreateWorld) {
       onCreateWorld();
     } else {
-      navigate("/worlds/new");
+      const isEditWorldPage = /^\/worlds\/[^/]+\/edit\/?$/.test(location.pathname);
+      if (isEditWorldPage) {
+        window.location.href = "/worlds/new";
+      } else {
+        navigate("/worlds/new");
+      }
     }
   };
 
@@ -178,15 +204,13 @@ export default function MainLayout({
   ];
 
   const navLinkClass = (isActive: boolean) =>
-    `rounded-lg px-4 py-2 transition duration-150 ${
-      isActive ? "bg-white/[0.08] text-white" : "hover:bg-white/[0.06] hover:text-white"
+    `rounded-lg px-4 py-2 transition duration-150 ${isActive ? "bg-white/[0.08] text-white" : "hover:bg-white/[0.06] hover:text-white"
     }`;
 
   const mobileNavLinkClass = (isActive: boolean) =>
-    `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${
-      isActive
-        ? "bg-white/[0.08] text-white"
-        : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
+    `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${isActive
+      ? "bg-white/[0.08] text-white"
+      : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
     }`;
 
   const userInitial = user?.username
@@ -203,9 +227,7 @@ export default function MainLayout({
           {/* Logo & Navigation */}
           <div className="flex items-center gap-8">
             <Link to="/home" aria-label="OpenWorld home" className="flex shrink-0 items-center gap-3 transition hover:opacity-90">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#865dff] to-[#36bdd0] text-lg font-black text-white shadow-[0_4px_16px_rgba(134,93,255,0.35)]">
-                O
-              </span>
+              <img src={Logo} alt="Logo" className="w-10 h-10" />
               <span className="hidden text-xl font-bold tracking-tight text-[#f3f4f8] sm:inline">
                 OpenWorld
               </span>
@@ -242,46 +264,20 @@ export default function MainLayout({
             onSubmit={handleSearchSubmit}
             className="hidden flex-1 max-w-[480px] items-center lg:flex"
           >
-            <div className="relative w-full">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[#727783]">
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
-              </div>
-
-              <input
-                type="text"
-                aria-label="Search worlds in header"
-                value={searchTerm}
-                onChange={(e) =>
-                  setSearchDraft({ source: locationKey, value: e.target.value })
-                }
-                placeholder="Search world names and tags..."
-                className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20"
-              />
-
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={handleClearSearch}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white"
-                  aria-label="Clear search"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+            <WorldSearchAutocomplete
+              value={searchTerm}
+              criteria={searchCriteria}
+              apiUrl={API_URL}
+              enabled={!isLoading}
+              ariaLabel="Search worlds in header"
+              inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20 [&::-webkit-search-cancel-button]:appearance-none"
+              placeholder="Search world names and tags..."
+              onChange={(value) =>
+                setSearchDraft({ source: locationKey, value })
+              }
+              onSelect={executeSearch}
+              onClear={handleClearSearch}
+            />
           </form>
 
           {/* Right Actions */}
@@ -402,28 +398,20 @@ export default function MainLayout({
           <div className="border-t border-white/[0.07] bg-[#0c0f17] px-6 py-4 lg:hidden">
             {/* Mobile Search */}
             <form onSubmit={handleSearchSubmit} className="mb-4">
-              <div className="relative w-full">
-                <input
-                  type="text"
-                  aria-label="Search worlds in mobile menu"
-                  value={searchTerm}
-                  onChange={(e) =>
-                    setSearchDraft({ source: locationKey, value: e.target.value })
-                  }
-                  placeholder="Search worlds..."
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-4 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={handleClearSearch}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white"
-                    aria-label="Clear search"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
+              <WorldSearchAutocomplete
+                value={searchTerm}
+                criteria={searchCriteria}
+                apiUrl={API_URL}
+                enabled={!isLoading}
+                ariaLabel="Search worlds in mobile menu"
+                inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                placeholder="Search worlds..."
+                onChange={(value) =>
+                  setSearchDraft({ source: locationKey, value })
+                }
+                onSelect={executeSearch}
+                onClear={handleClearSearch}
+              />
             </form>
 
             {/* Mobile Navigation Links */}

@@ -607,18 +607,18 @@ export default function CreateEntityPage() {
           glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
           ...(!isEditMode || relationsHaveChanges
             ? {
-                relations: relations.map((relation) => ({
-                  ...(relation.relation_id
-                    ? { relation_id: relation.relation_id }
-                    : {
-                        other_entity_id: relation.other_entity_id,
-                        direction: relation.direction,
-                      }),
-                  relation_type: relation.relation_type.trim(),
-                  directed: relation.directed,
-                  color: Number.parseInt(relation.color.slice(1), 16),
-                })),
-              }
+              relations: relations.map((relation) => ({
+                ...(relation.relation_id
+                  ? { relation_id: relation.relation_id }
+                  : {
+                    other_entity_id: relation.other_entity_id,
+                    direction: relation.direction,
+                  }),
+                relation_type: relation.relation_type.trim(),
+                directed: relation.directed,
+                color: Number.parseInt(relation.color.slice(1), 16),
+              })),
+            }
             : {}),
         }),
       });
@@ -985,6 +985,7 @@ export default function CreateEntityPage() {
                 >
                   <RichMarkdownEditor
                     value={description}
+                    showTemplates={false}
                     onChange={(newMd) => {
                       setDescription(newMd);
                       if (errors.description) {
@@ -1223,11 +1224,10 @@ export default function CreateEntityPage() {
                                 title={ENTITY_GLYPH_SHAPE_LABELS[shape]}
                                 aria-label={ENTITY_GLYPH_SHAPE_LABELS[shape]}
                                 aria-pressed={isSelected}
-                                className={`rounded-lg border p-1 transition-colors ${
-                                  isSelected
-                                    ? "border-[#8d74ff]/60 bg-[#8d74ff]/15"
-                                    : "border-white/10 hover:border-white/25"
-                                }`}
+                                className={`rounded-lg border p-1 transition-colors ${isSelected
+                                  ? "border-[#8d74ff]/60 bg-[#8d74ff]/15"
+                                  : "border-white/10 hover:border-white/25"
+                                  }`}
                               >
                                 <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
                                   <EntityGlyph
@@ -1273,26 +1273,25 @@ export default function CreateEntityPage() {
                       const templateRelations =
                         currentPresetEntityType && relatedPresetEntityType
                           ? RELATION_TYPE_TEMPLATES[
-                              `${currentPresetEntityType}:${relatedPresetEntityType}`
-                            ] ?? []
+                          `${currentPresetEntityType}:${relatedPresetEntityType}`
+                          ] ?? []
                           : [];
                       const triangleNode = (position: "left" | "right") => (
                         <span
-                          className={`absolute top-1/2 h-0 w-0 -translate-y-1/2 ${
-                            position === "left" ? "-left-1.5" : "-right-1.5"
-                          }`}
+                          className={`absolute top-1/2 h-0 w-0 -translate-y-1/2 ${position === "left" ? "-left-1.5" : "-right-1.5"
+                            }`}
                           style={
                             position === "left"
                               ? {
-                                  borderTop: "8px solid transparent",
-                                  borderBottom: "8px solid transparent",
-                                  borderRight: `14px solid ${relation.color}`,
-                                }
+                                borderTop: "8px solid transparent",
+                                borderBottom: "8px solid transparent",
+                                borderRight: `14px solid ${relation.color}`,
+                              }
                               : {
-                                  borderTop: "8px solid transparent",
-                                  borderBottom: "8px solid transparent",
-                                  borderLeft: `14px solid ${relation.color}`,
-                                }
+                                borderTop: "8px solid transparent",
+                                borderBottom: "8px solid transparent",
+                                borderLeft: `14px solid ${relation.color}`,
+                              }
                           }
                         />
                       );
@@ -1317,11 +1316,17 @@ export default function CreateEntityPage() {
                           </div>
 
                           <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_minmax(0,1fr)]">
-                            <div className="min-w-0 rounded-xl border border-white/[0.08] bg-black/20 px-3.5 py-3">
-                              <span className="block text-[10px] font-bold uppercase text-[#777d91]">
-                                Current Entity
-                              </span>
-                              <span className="mt-1 block truncate text-sm font-semibold text-white">
+                            <div className="min-w-0 rounded-xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#616677]">
+                                  Current Entity
+                                </span>
+                                <span className="text-[10px] text-[#555a6a]">This Entry</span>
+                              </div>
+                              <span
+                                className="mt-1 block truncate text-sm font-medium text-[#8f95a6]"
+                                title={currentEntityDisplayName}
+                              >
                                 {currentEntityDisplayName}
                               </span>
                             </div>
@@ -1412,9 +1417,16 @@ export default function CreateEntityPage() {
                             </div>
 
                             <label className="min-w-0 space-y-1.5">
-                              <span className="text-[10px] font-bold uppercase text-[#777d91]">
-                                Related Entity
-                              </span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8d74ff]">
+                                  Related Entity
+                                </span>
+                                {relatedEntity && (
+                                  <span className="text-[10px] font-semibold text-[#a78bfa]">
+                                    {entityTypeLabel(relatedEntity.entity_type)}
+                                  </span>
+                                )}
+                              </div>
                               <select
                                 value={relation.other_entity_id ?? ""}
                                 disabled={Boolean(relation.relation_id)}
@@ -1423,7 +1435,7 @@ export default function CreateEntityPage() {
                                     other_entity_id: Number(event.target.value),
                                   })
                                 }
-                                className="w-full rounded-xl border border-white/10 bg-[#111520] px-3 py-3 text-sm font-semibold text-white outline-none transition focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                                className="w-full rounded-xl border border-white/15 bg-[#111520] px-3 py-3 text-sm font-bold text-white outline-none transition focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/25 disabled:cursor-not-allowed disabled:opacity-60"
                               >
                                 {relatedEntityOptions.map((entity) => (
                                   <option key={entity.entity_id} value={entity.entity_id}>
@@ -1432,7 +1444,7 @@ export default function CreateEntityPage() {
                                 ))}
                               </select>
                               {relatedEntity && (
-                                <span className="block truncate text-[11px] text-[#878d9f]">
+                                <span className="block truncate text-[11px] text-[#9ca3b5]">
                                   {entityTypeLabel(relatedEntity.entity_type)}
                                 </span>
                               )}
@@ -1507,8 +1519,8 @@ export default function CreateEntityPage() {
                     {isEditMode && (
                       <span
                         className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${hasChanges
-                            ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                            : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                          : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                           }`}
                       >
                         {hasChanges ? "Unsaved Changes" : "Saved"}

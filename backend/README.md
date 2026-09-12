@@ -59,7 +59,7 @@ The `ai` base class declares eight functions for Gemini to choose in `AUTO` mode
 | Function | Arguments |
 | --- | --- |
 | `create_world` | `title`, `genre`, `tags`, `description` |
-| `create_entity` | `name`, `entity_type`, `tags`, `description` |
+| `create_entity` | `name`, `entity_type`, `tags`, `description`, `relations` (new relationship arguments) |
 | `patch_world`, `patch_entity` | `section`, `replacement_section` |
 | `update_world` | Only changed world fields |
 | `update_entity` | Only changed entity fields |
@@ -74,6 +74,19 @@ drafts. Each edge has a stable `key`, optional `relation_id`, `other_entity_id`,
 is paginated using a fixed world version and a five-second loading deadline.
 The AI receives this context alongside the full current entity and world lore.
 It must choose IDs/keys from that context or ask for clarification.
+
+`create_entity` bundles its relationships into one reviewable entity proposal.
+When same-world entity choices exist, at least one relationship is required;
+the first entity in an empty world uses `relations: []`. Accept/Append applies
+the entity and all bundled relationships together after validating the entire
+bundle. Navigating to a new entity form preserves the bundle, so relationships
+attach to the new entity rather than the previously viewed one. World detail
+and edit pages also supply available entity choices for these requests.
+
+Generated relationship labels must be a single word of **1–5 letters**, such as
+`ally`, `rival`, `owns`, or `rules`. The prompt, schemas, and response validation
+enforce this limit. Existing longer labels remain valid context and can be
+preserved when an update changes only another relationship field.
 
 Relationship proposals use `target: "relation"` and `operation: "create"` or
 `"update"`. Their `base` identifies the world, current entity, and original edge

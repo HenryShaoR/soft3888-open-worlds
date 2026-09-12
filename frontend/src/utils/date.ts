@@ -39,3 +39,17 @@ export function formatDisplayDate(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, "0");
   return `${day}/${month}/${date.getFullYear()}`;
 }
+
+export function formatDate(value: string, prefix: string): string {
+  if (!value) return `${prefix} date unavailable`;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return `${prefix} date unavailable`;
+
+  return `${prefix} ${new Intl.DateTimeFormat("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date)}`;
+}

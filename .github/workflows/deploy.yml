@@ -1,4 +1,4 @@
-name: Openworld Backend CI/CD
+name: Openworld CI/CD
 
 on:
   push:
@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "backend/**"
+      - "frontend/**"
+      - "Makefile"
       - ".github/workflows/deploy.yml"
 
   workflow_dispatch:
@@ -15,8 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    name: Test Backend
+  test-backend:
+    name: Backend Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -28,23 +30,47 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Run unit tests
+      - name: Run backend unit tests
         run: |
           python3 -m unittest discover \
             -s backend/tests \
             -p "test_*.py" \
             -v
 
+  test-frontend:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install frontend dependencies
+        run: npm --prefix ./frontend ci
+
+      - name: Run frontend lint
+        run: npm --prefix ./frontend run lint
+
+      - name: Run frontend build
+        run: npm --prefix ./frontend run build
+
   deploy:
     name: Deploy Backend
     runs-on: ubuntu-latest
 
-    needs: test
+    needs: [test-backend, test-frontend]
 
     environment: production
 
