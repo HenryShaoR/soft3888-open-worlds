@@ -180,11 +180,16 @@ Everyone automatically gets the roles of developer and tester
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** Develop the AI Functionality
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+- AI Functionality for world creation is completed
+- Writing section 7 of the progress report
+
+**Blockers to Progress/Issues** 
+
+AI Functionality is hard to implement. If I do not give AI a structured prompt then AI does not give a structure answer, but if AI give a structured answer it can on longer answer ordinary questions.
 
 ## Fudong Chen (540237920)
 
