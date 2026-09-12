@@ -220,9 +220,18 @@ AI Functionality is hard to implement. If I do not give AI a structured prompt t
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Complete the world search page for issue #134, address review feedback, and merge the changes.
+- Contribute to the non-functional requirements and my individual contribution section in the progress report.
+
+**Progress Made**
+
+- Completed the world search page and review updates. PR #141 was merged into main on 10 September 2026.
+- Implemented keyword search, genre/tag filters, sorting, pagination and URL-synchronised search state using the team's existing world-search backend.
+- Addressed review feedback by adding tag suggestions, keyboard-operable autocomplete and explanations of name/tag matches.
+- The merged implementation includes 34 automated search/autocomplete tests, with documented build, targeted lint and synthetic-data browser checks.
+- Contributed to Section 2.2 non-functional requirements and updated my individual contribution section with supporting PR references and completion dates.
 
 **Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
 
