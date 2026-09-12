@@ -35,7 +35,7 @@ export default function PasswordField({
 
   return (
     <div>
-      <label htmlFor={id} className={authLabelClassName}>{label}</label>
+      {label && <label htmlFor={id} className={authLabelClassName}>{label}</label>}
       <div className="relative">
         <input
           id={id}
@@ -57,7 +57,7 @@ export default function PasswordField({
           aria-controls={id}
           aria-pressed={showPassword}
           onClick={() => setShowPassword((visible) => !visible)}
-          className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf]"
+          className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf] cursor-pointer"
         >
           {showPassword ? "Hide" : "Show"}
         </button>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
@@ -40,6 +40,16 @@ export default function CreateWorldPage() {
   const navigate = useNavigate();
   const { worldId } = useParams<{ worldId?: string }>();
   const isEditMode = Boolean(worldId);
+  const wasEditModeRef = useRef(isEditMode);
+
+  // If navigated from edit mode to create mode via client-side routing, perform a full refresh
+  useEffect(() => {
+    if (wasEditModeRef.current && !isEditMode) {
+      window.location.href = "/worlds/new";
+      return;
+    }
+    wasEditModeRef.current = isEditMode;
+  }, [isEditMode]);
 
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -523,18 +533,6 @@ export default function CreateWorldPage() {
         }
         return;
       }
-    } else {
-      if (!newVersionName.trim()) {
-        const errorMsg = "Please provide an initial version name for this realm (e.g. v1.0).";
-        setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
-        showToast(errorMsg, "error");
-        const el = document.getElementById("newVersionName");
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "center" });
-          el.focus();
-        }
-        return;
-      }
     }
 
     await executeSubmit();
@@ -653,7 +651,7 @@ export default function CreateWorldPage() {
 
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   onClick={handleClearDraft}
                 >
@@ -911,36 +909,38 @@ export default function CreateWorldPage() {
                         ? isUpdateCurrentMode
                           ? originalWorld?.version_name || "v1.0"
                           : isVersionNameChanged
-                          ? newVersionName.trim()
-                          : originalWorld?.version_name || "Initial"
+                            ? newVersionName.trim()
+                            : originalWorld?.version_name || "Initial"
                         : newVersionName.trim() || "v1.0"
                     }
                     isLiked={false}
-                    onToggleLike={() => {}}
+                    onToggleLike={() => { }}
                     isLiking={false}
                   />
                 </div>
 
                 {/* Version Management (Right Sidebar Above Save - Collapsible) */}
-                <VersionControlCard
-                  currentVersionName={isEditMode ? (originalWorld?.version_name || "v1.0") : "v1.0"}
-                  newVersionName={newVersionName}
-                  onVersionNameChange={(val) => {
-                    setNewVersionName(val);
-                    if (errors.newVersionName) {
-                      setErrors((prev) => ({ ...prev, newVersionName: "" }));
-                    }
-                  }}
-                  versionNotes={versionNotes}
-                  onVersionNotesChange={(val) => setVersionNotes(val)}
-                  hasContentChanges={isEditMode ? hasContentChanges : true}
-                  error={errors.newVersionName}
-                  contentTypeName="world"
-                  isUpdateCurrentMode={isUpdateCurrentMode}
-                  onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
-                  showUpdateCurrentOption={isEditMode}
-                  isCreateMode={!isEditMode}
-                />
+                {isEditMode &&
+                  <VersionControlCard
+                    currentVersionName={isEditMode ? (originalWorld?.version_name || "v1.0") : "v1.0"}
+                    newVersionName={newVersionName}
+                    onVersionNameChange={(val) => {
+                      setNewVersionName(val);
+                      if (errors.newVersionName) {
+                        setErrors((prev) => ({ ...prev, newVersionName: "" }));
+                      }
+                    }}
+                    versionNotes={versionNotes}
+                    onVersionNotesChange={(val) => setVersionNotes(val)}
+                    hasContentChanges={isEditMode ? hasContentChanges : true}
+                    error={errors.newVersionName}
+                    contentTypeName="world"
+                    isUpdateCurrentMode={isUpdateCurrentMode}
+                    onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
+                    showUpdateCurrentOption={isEditMode}
+                    isCreateMode={!isEditMode}
+                  />
+                }
 
                 {/* Readiness Checklist Card */}
                 <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">

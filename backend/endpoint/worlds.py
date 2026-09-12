@@ -1,3 +1,4 @@
+from database import get_presigned_url
 import hashlib
 import json
 
@@ -257,6 +258,9 @@ async def get_world(request: Request):
                 status_code=403,
                 content={"error": "You are not authorized to access this world"},
             )
+        
+        if cached_world.get("s3_key", None) is not None:
+            cached_world["image_url"] = get_presigned_url(cached_world["s3_key"])
 
         return {"world": cached_world}
 

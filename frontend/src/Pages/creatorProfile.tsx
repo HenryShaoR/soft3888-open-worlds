@@ -3,23 +3,19 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ChangeEvent,
 } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
-  Cake,
   CalendarDays,
   Eye,
-  Hash,
   Heart,
   Pencil,
   RefreshCw,
   Search,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
@@ -147,15 +143,6 @@ function formatJoined(value?: string | null): string | null {
   return DAY_MONTH_YEAR.format(date);
 }
 
-function formatDob(value?: string | null): string | null {
-  if (!value) return null;
-  // The column is a DATE; parsed as a plain day so no timezone can shift it.
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-
-  return DAY_MONTH_YEAR.format(date);
-}
-
 /** One labelled fact in the header's right-hand panel. */
 function HeroDetail({
   icon,
@@ -177,28 +164,6 @@ function HeroDetail({
   );
 }
 
-function HeroStat({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-white/[0.10] bg-black/40 px-4 py-3 backdrop-blur-md">
-      <div className="flex items-center gap-2 text-[#b8b5c8]">
-        {icon}
-        <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
-          {label}
-        </span>
-      </div>
-      <p className="mt-1.5 text-2xl font-bold tracking-tight text-white">{value}</p>
-    </div>
-  );
-}
-
 export default function CreatorProfilePage() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const { userId } = useParams<{ userId: string }>();
@@ -211,7 +176,8 @@ export default function CreatorProfilePage() {
   const [isLoadingWorlds, setIsLoadingWorlds] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sortValue, setSortValue] = useState<SortValue>("popular");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchTerm = searchParams.get("search") ?? "";
   const [visibility, setVisibility] = useState<VisibilityFilter>("all");
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -294,9 +260,11 @@ export default function CreatorProfilePage() {
   }, []);
 
   const clearFilters = useCallback(() => {
-    setSearchTerm("");
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("search");
+    setSearchParams(nextParams, { replace: true });
     setVisibility("all");
-  }, []);
+  }, [searchParams, setSearchParams]);
 
   const handleLikeChange = useCallback((id: string, liked: boolean, likes: number) => {
     setWorlds((current) =>
@@ -313,7 +281,6 @@ export default function CreatorProfilePage() {
   );
 
   const displayName = creator?.username?.trim() || `Creator #${userId}`;
-  const birthday = formatDob(creator?.dob);
   const initial = displayName.charAt(0).toUpperCase();
 
   // The header borrows a cover from the creator's own work; if the profile call
@@ -447,38 +414,24 @@ export default function CreatorProfilePage() {
                   )}
                 </div>
               </div>
-
-              {/* Stats */}
-              <div className="mt-8 grid max-w-2xl grid-cols-3 gap-3">
-                <HeroStat
-                  icon={<BookOpen className="h-3.5 w-3.5" />}
-                  label="Realms"
-                  value={isProfilePending ? "—" : compactNumber(stats.worlds)}
-                />
-                <HeroStat
-                  icon={<Heart className="h-3.5 w-3.5" />}
-                  label="Likes"
-                  value={isProfilePending ? "—" : compactNumber(stats.likes)}
-                />
-                <HeroStat
-                  icon={<Eye className="h-3.5 w-3.5" />}
-                  label="Views"
-                  value={isProfilePending ? "—" : compactNumber(stats.views)}
-                />
-              </div>
             </div>
 
             {/* Right: the account's own particulars */}
             <div className="w-full shrink-0 space-y-2.5 pb-1 sm:w-auto sm:min-w-[16rem] lg:pb-4">
               <HeroDetail
-                icon={<Hash className="h-3.5 w-3.5" />}
-                label="User ID"
-                value={creator ? String(creator.user_id) : "—"}
+                icon={<BookOpen className="h-3.5 w-3.5" />}
+                label="Realms"
+                value={isProfilePending ? "—" : compactNumber(stats.worlds)}
               />
               <HeroDetail
-                icon={<Cake className="h-3.5 w-3.5" />}
-                label="Born"
-                value={birthday ?? "Not set"}
+                icon={<Heart className="h-3.5 w-3.5" />}
+                label="Likes"
+                value={isProfilePending ? "—" : compactNumber(stats.likes)}
+              />
+              <HeroDetail
+                icon={<Eye className="h-3.5 w-3.5" />}
+                label="Views"
+                value={isProfilePending ? "—" : compactNumber(stats.views)}
               />
               <HeroDetail
                 icon={<CalendarDays className="h-3.5 w-3.5" />}
@@ -492,7 +445,7 @@ export default function CreatorProfilePage() {
 
       {/* Their realms */}
       <section className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-[#f1f1f6]">
               {isSelf ? "Your realms" : `Realms by ${displayName}`}
@@ -500,70 +453,48 @@ export default function CreatorProfilePage() {
             <p className="mt-1 text-xs text-[#858a98]">
               {isLoadingWorlds
                 ? "Charting the archive…"
-                : `${visibleWorlds.length} ${visibleWorlds.length === 1 ? "world" : "worlds"} shown`}
+                : searchTerm.trim()
+                  ? `${visibleWorlds.length} ${visibleWorlds.length === 1 ? "world" : "worlds"} matching "${searchTerm.trim()}"`
+                  : `${visibleWorlds.length} ${visibleWorlds.length === 1 ? "world" : "worlds"} shown`}
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <label className="relative block sm:w-72">
-              <span className="sr-only">Search these worlds</span>
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#747987]" />
-              <input
-                type="search"
-                value={searchTerm}
-                onChange={(event: ChangeEvent<HTMLInputElement>) => setSearchTerm(event.target.value)}
-                placeholder="Search worlds, genres, tags…"
-                className="w-full rounded-xl border border-white/[0.09] bg-white/[0.035] py-2.5 pl-10 pr-9 text-sm text-[#ececf2] outline-none placeholder:text-[#707583] transition focus:border-[#8d74ff]/50 focus:bg-white/[0.055] focus:ring-2 focus:ring-[#8d74ff]/15"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm("")}
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#747987] transition hover:text-white cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+          <div className="flex items-center gap-2">
+            {/* Only the owner sees private realms, so only they can filter by it. */}
+            {isSelf && (
+              <div className="flex rounded-xl border border-white/[0.09] bg-white/[0.025] p-1">
+                {(["all", "public", "private"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setVisibility(option)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition cursor-pointer ${
+                      visibility === option
+                        ? "bg-[#8d74ff]/20 text-[#c8b8ff] shadow-sm"
+                        : "text-[#838896] hover:bg-white/[0.05] hover:text-white"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <label className="relative">
+              <span className="sr-only">Sort worlds</span>
+              <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#858a98]" />
+              <select
+                value={sortValue}
+                onChange={(event) => setSortValue(event.target.value as SortValue)}
+                className="appearance-none rounded-xl border border-white/[0.09] bg-[#0d1119] py-2.5 pl-9 pr-8 text-xs font-semibold text-[#c9c7d2] outline-none transition hover:border-white/[0.16] focus:border-[#8d74ff]/50 cursor-pointer"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </label>
-
-            <div className="flex items-center gap-2">
-              {/* Only the owner sees private realms, so only they can filter by it. */}
-              {isSelf && (
-                <div className="flex rounded-xl border border-white/[0.09] bg-white/[0.025] p-1">
-                  {(["all", "public", "private"] as const).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setVisibility(option)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition cursor-pointer ${
-                        visibility === option
-                          ? "bg-[#8d74ff]/20 text-[#c8b8ff] shadow-sm"
-                          : "text-[#838896] hover:bg-white/[0.05] hover:text-white"
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <label className="relative">
-                <span className="sr-only">Sort worlds</span>
-                <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#858a98]" />
-                <select
-                  value={sortValue}
-                  onChange={(event) => setSortValue(event.target.value as SortValue)}
-                  className="appearance-none rounded-xl border border-white/[0.09] bg-[#0d1119] py-2.5 pl-9 pr-8 text-xs font-semibold text-[#c9c7d2] outline-none transition hover:border-white/[0.16] focus:border-[#8d74ff]/50 cursor-pointer"
-                >
-                  {SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
           </div>
         </div>
 
@@ -604,7 +535,7 @@ export default function CreatorProfilePage() {
               onClick={clearFilters}
               className="mt-5 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.09] cursor-pointer"
             >
-              Clear filters
+              {visibility !== "all" ? "Clear filters" : "Clear search"}
             </button>
           </div>
         ) : (
