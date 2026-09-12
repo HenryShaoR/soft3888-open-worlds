@@ -6,7 +6,10 @@ docker run -p 8000:8000 backend
 
 AI providers use the Strategy pattern. `ai/ai.py` defines the abstract `ai`
 class with provider methods `generate` and `extract_response`;
-`ai/Gemini.py` implements both. The base class also owns the eight concrete tool
+`ai/Gemini.py` implements both using Google's `google-genai` SDK. The SDK handles
+HTTP requests, authentication headers, model-name handling, and typed response decoding; the adapter
+retains application errors and checks for blocked, incomplete, or invalid proposals.
+The base class also owns the eight concrete tool
 methods, document validation, proposal formatting, and `respond` orchestration.
 `function_declarations` provides fresh schemas for each request, while
 `function_handlers` dispatches to bound instance methods so subclasses can
@@ -15,10 +18,16 @@ override tool behavior. The former `ai/functions.py` module has been removed.
 `ai/routes.py` defaults to `Gemini()` and can be replaced with another provider.
 Gemini loads `GEMINI_API_KEY` and optional `GEMINI_MODEL` from the backend `.env`.
 Credentials stay on the server.
+Install backend dependencies with `python -m pip install -r requirements.txt`.
 
 All AI queries (normal replies and every function call) have a five-second
 deadline in the browser and backend. Gemini's network timeout is also five
-seconds. A timeout returns HTTP 504; the chatbot restores the original prompt,
+seconds (`HttpOptions.timeout=5000` milliseconds). The separate
+`X-Server-Timeout` header is set to 10 seconds because Gemini rejects shorter
+server deadlines; this does not extend the browser or backend deadline.
+SDK retries are disabled to
+avoid extending that deadline, and each request closes its SDK client.
+A timeout returns HTTP 504; the chatbot restores the original prompt,
 shows an error, and immediately allows editing or retrying. Late replies are
 ignored and cannot apply changes or interrupt a newer request.
 
@@ -55,6 +64,9 @@ History contains up to 12 `{role: "user" | "assistant", content: string}` entrie
 
 The `ai` base class declares eight functions for Gemini to choose in `AUTO` mode
 (at most six calls in a single response):
+
+SDK automatic function execution is disabled. The model selects the function;
+the application prepares its proposal for the existing Accept/Append workflow.
 
 | Function | Arguments |
 | --- | --- |
@@ -123,8 +135,7 @@ open the appropriate form from detail pages or create a world from other pages.
 Entity creation needs an existing world. There is no automatic template autofill.
 On the home page, explicit entity-creation prompts immediately display
 "You need to create a world first." and retain the prompt without starting an
-AI request. The backend repeats this check before contacting Gemini and rejects
-any `create_entity` call from the home page, including other request phrasings
+AI request. The backend rejects any `create_entity` call from the home page, including other request phrasings
 recognized by the model. Questions and world-creation requests remain available.
 
 The chatbot is mounted once in `MainLayout`. Existing forms supply context and
@@ -157,7 +168,7 @@ Backend test coverage is organized by responsibility:
 in these tests exercises package initialization. The removed `endpoint/ai.py`
 and `ai/functions.py` behavior is covered in its current locations above.
 Test files are exercised by running the suite, rather than by tests of tests.
-The AI tests mock provider HTTP, authentication storage, and logging and use fake
+The AI tests exercise the real SDK with mocked HTTP transport, authentication storage, and logging and use fake
 keys. The `.env` tests use temporary files and restore the process environment.
 
-Provider reference: [Gemini generateContent function calling](https://ai.google.dev/api/generate-content#method:-models.generatecontent).
+Provider reference: [Google Gen AI Python SDK](https://googleapis.github.io/python-genai/).

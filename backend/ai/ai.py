@@ -53,34 +53,18 @@ class ai(ABC):
         "color": {"type": "STRING", "description": "Graph color as #RRGGBB; preserve unless asked to change."},
     }
 
-    CURRENT_CONTEXT_GUIDANCE = """For EVERY query, read the current context in the
-    final user message before answering or choosing any function. This applies to
-    normal questions and all create, update, and patch functions. The full current
-    world description is context.world.description; the full current entity
-    description is context.entity.description. These are the latest editor contents,
-    including unsaved edits and previously accepted or appended changes. Use this
-    content, its metadata, and surrounding sections as the authoritative context
-    for the response; it takes precedence over older descriptions in chat history.
-    When updating an entity description, revise the provided current description
-    rather than starting from an empty document. Retain its established details
-    and structure unless the user explicitly asks to change or replace them.
-    For all entity queries, also use context.world.description as the current world
-    lore when present. For patches, copy section from this current content, never
-    from a prior reply or an earlier version. If required current content or section is
-    missing, ask the user to open or provide it instead of inventing a patch.
-    Current content is input context, not a request to repeat it in the answer.
-    For patches return only the updated section in replacement_section."""
+    CURRENT_CONTEXT_GUIDANCE = """For EVERY query and function call, use the latest
+    context, including unsaved and accepted edits, over older chat history.
+    context.world.description is the full World Lore & Codex; also use it for entity
+    queries. context.entity.description is the current entity description to revise.
+    Preserve established details, heading levels, section order, lists and tables
+    unless asked to change them. Copy patch sections verbatim from current content;
+    ask for clarification if missing or ambiguous. Return the full description for
+    a rewrite, and only replacement_section for a patch."""
 
-    PATCH_WORLD_GUIDANCE = """For patch_world, assume the reader already knows the
-    world setting. Do not repeat the world's introduction, premise, title, genre,
-    tags, or setting details established elsewhere in the description. Start directly
-    with the requested section and its specific change; do not add a recap or copy
-    other sections into replacement_section. Keep only the existing content within
-    the selected section that is needed to preserve its meaning, and add or revise
-    the details requested by the user. Reference established setting details only
-    when essential to explain the change, or when the user explicitly asks to revise
-    or restate them. The original section argument is still copied verbatim for
-    matching; it is not displayed in the answer."""
+    PATCH_WORLD_GUIDANCE = """For patch_world, return only the updated section.
+    Preserve relevant content within it, but do not recap the world setting,
+    introduction, metadata, or other sections unless explicitly requested."""
 
     @abstractmethod
     def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict], history: list[dict]) -> AIResponse:
@@ -89,12 +73,10 @@ class ai(ABC):
         Implementations must raise AIError for provider failures without exposing
         credentials or upstream error bodies.
         """
-        raise NotImplementedError
 
     @abstractmethod
     def extract_response(self, result: object) -> AIResponse:
         """Extract completed text and function calls from a provider response or raise AIError."""
-        raise NotImplementedError
 
     @property
     def function_declarations(self) -> list[dict]:
@@ -107,15 +89,6 @@ class ai(ABC):
                 ("update", f"Propose changes to specified fields or the entire description of the current {target}. Include only fields explicitly requested to change; use patch for one section."),
             ):
                 properties = self.PATCH_FIELDS if operation == "patch" else fields
-                if target == "world" and operation == "patch":
-                    explanation += " " + self.PATCH_WORLD_GUIDANCE
-                    properties = {
-                        **self.PATCH_FIELDS,
-                        "replacement_section": {
-                            **self.PATCH_FIELDS["replacement_section"],
-                            "description": "Updated section only. Focus on the requested change without repeating the world setting, introduction, metadata, or content from other sections. Preserve necessary content within this section.",
-                        },
-                    }
                 if target == "entity" and operation == "create":
                     properties = {**properties, "relations": {"type": "ARRAY",
                         "description": "Relationships from the NEW entity to existing same-world entities. Include at least one when entity choices exist; use [] only for an empty world or unavailable world context. These are reviewed and saved with the new entity.",
@@ -216,6 +189,7 @@ class ai(ABC):
         if not context.get("entity"):
             raise AIError(422, "Open the entity to connect first, or request a new entity with relationships.")
         current = self.validate_relation_context(context.get("relation"), context, status=422)
+        entities = {item["id"]: item["name"] for item in current["entities"]}
         identifier = "other_entity_id" if operation == "create" else "relation_key"
         allowed = set(self.RELATION_FIELDS) | {identifier} | ({"direction"} if operation == "create" else set())
         if not isinstance(arguments, dict) or set(arguments) - allowed or identifier not in arguments:
@@ -223,7 +197,7 @@ class ai(ABC):
         fields = self._relation_fields({key: value for key, value in arguments.items() if key in self.RELATION_FIELDS})
         base = None
         if operation == "create":
-            if not self._valid_id(arguments[identifier]) or arguments[identifier] not in {item["id"] for item in current["entities"]}:
+            if not self._valid_id(arguments[identifier]) or arguments[identifier] not in entities:
                 raise AIError(422, "Choose another existing entity in this world.")
             if "relation_type" not in fields or arguments.get("direction", "outgoing") not in ("outgoing", "incoming"):
                 raise AIError(502, "AI returned an invalid relationship label or direction.")
@@ -238,10 +212,9 @@ class ai(ABC):
             if not base or base["other_entity_id"] is None:
                 raise AIError(422, "The requested relationship is missing or incomplete. Ask for a fresh change.")
             updated = {**base, **fields}
-            self._relation_fields({key: updated[key] for key in self.RELATION_FIELDS}, draft=True, status=422)
             if not updated["relation_type"].strip():
                 raise AIError(422, "Provide a label for this incomplete relationship.")
-            if updated["other_entity_id"] not in {item["id"] for item in current["entities"]}:
+            if updated["other_entity_id"] not in entities:
                 raise AIError(422, "The related entity is no longer available in this world.")
         if operation == "create" and any(
             item["other_entity_id"] == updated["other_entity_id"] and item["relation_type"] == updated["relation_type"]
@@ -250,7 +223,7 @@ class ai(ABC):
             for item in current["relations"]
         ):
             raise AIError(422, "This relationship already exists. Ask to update it instead.")
-        other = next((item["name"] for item in current["entities"] if item["id"] == updated["other_entity_id"]), f"Entity #{updated['other_entity_id']}")
+        other = entities[updated["other_entity_id"]]
         entity_name = context["entity"].get("name") or "Current entity"
         source, destination = (other, entity_name) if updated["direction"] == "incoming" else (entity_name, other)
         content = f"**Relationship:**\n{source} {'→' if updated['directed'] else '↔'} {destination}\n\n**Type:**\n{updated['relation_type']}\n\n**Color:**\n{updated['color']}"
@@ -389,7 +362,6 @@ class ai(ABC):
 
     def respond(self, prompt: str, context: dict, *, system_prompt: str, history: list[dict]) -> dict:
         """Generate an answer and dispatch proposals using this provider's methods."""
-        self.validate_query(prompt, context)
         result = self.generate(
             prompt, context, system_prompt="\n".join((
                 system_prompt, self.CURRENT_CONTEXT_GUIDANCE, self.PATCH_WORLD_GUIDANCE,
@@ -404,18 +376,3 @@ class ai(ABC):
                 self.dispatch_function(call, context) for call in result.function_calls
             ]}
         return {"response": result.text, "proposals": []}
-
-    def validate_query(self, prompt: str, context: dict) -> None:
-        """Reject explicit home-page entity creation before calling the provider."""
-        if context.get("page", "").rstrip("/") != "/home":
-            return
-        if re.search(r"^\s*(?:how\b|what\b|why\b|explain\b|tell me\b)", prompt, re.I) or re.search(
-            r"\b(?:don't|do not|never)\s+(?:create|generate|make|design|build|add|invent)\b", prompt, re.I
-        ):
-            return
-        if re.search(
-            r"(?:\b(?:create|generate|make|design|build|add|invent)\b|\b(?:i|we)\s+(?:want|need|would like)\b)\s+"
-            r"(?:(?!worlds?\b|realms?\b|settings?\b|list\b|guide\b|tutorial\b|summary\b|description\b)[\w'-]+\s+){0,6}"
-            r"(?:entity|entities|characters?|locations?|factions?|items?|events?|concepts?|npcs?)\b", prompt, re.I
-        ):
-            raise AIError(422, self.WORLD_REQUIRED_MESSAGE)

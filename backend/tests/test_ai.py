@@ -1,16 +1,14 @@
 import asyncio
 import copy
 import importlib.util
-import io
 import json
 import os
 import sys
 import threading
 import unittest
-from http.client import IncompleteRead
 from pathlib import Path
 from unittest.mock import patch
-from urllib.error import HTTPError, URLError
+import httpx
 
 # Support discovery from the repository root as well as backend/.
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -84,13 +82,13 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         extend_session = patch.object(session, "extend_session", return_value=True)
         extend_session.start()
         self.addCleanup(extend_session.stop)
-        upstream = patch("ai.Gemini.urlopen", side_effect=AssertionError("Unexpected provider request"))
-        self.urlopen = upstream.start()
+        upstream = patch("httpx.Client.send", side_effect=AssertionError("Unexpected provider request"))
+        self.send = upstream.start()
         self.addCleanup(upstream.stop)
 
     def mock_provider(self, result):
-        self.urlopen.side_effect = None
-        self.urlopen.return_value = io.BytesIO(json.dumps(result).encode("utf-8"))
+        self.send.side_effect = None
+        self.send.return_value = httpx.Response(200, content=json.dumps(result).encode("utf-8"))
 
     def assert_error(self, result, status):
         self.assertIsInstance(result, JSONResponse)
@@ -111,19 +109,11 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                            "relation_type": "guards", "directed": True, "direction": "outgoing", "color": "#123abc"}],
         }
 
-    async def test_home_entity_creation_returns_world_error_without_calling_provider(self):
-        for prompt in ("Create an entity", "Can you create a new character?", "Generate 3 NPCs", "I want a new faction",
-                       "Please make me an item", "CREATE A LOCATION", "Add a historical event", "Design another concept"):
-            with self.subTest(prompt=prompt):
-                result = await ai.chat(request=request_for({"prompt": prompt, "context": {"page": "/home"}}))
-                self.assertEqual(self.assert_error(result, 422), "You need to create a world first.")
-        self.urlopen.assert_not_called()
-
     async def test_home_entity_tool_is_guarded_for_requests_not_matched_by_preflight(self):
         self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": ENTITY_FIELDS}]))
         result = await ai.chat(request=request_for({"prompt": "A wandering captain needs a backstory.", "context": {"page": "/home"}}))
         self.assertEqual(self.assert_error(result, 422), "You need to create a world first.")
-        self.assertEqual(self.urlopen.call_count, 1)
+        self.assertEqual(self.send.call_count, 1)
 
     async def test_home_questions_and_world_creation_remain_available(self):
         for prompt in ("What is an entity?", "How do I create an entity?", "Create a world with characters",
@@ -132,7 +122,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                 self.mock_provider(provider_response())
                 result = await ai.chat(request=request_for({"prompt": prompt, "context": {"page": "/home"}}))
                 self.assertEqual(result["response"], TEXT_RESPONSE)
-        self.assertEqual(self.urlopen.call_count, 5)
+        self.assertEqual(self.send.call_count, 5)
 
     async def test_entity_creation_in_a_world_still_calls_provider(self):
         self.add_relationship_context()
@@ -156,7 +146,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(proposal["function"], function)
                 self.assertEqual(proposal["target"], "relation")
                 self.assertEqual(proposal["base"]["entity_id"], "10")
-                body = json.loads(self.urlopen.call_args.args[0].data)
+                body = json.loads(self.send.call_args.args[0].content)
                 self.assertEqual(len(body["tools"][0]["functionDeclarations"]), 8)
                 self.assertEqual(json.loads(body["contents"][-1]["parts"][0]["text"])["context"], self.payload["context"])
                 self.assertIn("relation_creation", body["systemInstruction"]["parts"][0]["text"])
@@ -168,7 +158,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             self.add_relationship_context()
             self.payload["context"]["relation"].update(fields)
             self.assert_error(await ai.chat(request=request_for(self.payload)), 400)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_relationship_tool_failures_are_actionable_errors(self):
         self.add_relationship_context()
@@ -186,7 +176,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         result = await ai.chat(request=request_for(self.payload))
         self.assertEqual(len(result["proposals"]), 1)
         self.assertEqual(result["proposals"][0]["relationships"][0]["arguments"]["relation_type"], "owns")
-        body = json.loads(self.urlopen.call_args.args[0].data)
+        body = json.loads(self.send.call_args.args[0].content)
         prompt = body["systemInstruction"]["parts"][0]["text"]
         self.assertIn("at most 5 LETTERS", prompt)
         self.assertIn("reviewed together", prompt)
@@ -209,7 +199,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         self.get_session.return_value = None
         result = await ai.chat(request=request_for(self.payload))
         self.assert_error(result, 401)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_guest_or_missing_user_id_never_calls_provider(self):
         for session_data in ({"user_id": None, "is_guest": True}, {"user_id": None}, {"user_id": 1, "is_guest": True}):
@@ -217,55 +207,54 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                 self.get_session.return_value = session_data
                 result = await ai.chat(request=request_for(self.payload))
                 self.assert_error(result, 401)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_malformed_json_is_rejected_before_provider_call(self):
         for body in (b"{", b"", b"\xff"):
             with self.subTest(body=body):
                 result = await ai.chat(request=request_for(raw=body))
                 self.assert_error(result, 400)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
-    async def test_missing_key_or_invalid_model_is_a_configuration_error(self):
-        for environment in ({"GEMINI_API_KEY": ""}, {"GEMINI_MODEL": "../other-host"}):
+    async def test_missing_key_is_a_configuration_error(self):
+        for environment in ({"GEMINI_API_KEY": ""}, {"GEMINI_API_KEY": "   "}):
             with self.subTest(environment=environment), patch.dict(os.environ, environment):
                 result = await ai.chat(request=request_for(self.payload))
                 self.assert_error(result, 503)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_configured_model_is_used(self):
         self.mock_provider(provider_response())
         with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-custom-model"}):
             result = await ai.chat(request=request_for(self.payload))
         self.assertEqual(result["response"], TEXT_RESPONSE)
-        self.assertTrue(self.urlopen.call_args.args[0].full_url.endswith("/gemini-custom-model:generateContent"))
+        self.assertTrue(str(self.send.call_args.args[0].url).endswith("/gemini-custom-model:generateContent"))
 
     async def test_upstream_http_errors_are_sanitized(self):
         for upstream_status, expected_status in ((429, 429), (401, 503), (403, 503), (404, 503),
                                                   (408, 504), (504, 504), (400, 502), (500, 502)):
             with self.subTest(upstream_status=upstream_status):
-                self.urlopen.side_effect = HTTPError(
-                    "https://provider.invalid/fake-secret-for-unit-tests",
-                    upstream_status, "fake-secret-for-unit-tests", {},
-                    io.BytesIO(b"fake-secret-for-unit-tests"),
-                )
+                self.send.side_effect = None
+                self.send.return_value = httpx.Response(upstream_status, json={"error": {
+                    "code": upstream_status, "message": "fake-secret-for-unit-tests",
+                }})
                 result = await ai.chat(request=request_for(self.payload))
                 self.assert_error(result, expected_status)
 
     async def test_network_and_timeout_errors_are_sanitized(self):
         for error, status in ((TimeoutError("fake-secret-for-unit-tests"), 504),
-                              (URLError(TimeoutError("fake-secret-for-unit-tests")), 504),
-                              (URLError("fake-secret-for-unit-tests"), 502),
+                              (httpx.ReadTimeout("fake-secret-for-unit-tests"), 504),
+                              (httpx.ConnectError("fake-secret-for-unit-tests"), 502),
                               (OSError("fake-secret-for-unit-tests"), 502),
-                              (IncompleteRead(b"fake-secret-for-unit-tests"), 502)):
+                              (httpx.RemoteProtocolError("fake-secret-for-unit-tests"), 502)):
             with self.subTest(error_type=type(error).__name__):
-                self.urlopen.side_effect = error
+                self.send.side_effect = error
                 result = await ai.chat(request=request_for(self.payload))
                 self.assert_error(result, status)
 
     async def test_non_json_provider_response_is_rejected(self):
-        self.urlopen.side_effect = None
-        self.urlopen.return_value = io.BytesIO(b"fake-secret-for-unit-tests")
+        self.send.side_effect = None
+        self.send.return_value = httpx.Response(200, content=b"fake-secret-for-unit-tests")
         result = await ai.chat(request=request_for(self.payload))
         self.assert_error(result, 502)
 
@@ -294,9 +283,9 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
 
         def respond(*args, **kwargs):
             provider_threads.append(threading.get_ident())
-            return io.BytesIO(json.dumps(provider_response()).encode("utf-8"))
+            return httpx.Response(200, json=provider_response())
 
-        self.urlopen.side_effect = respond
+        self.send.side_effect = respond
         await ai.chat(request=request_for(self.payload))
         self.assertEqual(len(provider_threads), 1)
         self.assertNotEqual(provider_threads[0], event_loop_thread)
@@ -344,7 +333,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(ai, "ai_strategy", Stub()):
             result = await ai.chat(request=request_for(self.payload))
         self.assertEqual(result, {"response": "A different provider.", "proposals": []})
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_normal_query_on_general_page(self):
         self.mock_provider(provider_response())
@@ -378,12 +367,12 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             self.payload["context"]["world"]["description"] = WORLD_FIELDS["description"] + suffix
             self.mock_provider(provider_response())
             await ai.chat(request=request_for(self.payload))
-            request = self.urlopen.call_args.args[0]
-            self.assertEqual(request.get_header("X-goog-api-key"), "fake-secret-for-unit-tests")
-            self.assertNotIn("fake-secret-for-unit-tests", request.full_url)
-            self.assertNotIn(b"fake-secret-for-unit-tests", request.data)
-            self.assertEqual(self.urlopen.call_args.kwargs, {"timeout": 5})
-            body = json.loads(request.data)
+            request = self.send.call_args.args[0]
+            self.assertEqual(request.headers["x-goog-api-key"], "fake-secret-for-unit-tests")
+            self.assertNotIn("fake-secret-for-unit-tests", str(request.url))
+            self.assertNotIn(b"fake-secret-for-unit-tests", request.content)
+            self.assertEqual(set(request.extensions["timeout"].values()), {5})
+            body = json.loads(request.content)
             self.assertEqual(body["toolConfig"]["functionCallingConfig"]["mode"], "AUTO")
             self.assertEqual({tool["name"] for tool in body["tools"][0]["functionDeclarations"]}, set(ai.ai_strategy.function_handlers))
             self.assertEqual(body["contents"][-1]["parts"][-1]["text"], "USER REQUEST:\n" + self.payload["prompt"])
@@ -401,7 +390,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                     self.mock_provider(provider_response(text="", calls=[{"name": f"{operation}_{target}", "args": args}]))
                     result = await ai.chat(request=request_for(self.payload))
                     self.assertEqual(result["response"], "")
-                    body = json.loads(self.urlopen.call_args.args[0].data)
+                    body = json.loads(self.send.call_args.args[0].content)
                     sent_context = json.loads(body["contents"][-1]["parts"][0]["text"])["context"]
                     self.assertEqual(sent_context, self.payload["context"])
                     proposal = result["proposals"][0]
@@ -425,7 +414,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                     calls = [{"name": function, "args": {"description": description + "\nA new detail."}}] if function else []
                     self.mock_provider(provider_response(text="" if calls else "The keeper protects the archive.", calls=calls))
                     result = await ai.chat(request=request_for(self.payload))
-                    body = json.loads(self.urlopen.call_args.args[0].data)
+                    body = json.loads(self.send.call_args.args[0].content)
                     parts = body["contents"][-1]["parts"]
                     sent = json.loads(parts[0]["text"])["context"]
                     self.assertEqual(sent, self.payload["context"])
@@ -450,7 +439,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                         "args": {"section": section, "replacement_section": "## History\nExpanded lore."},
                     }]))
                     result = await ai.chat(request=request_for(self.payload))
-                    body = json.loads(self.urlopen.call_args.args[0].data)
+                    body = json.loads(self.send.call_args.args[0].content)
                     sent_context = json.loads(body["contents"][-1]["parts"][0]["text"])["context"]
                     self.assertEqual(sent_context, self.payload["context"])
                     self.assertEqual(sent_context[target]["description"], description)
@@ -475,7 +464,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(result["proposals"][0]["base"])
 
     async def test_unknown_malformed_and_excessive_calls(self):
-        calls = [{"name": "delete_world", "args": {}}, {"name": "create_world", "args": "not an object"},
+        calls = [{}, {"name": "patch_world"}, {"args": {}}, {"name": "delete_world", "args": {}}, {"name": "create_world", "args": "not an object"},
                  {"name": "create_world", "args": {}}, {"name": [], "args": {}},
                  {"name": "update_world", "args": {"is_private": False}}, {"name": "update_world", "args": {}},
                  {"name": "create_world", "args": {**WORLD_FIELDS, "title": "x"}},
@@ -515,7 +504,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         for payload in invalid:
             with self.subTest(payload_type=type(payload).__name__):
                 self.assert_error(await ai.chat(request=request_for(payload)), 400)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_page_and_document_context_validation(self):
         contexts = [
@@ -527,7 +516,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         for context in contexts:
             with self.subTest(context=context):
                 self.assert_error(await ai.chat(request=request_for({"prompt": "Explain", "context": context})), 400)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_current_identifiers_are_normalized_without_mutating_input(self):
         payload = {"prompt": "Explain", "context": {"page": "/worlds/42/entities/9/edit",
@@ -535,7 +524,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         original = copy.deepcopy(payload)
         self.mock_provider(provider_response())
         await ai.chat(request=request_for(payload))
-        body = json.loads(self.urlopen.call_args.args[0].data)
+        body = json.loads(self.send.call_args.args[0].content)
         context = json.loads(body["contents"][-1]["parts"][0]["text"])["context"]
         self.assertEqual(context["world"]["id"], "42")
         self.assertEqual(context["entity"]["id"], "9")
@@ -551,13 +540,13 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         for history in invalid:
             with self.subTest(history_type=type(history).__name__):
                 self.assert_error(await ai.chat(request=request_for({"prompt": "Explain", "history": history})), 400)
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
         for history in ([{"role": "user", "content": "x"}] * 12,
                         [{"role": "user", "content": "x" * 20000}] * 5):
             self.mock_provider(provider_response())
             result = await ai.chat(request=request_for({"prompt": "Explain", "history": history}))
             self.assertEqual(result["response"], TEXT_RESPONSE)
-            body = json.loads(self.urlopen.call_args.args[0].data)
+            body = json.loads(self.send.call_args.args[0].content)
             self.assertEqual(len(body["contents"]), len(history) + 1)
 
     async def test_prompt_boundary_and_optional_documents(self):
@@ -566,7 +555,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             self.mock_provider(provider_response())
             result = await ai.chat(request=request_for({"prompt": prompt, "context": context}))
             self.assertEqual(result["response"], TEXT_RESPONSE)
-            body = json.loads(self.urlopen.call_args.args[0].data)
+            body = json.loads(self.send.call_args.args[0].content)
             self.assertEqual(body["contents"][-1]["parts"][-1]["text"], "USER REQUEST:\n" + prompt)
 
     async def test_slow_request_body_times_out_without_calling_provider(self):
@@ -583,7 +572,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             result = await ai.chat(request=request)
         self.assertEqual(self.assert_error(result, 504), ai.ai_strategy.TIMEOUT_MESSAGE)
         self.assertTrue(cancelled.is_set())
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_concurrent_queries_keep_their_own_current_context(self):
         payloads = [{"prompt": "Explain this entity", "context": {"entity": {
@@ -597,7 +586,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             results = await asyncio.gather(*(ai.chat(request=request_for(payload)) for payload in payloads))
         self.assertEqual([result["response"] for result in results],
                          [payload["context"]["entity"]["description"] for payload in payloads])
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()
 
     async def test_thoughts_excluded_and_markdown_preserved(self):
         result = provider_response()
@@ -625,4 +614,4 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                 await app(request.scope, request.receive, send)
                 self.assertEqual(messages[0]["status"], status)
                 self.assertEqual(generate.call_count, int(cookie))
-        self.urlopen.assert_not_called()
+        self.send.assert_not_called()

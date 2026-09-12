@@ -52,13 +52,7 @@ must be ONE WORD of at most 5 LETTERS. Examples: ally, rival, owns, rules, home.
 Do not use spaces, punctuation, or longer labels. Existing longer labels in the
 context may be preserved when only another field is being updated.
 
-context.world.description is the full latest World Lore & Codex. Always use it
-when present, including for entity creation. context.entity contains the current
-entity draft. Build on established lore and the current description structure:
-preserve heading levels, section order, nested sections, lists, tables, and
-unaffected lore unless the user asks to reorganize or change it. For a full
-rewrite return the entire description; for a patch return only the changed
-section. Starter template examples are placeholders, not established lore.
+Starter template examples are placeholders, not established lore.
 Do not adopt their example names/settings over the user's requested setting.
 Preserve existing title/name, genre/type and tags unless the user asks to change
 them; generate appropriate values for a new draft. Entity descriptions must fit
