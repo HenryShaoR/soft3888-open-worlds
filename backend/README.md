@@ -121,6 +121,11 @@ protected from stale replacement. Applying a proposal updates a form draft;
 saving still uses the existing authenticated creation/edit form. Proposals can
 open the appropriate form from detail pages or create a world from other pages.
 Entity creation needs an existing world. There is no automatic template autofill.
+On the home page, explicit entity-creation prompts immediately display
+"You need to create a world first." and retain the prompt without starting an
+AI request. The backend repeats this check before contacting Gemini and rejects
+any `create_entity` call from the home page, including other request phrasings
+recognized by the model. Questions and world-creation requests remain available.
 
 The chatbot is mounted once in `MainLayout`. Existing forms supply context and
 handlers through `useAIEditor`; detail pages supply read context. General pages

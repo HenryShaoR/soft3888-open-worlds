@@ -17,6 +17,17 @@ export interface AIContext {
   entity?: AIDocument;
   relation?: AIRelationContext;
 }
+
+export const WORLD_REQUIRED_MESSAGE = "You need to create a world first.";
+
+/** Fast feedback for explicit creation requests; the server also guards the tool. */
+export function getAIPromptError(prompt: string, context: AIContext): string | null {
+  if (context.page?.replace(/\/$/, "") !== "/home") return null;
+  if (/^\s*(?:how\b|what\b|why\b|explain\b|tell me\b)/i.test(prompt) ||
+      /\b(?:don't|do not|never)\s+(?:create|generate|make|design|build|add|invent)\b/i.test(prompt)) return null;
+  const creation = /(?:\b(?:create|generate|make|design|build|add|invent)\b|\b(?:i|we)\s+(?:want|need|would like)\b)\s+(?:(?!worlds?\b|realms?\b|settings?\b|list\b|guide\b|tutorial\b|summary\b|description\b)[\w'-]+\s+){0,6}(?:entity|entities|characters?|locations?|factions?|items?|events?|concepts?|npcs?)\b/i;
+  return creation.test(prompt) ? WORLD_REQUIRED_MESSAGE : null;
+}
 export interface AIRelationDraft {
   key: string;
   relation_id?: number;

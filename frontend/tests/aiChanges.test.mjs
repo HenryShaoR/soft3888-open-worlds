@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyProposal, applyEditorProposal, applyRelationProposal, parseProposal, relationDraftFromApi } from "../src/utils/aiChanges.ts";
+import { applyProposal, applyEditorProposal, applyRelationProposal, getAIPromptError, parseProposal, relationDraftFromApi } from "../src/utils/aiChanges.ts";
 import { fetchWorldEntities } from "../src/Components/World/entityConstants.ts";
 
 const world = { title: "Moonsea", genre: "Fantasy", tags: ["Magic"], description: "# Moonsea\n\n## History\nOld story.\n\n## Culture\nMemory bells." };
 const entity = { name: "Keeper", entity_type: "character", tags: ["Guide"], description: "## History\nOld story.\n\n## Role\nProtects books." };
+
+test("home entity creation gets an immediate world prerequisite error", () => {
+  for (const prompt of ["Create an entity", "Can you create a new character?", "Generate 3 NPCs", "I want a new faction",
+    "Please make me an item", "CREATE A LOCATION", "Add a historical event", "Design another concept"]) {
+    assert.equal(getAIPromptError(prompt, { page: "/home" }), "You need to create a world first.");
+  }
+  assert.equal(getAIPromptError("Create an entity", { page: "/home/" }), "You need to create a world first.");
+});
+
+test("home prerequisite check permits questions and world creation", () => {
+  for (const prompt of ["What is an entity?", "How do I create an entity?", "Create a world with characters",
+    "Don't create an entity; explain the concept", "Make a list of entity types"]) {
+    assert.equal(getAIPromptError(prompt, { page: "/home" }), null);
+  }
+});
+
+test("entity creation remains available within a world", () => {
+  assert.equal(getAIPromptError("Create an entity", { page: "/worlds/1/entities/new", world }), null);
+  assert.equal(getAIPromptError("Create an entity", { page: "/worlds/1", world }), null);
+});
 const proposed = (target, operation, args, base = target === "world" ? world : entity) => ({
   function: `${operation}_${target}`, target, operation, arguments: args, base, content: "Updated Markdown",
 });

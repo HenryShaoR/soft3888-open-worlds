@@ -111,6 +111,39 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                            "relation_type": "guards", "directed": True, "direction": "outgoing", "color": "#123abc"}],
         }
 
+    async def test_home_entity_creation_returns_world_error_without_calling_provider(self):
+        for prompt in ("Create an entity", "Can you create a new character?", "Generate 3 NPCs", "I want a new faction",
+                       "Please make me an item", "CREATE A LOCATION", "Add a historical event", "Design another concept"):
+            with self.subTest(prompt=prompt):
+                result = await ai.chat(request=request_for({"prompt": prompt, "context": {"page": "/home"}}))
+                self.assertEqual(self.assert_error(result, 422), "You need to create a world first.")
+        self.urlopen.assert_not_called()
+
+    async def test_home_entity_tool_is_guarded_for_requests_not_matched_by_preflight(self):
+        self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": ENTITY_FIELDS}]))
+        result = await ai.chat(request=request_for({"prompt": "A wandering captain needs a backstory.", "context": {"page": "/home"}}))
+        self.assertEqual(self.assert_error(result, 422), "You need to create a world first.")
+        self.assertEqual(self.urlopen.call_count, 1)
+
+    async def test_home_questions_and_world_creation_remain_available(self):
+        for prompt in ("What is an entity?", "How do I create an entity?", "Create a world with characters",
+                       "Don't create an entity; explain the concept", "Make a list of entity types"):
+            with self.subTest(prompt=prompt):
+                self.mock_provider(provider_response())
+                result = await ai.chat(request=request_for({"prompt": prompt, "context": {"page": "/home"}}))
+                self.assertEqual(result["response"], TEXT_RESPONSE)
+        self.assertEqual(self.urlopen.call_count, 5)
+
+    async def test_entity_creation_in_a_world_still_calls_provider(self):
+        self.add_relationship_context()
+        self.payload["context"]["page"] = "/worlds/1/entities/new"
+        self.payload["prompt"] = "Create an entity"
+        self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": {
+            **ENTITY_FIELDS, "relations": [{"other_entity_id": 20, "relation_type": "owns"}],
+        }}]))
+        result = await ai.chat(request=request_for(self.payload))
+        self.assertEqual(result["proposals"][0]["function"], "create_entity")
+
     async def test_relationship_tools_receive_current_context_and_return_reviewable_proposals(self):
         self.add_relationship_context()
         for function, arguments in (("relation_creation", {"other_entity_id": 20, "relation_type": "lives"}),

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, BotMessageSquare, LoaderCircle, Sparkles, X } from "lucide-react";
 import { MarkdownPreview } from "../Markdown/MarkdownPreview";
-import { parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
+import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
 
 const AI_REQUEST_TIMEOUT_MS = 5000;
 const AI_TIMEOUT_MESSAGE = "AI did not respond within 5 seconds. Edit your prompt and try again.";
@@ -76,6 +76,11 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     event.preventDefault();
     const text = prompt;
     if (!text.trim() || requestRef.current) return;
+    const promptError = getAIPromptError(text, props.context ?? {});
+    if (promptError) {
+      setError(promptError);
+      return;
+    }
 
     const controller = new AbortController();
     requestRef.current = controller;

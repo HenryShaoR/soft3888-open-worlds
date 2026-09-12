@@ -29,6 +29,7 @@ class ai(ABC):
 
     REQUEST_TIMEOUT_SECONDS = 5
     TIMEOUT_MESSAGE = "AI did not respond within 5 seconds. Edit your prompt and try again."
+    WORLD_REQUIRED_MESSAGE = "You need to create a world first."
     MAX_DESCRIPTION_LENGTH = 200000
     WORLD_FIELDS = {
         "title": {"type": "STRING", "description": "World title / realm name, 3–80 characters."},
@@ -315,6 +316,8 @@ class ai(ABC):
         return self._proposal("world", "update", arguments, context)
 
     def create_entity(self, arguments: object, context: dict) -> dict:
+        if context.get("page", "").rstrip("/") == "/home":
+            raise AIError(422, self.WORLD_REQUIRED_MESSAGE)
         if not isinstance(arguments, dict):
             raise AIError(502, "Invalid AI entity fields.")
         relations = arguments.get("relations", [])
@@ -386,6 +389,7 @@ class ai(ABC):
 
     def respond(self, prompt: str, context: dict, *, system_prompt: str, history: list[dict]) -> dict:
         """Generate an answer and dispatch proposals using this provider's methods."""
+        self.validate_query(prompt, context)
         result = self.generate(
             prompt, context, system_prompt="\n".join((
                 system_prompt, self.CURRENT_CONTEXT_GUIDANCE, self.PATCH_WORLD_GUIDANCE,
@@ -400,3 +404,18 @@ class ai(ABC):
                 self.dispatch_function(call, context) for call in result.function_calls
             ]}
         return {"response": result.text, "proposals": []}
+
+    def validate_query(self, prompt: str, context: dict) -> None:
+        """Reject explicit home-page entity creation before calling the provider."""
+        if context.get("page", "").rstrip("/") != "/home":
+            return
+        if re.search(r"^\s*(?:how\b|what\b|why\b|explain\b|tell me\b)", prompt, re.I) or re.search(
+            r"\b(?:don't|do not|never)\s+(?:create|generate|make|design|build|add|invent)\b", prompt, re.I
+        ):
+            return
+        if re.search(
+            r"(?:\b(?:create|generate|make|design|build|add|invent)\b|\b(?:i|we)\s+(?:want|need|would like)\b)\s+"
+            r"(?:(?!worlds?\b|realms?\b|settings?\b|list\b|guide\b|tutorial\b|summary\b|description\b)[\w'-]+\s+){0,6}"
+            r"(?:entity|entities|characters?|locations?|factions?|items?|events?|concepts?|npcs?)\b", prompt, re.I
+        ):
+            raise AIError(422, self.WORLD_REQUIRED_MESSAGE)
