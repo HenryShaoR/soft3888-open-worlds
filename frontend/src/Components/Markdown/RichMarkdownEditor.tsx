@@ -11,6 +11,7 @@ import { TableHeader } from "@tiptap/extension-table-header";
 import { TableCell } from "@tiptap/extension-table-cell";
 import { Markdown } from "tiptap-markdown";
 
+import { createPortal } from "react-dom";
 import { EditorToolbar } from "./EditorToolbar";
 import { InsertLinkModal } from "./InsertLinkModal";
 import { InsertImageModal } from "./InsertImageModal";
@@ -119,6 +120,60 @@ export function RichMarkdownEditor({
     }
   }, [editor, disabled]);
 
+  // Handle Fullscreen toggle with browser Fullscreen API + portal
+  const handleToggleFullscreen = () => {
+    if (!isFullscreen) {
+      setIsFullscreen(true);
+      if (document.fullscreenEnabled && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => { });
+      }
+    } else {
+      setIsFullscreen(false);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => { });
+      }
+    }
+  };
+
+  // Sync state if user exits browser native fullscreen (e.g. Esc or F11)
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, [isFullscreen]);
+
+  // Lock body scroll and capture Escape key when in fullscreen
+  useEffect(() => {
+    if (!isFullscreen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsFullscreen(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => { });
+        }
+      }
+    };
+
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown, true);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [isFullscreen]);
+
   // Handle Raw Mode toggle
   const handleToggleRawMode = () => {
     if (isRawMode) {
@@ -200,12 +255,12 @@ export function RichMarkdownEditor({
   const charCount = plainText.length;
   const readTimeMin = Math.max(1, Math.ceil(wordCount / 200));
 
-  return (
+  const editorElement = (
     <div
       ref={containerRef}
-      className={`relative flex flex-col rounded-2xl border transition-all duration-200 bg-[#0b0e16] ${isFullscreen
-          ? "fixed inset-4 z-50 shadow-[0_0_100px_rgba(0,0,0,0.85)] border-[#8d74ff]/50 ring-4 ring-[#8d74ff]/20"
-          : "border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:ring-2 focus-within:ring-[#8d74ff]/20"
+      className={`flex flex-col bg-[#0b0e16] transition-all duration-200 ${isFullscreen
+        ? "fixed inset-0 z-[60] h-screen w-screen rounded-none border-0 overflow-hidden shadow-2xl"
+        : "relative rounded-2xl border border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:ring-2 focus-within:ring-[#8d74ff]/20"
         }`}
     >
       {/* Editor GUI Formatting Toolbar */}
@@ -215,32 +270,40 @@ export function RichMarkdownEditor({
         onOpenImageModal={() => setIsImageModalOpen(true)}
         onOpenTemplateModal={() => setIsTemplateModalOpen(true)}
         isFullscreen={isFullscreen}
-        onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
+        onToggleFullscreen={handleToggleFullscreen}
         isRawMode={isRawMode}
         onToggleRawMode={handleToggleRawMode}
         showTemplates={showTemplates}
       />
 
       {/* Editor Content Area */}
-      <div className="flex-1 overflow-y-auto" style={{ minHeight }}>
+      <div className={`flex-1 min-h-0 overflow-y-auto w-full ${isFullscreen ? "tiptap-fullscreen" : ""}`}>
         {isRawMode ? (
           <textarea
             value={rawText}
             onChange={(e) => handleRawChange(e.target.value)}
             disabled={disabled}
             placeholder={placeholder}
-            className="h-full w-full bg-transparent p-5 font-mono text-sm text-[#e4e2ef] placeholder-[#6b6f7d] outline-none resize-none leading-relaxed"
-            style={{ minHeight }}
+            className={`w-full bg-transparent p-5 font-mono text-sm text-[#e4e2ef] placeholder-[#6b6f7d] outline-none resize-none leading-relaxed ${isFullscreen
+              ? "h-full max-w-5xl mx-auto block p-6 md:p-10 text-base"
+              : "h-full"
+              }`}
+            style={{ minHeight: isFullscreen ? "100%" : minHeight }}
           />
         ) : (
-          <div className="tiptap-wrapper p-5">
-            <EditorContent editor={editor} />
+          <div
+            className={`tiptap-wrapper ${isFullscreen
+              ? "max-w-5xl mx-auto w-full p-6 md:p-10 min-h-full"
+              : "p-5"
+              }`}
+          >
+            <EditorContent editor={editor} className={isFullscreen ? "min-h-full" : ""} />
           </div>
         )}
       </div>
 
       {/* Bottom Status Bar with Metrics & Guidance */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] bg-[#090c13] px-4 py-2 text-[11px] text-[#787c8b]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] bg-[#090c13] px-4 py-2 text-[11px] text-[#787c8b] shrink-0">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5 font-medium">
             <FileText className="h-3 w-3 text-[#b6a0ff]" />
@@ -256,8 +319,8 @@ export function RichMarkdownEditor({
           </span>
         </div>
 
-        {showTemplates && (
-          <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3">
+          {showTemplates && (
             <button
               type="button"
               onClick={() => setIsTemplateModalOpen(true)}
@@ -266,8 +329,8 @@ export function RichMarkdownEditor({
               <BookOpen className="h-3 w-3" />
               <span>Need inspiration? Insert a Template</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Link Insertion Modal */}
@@ -276,6 +339,7 @@ export function RichMarkdownEditor({
         onClose={() => setIsLinkModalOpen(false)}
         onInsert={handleInsertLink}
         initialText={editor ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to) : ""}
+        zIndex={isFullscreen ? "z-[70]" : "z-50"}
       />
 
       {/* Image Insertion Modal */}
@@ -283,6 +347,7 @@ export function RichMarkdownEditor({
         isOpen={isImageModalOpen}
         onClose={() => setIsImageModalOpen(false)}
         onInsert={handleInsertImage}
+        zIndex={isFullscreen ? "z-[70]" : "z-50"}
       />
 
       {/* Lore Starter Templates Modal */}
@@ -290,8 +355,23 @@ export function RichMarkdownEditor({
         isOpen={isTemplateModalOpen}
         onClose={() => setIsTemplateModalOpen(false)}
         onSelectTemplate={handleSelectTemplate}
+        zIndex={isFullscreen ? "z-[70]" : "z-50"}
       />
     </div>
+  );
+
+  return (
+    <>
+      {isFullscreen && (
+        <div
+          className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] flex items-center justify-center text-xs text-[#8c90a2] p-6 transition-all"
+          style={{ minHeight }}
+        >
+          <span>Editor is open in fullscreen mode</span>
+        </div>
+      )}
+      {isFullscreen ? createPortal(editorElement, document.body) : editorElement}
+    </>
   );
 }
 

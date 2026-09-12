@@ -7,12 +7,14 @@ export interface InsertImageModalProps {
   isOpen: boolean;
   onClose: () => void;
   onInsert: (url: string, alt?: string, title?: string) => void;
+  zIndex?: string;
 }
 
 export function InsertImageModal({
   isOpen,
   onClose,
   onInsert,
+  zIndex,
 }: InsertImageModalProps) {
   const [url, setUrl] = useState("");
   const [alt, setAlt] = useState("");
@@ -67,6 +69,7 @@ export function InsertImageModal({
       }
       description="Embed world maps, character portraits, faction crests, or landscape art."
       maxWidth="lg"
+      zIndex={zIndex}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

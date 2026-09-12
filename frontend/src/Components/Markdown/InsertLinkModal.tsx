@@ -9,6 +9,7 @@ export interface InsertLinkModalProps {
   onInsert: (url: string, text: string) => void;
   initialText?: string;
   initialUrl?: string;
+  zIndex?: string;
 }
 
 export function InsertLinkModal({
@@ -17,6 +18,7 @@ export function InsertLinkModal({
   onInsert,
   initialText = "",
   initialUrl = "",
+  zIndex,
 }: InsertLinkModalProps) {
   const [url, setUrl] = useState(initialUrl);
   const [text, setText] = useState(initialText);
@@ -64,6 +66,7 @@ export function InsertLinkModal({
       }
       description="Add a web link or wiki reference without needing markdown syntax."
       maxWidth="md"
+      zIndex={zIndex}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

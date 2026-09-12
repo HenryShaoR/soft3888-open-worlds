@@ -9,12 +9,14 @@ export interface TemplateSelectorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectTemplate: (content: string, mode: "replace" | "append") => void;
+  zIndex?: string;
 }
 
 export function TemplateSelectorModal({
   isOpen,
   onClose,
   onSelectTemplate,
+  zIndex,
 }: TemplateSelectorModalProps) {
   const [selectedTemplate, setSelectedTemplate] = useState<LoreTemplate>(
     LORE_TEMPLATES[0]
@@ -38,6 +40,7 @@ export function TemplateSelectorModal({
       }
       description="Select a guided framework to jumpstart your realm codex."
       maxWidth="3xl"
+      zIndex={zIndex}
     >
       <div className="space-y-4">
         {/* Template Choice Cards */}
