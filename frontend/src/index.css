@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 /* Custom styles for TipTap Rich Markdown Editor */
 .tiptap {
@@ -143,7 +144,10 @@
   z-index: 2;
   position: absolute;
   content: "";
-  left: 0; right: 0; top: 0; bottom: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
   background: rgba(141, 116, 255, 0.15);
   pointer-events: none;
 }
@@ -175,6 +179,7 @@
     opacity: 0;
     transform: scale(0.97) translateY(-4px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -189,6 +194,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }

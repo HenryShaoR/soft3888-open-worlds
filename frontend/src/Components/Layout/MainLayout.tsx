@@ -4,6 +4,7 @@ import { useAuth, useToast } from "../../Context";
 import NotificationBell from "./NotificationBell";
 import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
 import { parseSearchParams } from "../../utils/worldSearch";
+import Logo from "../../assets/react.svg";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -186,9 +187,7 @@ export default function MainLayout({
           {/* Logo & Navigation */}
           <div className="flex items-center gap-8">
             <Link to="/home" aria-label="OpenWorld home" className="flex shrink-0 items-center gap-3 transition hover:opacity-90">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#865dff] to-[#36bdd0] text-lg font-black text-white shadow-[0_4px_16px_rgba(134,93,255,0.35)]">
-                O
-              </span>
+              <img src={Logo} alt="Logo" className="w-10 h-10" />
               <span className="hidden text-xl font-bold tracking-tight text-[#f3f4f8] sm:inline">
                 OpenWorld
               </span>
