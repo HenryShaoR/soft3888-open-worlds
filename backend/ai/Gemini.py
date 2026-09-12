@@ -2,7 +2,6 @@ import json
 import os
 import re
 from http.client import HTTPException
-from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request as UpstreamRequest, urlopen
 
@@ -11,7 +10,7 @@ from dotenv import load_dotenv
 from .ai import AIError, AIResponse, ai
 
 
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+load_dotenv()
 
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 
