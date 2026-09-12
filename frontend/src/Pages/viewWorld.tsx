@@ -45,6 +45,7 @@ import {
 } from "../Components/World/entityConstants";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import AccessSharingModal from "../Components/World/AccessSharingModal";
+import RevertVersionModal from "../Components/World/RevertVersionModal";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -96,7 +97,7 @@ export interface ApiWorldVersion {
   version: number;
   version_number?: number;
   version_name: string;
-  notes: string;
+  notes: string | null;
   edited_at: string;
   edited_by: number | null;
   edited_by_username: string | null;
@@ -156,6 +157,7 @@ export default function ViewWorldPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
+  const [revertingVersion, setRevertingVersion] = useState<ApiWorldVersion | null>(null);
 
   // Fetch world details and versions
   useEffect(() => {
@@ -771,6 +773,26 @@ export default function ViewWorldPage() {
               setSearchParams({});
               showToast("Returned to latest version", "info");
             }}
+            canRevert={canEditWorld}
+            onRevert={() => {
+              const target = versionsList.find(
+                (v) =>
+                  String(v.version) === String(versionQuery) ||
+                  v.version_name === versionQuery
+              );
+              if (target) {
+                setRevertingVersion(target);
+              } else if (world) {
+                setRevertingVersion({
+                  version: world.version,
+                  version_name: world.version_name || String(versionQuery),
+                  notes: world.version_notes,
+                  edited_at: world.version_edited_at,
+                  edited_by: world.version_edited_by,
+                  edited_by_username: null,
+                });
+              }
+            }}
           />
         )}
         {/* ======================================================================= */}
@@ -1036,6 +1058,8 @@ export default function ViewWorldPage() {
                 setActiveTab("lore");
                 showToast(`Switched view to version ${ver.version_name}`, "info");
               }}
+              canRevert={canEditWorld}
+              onRevertVersion={(ver) => setRevertingVersion(ver as ApiWorldVersion)}
               targetType="world"
               isLoading={isLoadingVersions}
             />
@@ -1257,6 +1281,21 @@ export default function ViewWorldPage() {
           onClose={() => setIsAccessModalOpen(false)}
           worldId={world.world_id}
           worldName={world.name}
+        />
+      )}
+
+      {/* Revert Version Modal */}
+      {world && (
+        <RevertVersionModal
+          isOpen={Boolean(revertingVersion)}
+          onClose={() => setRevertingVersion(null)}
+          worldId={world.world_id}
+          targetVersion={revertingVersion}
+          onSuccess={() => {
+            setSearchParams({});
+            setRefreshTrigger((prev) => prev + 1);
+            setRevertingVersion(null);
+          }}
         />
       )}
     </div>
