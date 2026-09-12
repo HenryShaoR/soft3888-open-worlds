@@ -51,6 +51,7 @@ Everyone automatically gets the roles of developer and tester
 **Meeting Minute Taker:** Xuhao Qiu
 
 **Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
+
 **Apologies:** NA
 
 ### Main Discussions
@@ -83,6 +84,7 @@ Several parts in the Progressive report could be polished.
 **Meeting Minute Taker:** Xuhao Qiu
 
 **Attendances:** Xuhao Qiu, Fudong Chen, Yuchen Liu, Ruiheng Shao, Xieyu Huang, Xiang Li
+
 **Apologies:** NA
 
 ### Main Discussions
@@ -175,11 +177,15 @@ AI Functionality is hard to implement. If I do not give AI a structured prompt t
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- refine the knowledge graph
+- explore AI generation
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- updated knowledge graph with Chengye Li's cooperation
+- idea about how we use AI features
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 
 ## Xiang Li (530216124)
