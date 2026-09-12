@@ -76,8 +76,8 @@ export default function SearchPage() {
               {DEFAULT_PRESET_TAGS.map((tag) => <option key={tag} value={tag} />)}
             </datalist>
           </label>
-          <button type="submit" className={`${actionClass} py-3`}>Apply filters</button>
-          <button type="button" onClick={() => applySearch({ ...criteria, genre: "", tag: "" })} className={`${actionClass} py-3`}>
+          <button type="submit" className={`${actionClass} py-3 cursor-pointer`}>Apply filters</button>
+          <button type="button" onClick={() => applySearch({ ...criteria, genre: "", tag: "" })} className={`${actionClass} py-3 cursor-pointer`}>
             <RotateCcw className="h-4 w-4" aria-hidden="true" /> Clear filters
           </button>
         </div>
