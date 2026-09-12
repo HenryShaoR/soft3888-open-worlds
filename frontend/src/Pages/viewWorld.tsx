@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useContext, useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
+import { ChatbotContext } from "../Context/Chatbot";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
@@ -315,6 +316,16 @@ export default function ViewWorldPage() {
   // Comes from can_edit on the API, so collaborators get the same controls the
   // creator does, and a removed collaborator loses them.
   const canEditWorld = Boolean(world?.can_edit);
+  const configureChatbot = useContext(ChatbotContext);
+  useEffect(() => {
+    if (!world) return;
+    configureChatbot({ context: { world: {
+      id: String(world.world_id), title: world.name, genre: world.genre,
+      tags: world.tags ?? [], description: world.description ?? "",
+    } } });
+    return () => configureChatbot(null);
+  }, [configureChatbot, world]);
+
 
   // Creator display name
   const creatorDisplayName = useMemo(() => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 
 import { useToast } from "../Context";
+import { useAIEditor } from "../Context/Chatbot";
+import type { AIDocument } from "../utils/aiChanges";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { ColorPicker } from "../Components/World/ColorPicker";
@@ -162,6 +164,29 @@ export default function CreateEntityPage() {
     isEditMode &&
     (loadedEntityId !== (entityId ?? null) ||
       loadedRelationsEntityId !== (entityId ?? null));
+
+  const aiDocument = useMemo<AIDocument>(() => ({
+    ...(entityId ? { id: entityId } : {}), name,
+    entity_type: isCustomOpen ? customType : entityType, tags, description,
+  }), [entityId, name, isCustomOpen, customType, entityType, tags, description]);
+  const aiWorld = useMemo<AIDocument | undefined>(() => world ? ({
+    id: String(world.world_id), title: world.name, genre: world.genre,
+    tags: world.tags ?? [], description: world.description ?? "",
+  }) : undefined, [world]);
+  const applyAIDocument = useCallback((document: AIDocument) => {
+    setName(document.name ?? "");
+    const type = normaliseEntityType(document.entity_type ?? "character");
+    if (PRESET_ENTITY_TYPE_SET.has(type)) {
+      setEntityType(type);
+      setIsCustomOpen(false);
+    } else {
+      setCustomType(document.entity_type ?? "");
+      setIsCustomOpen(true);
+    }
+    setTags(document.tags);
+    setDescription(document.description);
+  }, []);
+  useAIEditor("entity", aiDocument, applyAIDocument, Boolean(world?.can_edit) && !isLoadingEntity, aiWorld);
 
   // Fetch host world info to display realm context and current version
   useEffect(() => {

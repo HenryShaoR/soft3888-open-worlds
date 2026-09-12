@@ -39,14 +39,16 @@ export function RichMarkdownEditor({
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isRawMode, setIsRawMode] = useState(false);
-  const [rawText, setRawText] = useState(value);
+  const rawText = value;
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const isInternalChangeRef = useRef(false);
 
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
+        // These extensions are configured separately below.
+        link: false,
+        underline: false,
         heading: {
           levels: [1, 2, 3, 4],
         },
@@ -94,23 +96,27 @@ export function RichMarkdownEditor({
     ],
     content: value,
     editable: !disabled,
+    onCreate: ({ editor }) => {
+      // Navigation can deliver an accepted draft during the editor's initial
+      // mount. Tiptap's initial content may predate that latest value.
+      editor.commands.setContent(value, { emitUpdate: false });
+    },
     onUpdate: ({ editor }) => {
-      isInternalChangeRef.current = true;
       // @ts-expect-error tiptap-markdown extends storage
       const markdown = editor.storage.markdown?.getMarkdown?.() || editor.getText();
-      setRawText(markdown);
       onChange(markdown);
     },
   });
 
   // Synchronize when value changes externally (e.g. from template or reset)
   useEffect(() => {
-    if (editor && !isInternalChangeRef.current && value !== rawText) {
-      editor.commands.setContent(value, { emitUpdate: false });
-      setRawText(value);
+    if (editor) {
+      // The parent value is the single source of truth for both editor modes.
+      // @ts-expect-error tiptap-markdown extends storage
+      const editorMarkdown = editor.storage.markdown?.getMarkdown?.() ?? editor.getText();
+      if (value !== editorMarkdown) editor.commands.setContent(value, { emitUpdate: false });
     }
-    isInternalChangeRef.current = false;
-  }, [value, editor, rawText]);
+  }, [value, editor]);
 
   // Synchronize editable state when disabled changes
   useEffect(() => {
@@ -128,18 +134,12 @@ export function RichMarkdownEditor({
       }
       setIsRawMode(false);
     } else {
-      // Switching from GUI to Raw
-      if (editor) {
-        // @ts-expect-error tiptap-markdown extends storage
-        const currentMd = editor.storage.markdown?.getMarkdown?.() || "";
-        setRawText(currentMd);
-      }
+      // Visual edits already update the parent value through onUpdate.
       setIsRawMode(true);
     }
   };
 
   const handleRawChange = (newMd: string) => {
-    setRawText(newMd);
     onChange(newMd);
   };
 
@@ -182,14 +182,12 @@ export function RichMarkdownEditor({
     if (!editor) return;
     if (mode === "replace") {
       editor.commands.setContent(templateContent, { emitUpdate: false });
-      setRawText(templateContent);
       onChange(templateContent);
     } else {
       // @ts-expect-error tiptap-markdown extends storage
       const currentMd = editor.storage.markdown?.getMarkdown?.() || "";
       const combined = currentMd ? `${currentMd}\n\n${templateContent}` : templateContent;
       editor.commands.setContent(combined, { emitUpdate: false });
-      setRawText(combined);
       onChange(combined);
     }
   };

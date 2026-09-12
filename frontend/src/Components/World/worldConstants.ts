@@ -99,3 +99,14 @@ Describe the core identity of this world. What makes its landscapes, civilizatio
 - **Dominant Power**: The Sovereign Concordat or Guild of Navigators.
 - **The Core Conflict**: A scarcity of aether crystals or an impending stellar convergence.
 `;
+
+export function isDefaultLore(description: string): boolean {
+  // The visual editor inserts blank lines around headings when serializing
+  // Markdown. Those spacing changes do not turn starter text into authored lore.
+  const normalize = (markdown: string) => markdown
+    .split(/\r?\n/)
+    .filter((line) => line !== "")
+    .join("\n");
+
+  return normalize(description) === normalize(DEFAULT_LORE);
+}

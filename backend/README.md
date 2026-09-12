@@ -1,5 +1,91 @@
 To run the server:
-```{bash}
+```bash
 docker build -t backend .
 docker run -p 8000:8000 backend
 ```
+
+AI providers use the Strategy pattern. `ai/ai.py` defines the abstract `ai`
+class with provider methods `generate` and `extract_response`;
+`ai/Gemini.py` implements both. The base class also owns the six concrete tool
+methods, document validation, proposal formatting, and `respond` orchestration.
+`function_declarations` provides fresh schemas for each request, while
+`function_handlers` dispatches to bound instance methods so subclasses can
+override tool behavior. The former `ai/functions.py` module has been removed.
+`AIResponse` contains text and structured function calls. The `ai_strategy` in
+`ai/routes.py` defaults to `Gemini()` and can be replaced with another provider.
+Gemini loads `GEMINI_API_KEY` and optional `GEMINI_MODEL` from the backend `.env`.
+Credentials stay on the server.
+
+The authenticated `POST /ai/chat` endpoint replaces `/ai/world` and `/ai/entity`.
+It accepts an exact user prompt, current document context, and optional history:
+```json
+{
+  "prompt": "Rewrite only the History section",
+  "context": {
+    "page": "/worlds/42/edit",
+    "world": {
+      "id": "42",
+      "title": "Moonsea",
+      "genre": "Fantasy",
+      "tags": ["Magic"],
+      "description": "## History\nOld lore.\n\n## Culture\nMemory bells."
+    }
+  },
+  "history": []
+}
+```
+Context may contain `world`, `entity`, both, or neither. An entity document uses
+`name`, `entity_type`, `tags`, `description`, and optional `id`. Every request
+sends the latest full description, including World Lore & Codex when available.
+Both patch functions use that current editor content, including unsaved edits,
+as the source for the original section. The prompt explicitly gives this content
+precedence over older descriptions in conversation history. Entity patches also
+receive the current world lore when available; context is not repeated in replies.
+History contains up to 12 `{role: "user" | "assistant", content: string}` entries.
+
+The `ai` base class declares six functions for Gemini to choose in `AUTO` mode:
+
+| Function | Arguments |
+| --- | --- |
+| `create_world` | `title`, `genre`, `tags`, `description` |
+| `create_entity` | `name`, `entity_type`, `tags`, `description` |
+| `patch_world`, `patch_entity` | `section`, `replacement_section` |
+| `update_world` | Only changed world fields |
+| `update_entity` | Only changed entity fields |
+
+A patch's `section` is the exact original Markdown section (heading and body),
+which must occur exactly once in the current description. Its replacement is
+validated without modifying other sections. `patch_world` instructions explicitly
+avoid recapping the established world
+setting or copying content from other sections into the proposed replacement.
+Function handlers validate arguments
+and return proposals; they never execute database writes. Multiple calls become
+separate proposals. If Gemini returns text instead, the endpoint returns a normal
+Markdown answer with no change controls. Unknown or malformed calls are rejected.
+
+Responses are `{response: string, proposals: []}`. Each proposal contains
+`function`, `target`, `operation`, `arguments`, formatted Markdown `content`, and
+its original document `base`. The chatbot displays world creation fields in
+Title / Genre / Tags / Description order; patches display only updated content.
+
+Every proposal has **Accept this change** and **Append this change** buttons.
+Accept replaces proposed fields, or just the specified section. Append retains
+existing text and adds the proposed description/section, merges tags, and fills
+only blank metadata fields. Changes made since a proposal was generated are
+protected from stale replacement. Applying a proposal updates a form draft;
+saving still uses the existing authenticated creation/edit form. Proposals can
+open the appropriate form from detail pages or create a world from other pages.
+Entity creation needs an existing world. There is no automatic template autofill.
+
+The chatbot is mounted once in `MainLayout`. Existing forms supply context and
+handlers through `useAIEditor`; detail pages supply read context. General pages
+support normal queries without a world/entity request-type switch.
+
+Run regression tests:
+```bash
+python -m unittest tests.test_ai
+# From frontend/:
+node --test tests/aiChanges.test.mjs
+```
+
+Provider reference: [Gemini generateContent function calling](https://ai.google.dev/api/generate-content#method:-models.generatecontent).

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useCallback, useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 
 import { useToast, useAuth } from "../Context";
+import { useAIEditor } from "../Context/Chatbot";
+import type { AIDocument } from "../utils/aiChanges";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { FormField } from "../Components/Form/FormField";
@@ -57,6 +59,16 @@ export default function CreateWorldPage() {
   const [s3Key, setS3Key] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [description, setDescription] = useState(DEFAULT_LORE);
+  const aiDocument = useMemo<AIDocument>(() => ({
+    ...(worldId ? { id: worldId } : {}), title: name, genre: category, tags, description,
+  }), [worldId, name, category, tags, description]);
+  const applyAIDocument = useCallback((document: AIDocument) => {
+    setName(document.title ?? "");
+    setCategory(document.genre ?? "");
+    setTags(document.tags);
+    setDescription(document.description);
+  }, []);
+  useAIEditor("world", aiDocument, applyAIDocument, !isLoadingWorld);
   const [isPrivate, setIsPrivate] = useState(false);
   const [newVersionName, setNewVersionName] = useState("");
   const [versionNotes, setVersionNotes] = useState("");
@@ -80,7 +92,7 @@ export default function CreateWorldPage() {
       return originalWorld.creator_username;
     }
     return user?.username ?? (user?.user_id ? `User #${user.user_id}` : "You");
-  }, [isEditMode, originalWorld?.creator_username, user]);
+  }, [isEditMode, originalWorld, user]);
 
   // Load existing world details in Edit Mode
   useEffect(() => {
@@ -726,6 +738,9 @@ export default function CreateWorldPage() {
                         onChange={(e) => setCategory(e.target.value)}
                         className="w-full rounded-xl border border-white/[0.1] bg-[#111520] px-4 py-3.5 text-sm text-[#efedf4] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:ring-2 focus:ring-[#8d74ff]/20 cursor-pointer"
                       >
+                        {!CATEGORIES.includes(category) && (
+                          <option value={category}>{category || "No genre"}</option>
+                        )}
                         {CATEGORIES.map((cat) => (
                           <option key={cat} value={cat} className="bg-[#121620]">
                             {cat}

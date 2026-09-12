@@ -14,6 +14,9 @@ pool = ConnectionPool(
     min_size=1,
     max_size=10,
     open=True,
+    # Replace connections closed by PostgreSQL or its proxy while idle before
+    # handing them to an endpoint or the API logger.
+    check=ConnectionPool.check_connection,
     kwargs={
         "row_factory": dict_row,
         "prepare_threshold": None,

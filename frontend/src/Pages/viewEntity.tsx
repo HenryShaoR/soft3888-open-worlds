@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { useToast } from "../Context";
+import { ChatbotContext } from "../Context/Chatbot";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Card } from "../Components/UI/Card";
@@ -107,6 +108,17 @@ function EntityDetails() {
   // Data states
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
+  const configureChatbot = useContext(ChatbotContext);
+  useEffect(() => {
+    if (!world || !entity) return;
+    configureChatbot({ context: {
+      world: { id: String(world.world_id), title: world.name, genre: world.genre,
+        tags: world.tags ?? [], description: world.description ?? "" },
+      entity: { id: String(entity.entity_id), name: entity.name, entity_type: entity.entity_type,
+        tags: entity.tags ?? [], description: entity.description ?? "" },
+    } });
+    return () => configureChatbot(null);
+  }, [configureChatbot, world, entity]);
   const [canEdit, setCanEdit] = useState(false);
   const [canDelete, setCanDelete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
