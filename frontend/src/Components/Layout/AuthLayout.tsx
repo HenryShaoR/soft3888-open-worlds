@@ -10,7 +10,7 @@ export const authLabelClassName =
   "mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]";
 
 export const authButtonClassName =
-  "mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60";
+  "mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed";
 
 export type AuthLayoutProps = {
   title: string;

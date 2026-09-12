@@ -1,9 +1,12 @@
 import { useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast, useAuth } from "../Context";
+import Spinner from "../Components/UI/Spinner";
 import logo from "/src/assets/react.svg";
+import { authButtonClassName } from "../Components/Layout";
 
 export default function LoginPage() {
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { setUserSession } = useAuth();
@@ -11,9 +14,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isLoggingInGuest, setIsLoggingInGuest] = useState(false);
 
   const handleContinueAsGuest = async () => {
-    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    setIsLoggingInGuest(true);
 
     try {
       const response = await fetch(`${API_URL}/login/guest`, {
@@ -33,13 +38,14 @@ export default function LoginPage() {
     } catch (error) {
       console.error("Guest login request failed:", error);
       showToast("Guest login request failed", "error");
+    } finally {
+      setIsLoggingInGuest(false);
     }
   };
 
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
+  const handleLogin: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
-
-    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    setIsLoggingIn(true);
 
     try {
       const response = await fetch(`${API_URL}/login`, {
@@ -71,6 +77,8 @@ export default function LoginPage() {
     } catch (error) {
       console.error("Login request failed:", error);
       showToast("Login request failed", "error");
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -289,7 +297,7 @@ export default function LoginPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form onSubmit={handleLogin} className="space-y-5">
                 {/* Email */}
                 <div>
                   <label
@@ -405,25 +413,10 @@ export default function LoginPage() {
                 {/* Sign in */}
                 <button
                   type="submit"
-                  className="
-                    mt-2 w-full
-                    rounded-xl
-                    border border-white/[0.08]
-                    bg-[#d3ccdf]
-                    px-4 py-3.5
-                    text-sm font-semibold
-                    text-[#1c1921]
-                    shadow-[0_8px_30px_rgba(0,0,0,0.20)]
-                    transition
-                    hover:bg-[#e1dbe9]
-                    hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)]
-                    focus:outline-none
-                    focus:ring-4
-                    focus:ring-[#c7bddb]/20
-                    active:scale-[0.99]
-                  "
+                  className={authButtonClassName}
+                  disabled={isLoggingIn || isLoggingInGuest}
                 >
-                  Enter
+                  {isLoggingIn ? <Spinner /> : "Login"}
                 </button>
               </form>
 
@@ -452,24 +445,33 @@ export default function LoginPage() {
                   transition
                   hover:bg-white/[0.07]
                   hover:text-white
+                  cursor-pointer
+                  disabled:opacity-45
+                  disabled:cursor-not-allowed
                 "
+                disabled={isLoggingIn || isLoggingInGuest}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-[18px] w-[18px] shrink-0"
-                  aria-hidden="true"
-                  fill="none"
-                >
-                  <path
-                    d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                  />
-                </svg>
+                {isLoggingInGuest ?
+                  <Spinner /> :
+                  <>
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-[18px] w-[18px] shrink-0"
+                      aria-hidden="true"
+                      fill="none"
+                    >
+                      <path
+                        d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 8a7 7 0 0 0-14 0"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                      />
+                    </svg>
 
-                Continue as Guest
+                    Continue as Guest
+                  </>
+                }
               </button>
 
               {/* Sign up */}

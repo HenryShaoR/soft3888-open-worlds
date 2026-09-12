@@ -1,10 +1,12 @@
-import { useEffect, useState, type SubmitEventHandler } from "react";
+import { useState, type SubmitEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../Context";
 
 import { validatePassword } from "../utils/password";
 import PasswordField from "../Components/Form/PasswordField";
 import PasswordSubmitButton from "../Components/Form/PasswordSubmitButton";
+import VerificationCodeField from "../Components/Form/VerificationCodeField";
+import { authFieldClassName, authFieldErrorClassName } from "../Components/Layout";
 
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
@@ -20,74 +22,9 @@ export default function RegisterPage() {
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState("");
-  const [sendingCode, setSendingCode] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [registering, setRegistering] = useState(false);
 
-  // tick the resend cooldown down to zero
-  useEffect(() => {
-    if (cooldown <= 0) {
-      return;
-    }
-
-    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [cooldown]);
-
-  const handleSendCode = async () => {
-    const trimmedEmail = email.trim();
-
-    if (!trimmedEmail.includes("@")) {
-      setEmailError("Enter your email first.");
-      return;
-    }
-
-    setSendingCode(true);
-    setError("");
-    setEmailError("");
-    setCodeError("");
-
-    const API_URL = import.meta.env.VITE_API_URL;
-
-    try {
-      const response = await fetch(`${API_URL}/send-code`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify({ email: trimmedEmail }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        if (response.status === 409 && data.field === "email") {
-          setEmailError("This email is already registered");
-          return;
-        }
-
-        if (response.status === 429) {
-          setCooldown(data.retry_after || 60);
-          setCodeError(data.message || "Please wait before requesting another code.");
-          return;
-        }
-
-        setCodeError(data.message || "Could not send the code.");
-        return;
-      }
-
-      setCooldown(data.cooldown || 60);
-      showToast("Verification Code Sent", "success")
-    } catch (error) {
-      console.error("Send code request failed:", error);
-      setCodeError("Could not send the code.");
-    } finally {
-      setSendingCode(false);
-    }
-  };
-
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
+  const handleRegister: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
 
     const trimmedUsername = username.trim();
@@ -122,7 +59,7 @@ export default function RegisterPage() {
       setError("");
       setEmailError("");
       setPasswordError("");
-      setCodeError("Enter the code we emailed you.");
+      showToast("Enter the code we emailed you.", "error");
       return;
     }
 
@@ -130,7 +67,7 @@ export default function RegisterPage() {
     setError("");
     setEmailError("");
     setPasswordError("");
-    setCodeError("");
+    setRegistering(true);
 
     const API_URL = import.meta.env.VITE_API_URL;
     const payload = {
@@ -176,7 +113,7 @@ export default function RegisterPage() {
         }
 
         if (response.status === 400 && data.field === "code") {
-          setCodeError("This code is invalid or has expired.");
+          showToast("This code is invalid or has expired.", "error");
           setError("");
           return;
         }
@@ -190,6 +127,8 @@ export default function RegisterPage() {
     } catch (error) {
       console.error("Registration request failed:", error);
       setError("Registration request failed.");
+    } finally {
+      setRegistering(false);
     }
   };
 
@@ -367,7 +306,7 @@ export default function RegisterPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleRegister} className="space-y-4">
                 <div>
                   <label htmlFor="username" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
                     USERNAME
@@ -381,11 +320,7 @@ export default function RegisterPage() {
                     }}
                     pattern="[A-Za-z0-9_-]+"
                     placeholder="optional"
-                    className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
-                      usernameError
-                        ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
-                        : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
-                    }`}
+                    className={usernameError ? authFieldErrorClassName : authFieldClassName}
                   />
                   {usernameError && (
                     <p className="mt-2 text-sm text-red-100">
@@ -409,11 +344,7 @@ export default function RegisterPage() {
                       setEmailError("");
                     }}
                     placeholder="creator@example.com"
-                    className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 text-base text-[#efedf3] outline-none transition placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
-                      emailError
-                        ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
-                        : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
-                    }`}
+                    className={emailError ? authFieldErrorClassName : authFieldClassName}
                   />
                   {emailError && (
                     <p className="mt-2 text-sm text-red-100">
@@ -426,39 +357,13 @@ export default function RegisterPage() {
                   <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
                     VERIFICATION CODE
                   </label>
-                  <div className="relative">
-                    <input
-                      id="code"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      maxLength={6}
-                      value={code}
-                      onChange={(event) => {
-                        setCode(event.target.value.replace(/\D/g, ""));
-                        setCodeError("");
-                      }}
-                      placeholder="6-digit code"
-                      className={`w-full rounded-xl border bg-white/[0.065] px-4 py-3.5 pr-32 text-base tracking-[0.3em] text-[#efedf3] outline-none transition placeholder:tracking-normal placeholder:text-[#6f6d77] hover:bg-white/[0.08] focus:bg-white/[0.09] focus:ring-4 ${
-                        codeError
-                          ? "border-red-300/40 focus:border-red-300/50 focus:ring-red-400/[0.08]"
-                          : "border-white/[0.08] focus:border-[#afa2c9]/40 focus:ring-[#9e91bd]/[0.07]"
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSendCode}
-                      disabled={sendingCode || cooldown > 0}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf] disabled:cursor-not-allowed disabled:text-[#5c5a64] disabled:hover:text-[#5c5a64]"
-                    >
-                      {sendingCode ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Send code"}
-                    </button>
-                  </div>
-                  {codeError && (
-                    <p className="mt-2 text-sm text-red-100">
-                      {codeError}
-                    </p>
-                  )}
+                  <VerificationCodeField
+                    code={code}
+                    setCode={setCode}
+                    email={email}
+                    purpose="register"
+                    disabled={registering}
+                  />
                 </div>
 
                 <PasswordField
@@ -477,7 +382,12 @@ export default function RegisterPage() {
                   </p>
                 )}
 
-                <PasswordSubmitButton password={password} passwordInputId="password">
+                <PasswordSubmitButton
+                  password={password}
+                  passwordInputId="password"
+                  disabled={!email.trim() || !code.trim() || !password}
+                  submitting={registering}
+                >
                   Create account
                 </PasswordSubmitButton>
               </form>
