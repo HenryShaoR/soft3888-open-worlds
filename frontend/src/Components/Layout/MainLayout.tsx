@@ -150,7 +150,12 @@ export default function MainLayout({
     if (onCreateWorld) {
       onCreateWorld();
     } else {
-      navigate("/worlds/new");
+      const isEditWorldPage = /^\/worlds\/[^/]+\/edit\/?$/.test(location.pathname);
+      if (isEditWorldPage) {
+        window.location.href = "/worlds/new";
+      } else {
+        navigate("/worlds/new");
+      }
     }
   };
 
