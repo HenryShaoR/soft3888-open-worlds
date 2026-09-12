@@ -217,7 +217,7 @@ export default function RegisterPage() {
       </div>
 
       <div className="relative z-10 flex h-full items-start px-6 py-10 lg:items-center lg:px-16 lg:py-12 xl:px-24">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-center lg:justify-between gap-16">
           <div
             className="
               pointer-events-none absolute

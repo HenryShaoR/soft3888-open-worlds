@@ -181,7 +181,7 @@ export default function LoginPage() {
           Content
           ========================================================= */}
       <div className="relative z-10 flex min-h-screen items-center px-6 py-12 lg:px-16 xl:px-24">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-16">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-center lg:justify-between gap-16">
           {/* Glowing/blending layer behind card */}
           <div
             className="
