@@ -29,7 +29,6 @@ import {
 import { useAuth, useToast } from "../Context";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
-import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
@@ -844,13 +843,10 @@ export default function ViewWorldPage() {
         {/* ======================================================================= */}
         {activeTab === "lore" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left: Rich Markdown Lore Document */}
-            <div className="lg:col-span-9 space-y-6">
-              <Card
-                title="Realm Chronicle & Lore"
-                subtitle="Comprehensive historical lore and overview of this world."
-                icon={<BookOpen className="h-4 w-4 text-[#8d74ff]" />}
-              >
+            {/* Left: Rich Markdown Lore Document & Knowledge Graph */}
+            <div className="lg:col-span-9 space-y-10">
+              {/* Section 1: Realm Lore / Description */}
+              <section aria-label="Realm Chronicle & Lore">
                 <div className="prose prose-invert max-w-none text-[#d6d2e6]">
                   {world.description ? (
                     <MarkdownPreview content={world.description} />
@@ -860,20 +856,16 @@ export default function ViewWorldPage() {
                     </p>
                   )}
                 </div>
-              </Card>
+              </section>
 
-              {/* Knowledge Graph Card at end of Lore & Codex */}
-              <Card
-                title="Knowledge Graph"
-                subtitle="Visual node mapping of entities and relationships."
-                icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
-              >
+              {/* Section 2: Knowledge Graph */}
+              <section aria-label="Knowledge Graph" className="space-y-4 border-t border-white/[0.08] pt-8">
                 <WorldKnowledgeGraph
                   worldId={String(worldId)}
                   entities={entities}
                   versionQuery={versionQuery}
                 />
-              </Card>
+              </section>
             </div>
 
             {/* Right: Sidebar Infobox & World Specs Card */}
@@ -1069,10 +1061,9 @@ export default function ViewWorldPage() {
                     imageCount={entity.images?.length || 0}
                     onClick={() =>
                       navigate(
-                        `/worlds/${worldId}/entities/${entity.entity_id}${
-                          versionQuery
-                            ? `?version=${encodeURIComponent(versionQuery)}`
-                            : ""
+                        `/worlds/${worldId}/entities/${entity.entity_id}${versionQuery
+                          ? `?version=${encodeURIComponent(versionQuery)}`
+                          : ""
                         }`
                       )
                     }
@@ -1138,7 +1129,7 @@ export default function ViewWorldPage() {
                   const tags = Array.isArray(item.tags)
                     ? item.tags
                     : typeof item.tags === "string"
-                    ? (() => {
+                      ? (() => {
                         try {
                           const parsed = JSON.parse(item.tags);
                           return Array.isArray(parsed) ? parsed : [item.tags];
@@ -1146,7 +1137,7 @@ export default function ViewWorldPage() {
                           return [item.tags];
                         }
                       })()
-                    : [];
+                      : [];
 
                   return (
                     <WorldCard
