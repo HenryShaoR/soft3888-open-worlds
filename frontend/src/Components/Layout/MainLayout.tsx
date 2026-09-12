@@ -1,7 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useToast } from "../../Context";
 import NotificationBell from "./NotificationBell";
+import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
+import { parseSearchParams } from "../../utils/worldSearch";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const SEARCHABLE_PATHS = new Set([
   "/home",
@@ -45,9 +49,14 @@ export default function MainLayout({
   });
   const searchTerm = searchDraft.source === locationKey ? searchDraft.value : routeSearchTerm;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { user: authUser, logout } = useAuth();
+  const { user: authUser, logout, isLoading } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+
+  const searchCriteria = useMemo(
+    () => parseSearchParams(new URLSearchParams(location.search)),
+    [location.search],
+  );
 
   const user: MainLayoutUser | null =
     initialUser !== undefined
@@ -61,9 +70,8 @@ export default function MainLayout({
   const isGuest = authUser?.is_guest === true;
   const isAuthenticatedUser = Boolean(user?.userId) && !isGuest;
 
-  const handleSearchSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const query = searchTerm.trim();
+  const executeSearch = (queryText: string) => {
+    const query = queryText.trim();
 
     if (onSearch) {
       onSearch(query);
@@ -87,6 +95,11 @@ export default function MainLayout({
     nextParams.delete("page");
     const nextQuery = nextParams.toString();
     navigate(`${targetPath}${nextQuery ? `?${nextQuery}` : ""}`);
+  };
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    executeSearch(searchTerm);
   };
 
   const handleClearSearch = () => {
@@ -212,46 +225,20 @@ export default function MainLayout({
             onSubmit={handleSearchSubmit}
             className="hidden flex-1 max-w-[480px] items-center lg:flex"
           >
-            <div className="relative w-full">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-[#727783]">
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
-              </div>
-
-              <input
-                type="text"
-                aria-label="Search worlds in header"
-                value={searchTerm}
-                onChange={(e) =>
-                  setSearchDraft({ source: locationKey, value: e.target.value })
-                }
-                placeholder="Search world names and tags..."
-                className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20"
-              />
-
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={handleClearSearch}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white"
-                  aria-label="Clear search"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+            <WorldSearchAutocomplete
+              value={searchTerm}
+              criteria={searchCriteria}
+              apiUrl={API_URL}
+              enabled={!isLoading}
+              ariaLabel="Search worlds in header"
+              inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20 [&::-webkit-search-cancel-button]:appearance-none"
+              placeholder="Search world names and tags..."
+              onChange={(value) =>
+                setSearchDraft({ source: locationKey, value })
+              }
+              onSelect={executeSearch}
+              onClear={handleClearSearch}
+            />
           </form>
 
           {/* Right Actions */}
@@ -372,28 +359,20 @@ export default function MainLayout({
           <div className="border-t border-white/[0.07] bg-[#0c0f17] px-6 py-4 lg:hidden">
             {/* Mobile Search */}
             <form onSubmit={handleSearchSubmit} className="mb-4">
-              <div className="relative w-full">
-                <input
-                  type="text"
-                  aria-label="Search worlds in mobile menu"
-                  value={searchTerm}
-                  onChange={(e) =>
-                    setSearchDraft({ source: locationKey, value: e.target.value })
-                  }
-                  placeholder="Search worlds..."
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-4 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={handleClearSearch}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white"
-                    aria-label="Clear search"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
+              <WorldSearchAutocomplete
+                value={searchTerm}
+                criteria={searchCriteria}
+                apiUrl={API_URL}
+                enabled={!isLoading}
+                ariaLabel="Search worlds in mobile menu"
+                inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                placeholder="Search worlds..."
+                onChange={(value) =>
+                  setSearchDraft({ source: locationKey, value })
+                }
+                onSelect={executeSearch}
+                onClear={handleClearSearch}
+              />
             </form>
 
             {/* Mobile Navigation Links */}

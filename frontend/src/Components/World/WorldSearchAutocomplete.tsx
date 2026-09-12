@@ -5,12 +5,15 @@ import { fetchWorldSearchSuggestions, type WorldSearchSuggestion } from "../../u
 
 interface WorldSearchAutocompleteProps {
   value: string;
-  criteria: SearchCriteria;
+  criteria?: SearchCriteria;
   apiUrl: string;
   enabled: boolean;
   inputClassName: string;
+  placeholder?: string;
+  ariaLabel?: string;
   onChange: (value: string) => void;
   onSelect: (value: string) => void;
+  onClear?: () => void;
 }
 
 type SuggestionState = {
@@ -20,7 +23,16 @@ type SuggestionState = {
 };
 
 export function WorldSearchAutocomplete({
-  value, criteria, apiUrl, enabled, inputClassName, onChange, onSelect,
+  value,
+  criteria,
+  apiUrl,
+  enabled,
+  inputClassName,
+  placeholder = "Search world names and tags...",
+  ariaLabel,
+  onChange,
+  onSelect,
+  onClear,
 }: WorldSearchAutocompleteProps) {
   const id = useId();
   const listId = `${id}-suggestions`;
@@ -31,7 +43,14 @@ export function WorldSearchAutocomplete({
   const [dismissed, setDismissed] = useState(false);
   const [state, setState] = useState<SuggestionState | null>(null);
   const [selection, setSelection] = useState<{ key: string; index: number } | null>(null);
-  const query = createSearchParams({ ...criteria, search: value, page: 1, sort: "relevance" }).toString();
+  const query = createSearchParams({
+    genre: "",
+    tag: "",
+    sort: "relevance",
+    page: 1,
+    ...criteria,
+    search: value,
+  }).toString();
   const requestKey = `${apiUrl}:${query}`;
   const open = enabled && focused && !dismissed && !composing && Boolean(value.trim());
   // Hide old suggestions immediately when the text/filter changes, before the
@@ -112,14 +131,15 @@ export function WorldSearchAutocomplete({
         : `${items.length} suggestions. Use Up and Down to choose, Enter to search, or Escape to close.`;
 
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className="relative min-w-0 w-full flex-1">
       <label htmlFor={id} className="sr-only">World name or keyword</label>
-      <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#9993b5]" aria-hidden="true" />
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#727783]" aria-hidden="true" />
       <input
         id={id}
         type="search"
         name="search"
         role="combobox"
+        aria-label={ariaLabel}
         aria-autocomplete="list"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -142,11 +162,21 @@ export function WorldSearchAutocomplete({
           onChange(event.currentTarget.value);
         }}
         onKeyDown={handleKeyDown}
-        placeholder="Search world names and tags..."
+        placeholder={placeholder}
         className={inputClassName}
       />
+      {value && onClear && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white cursor-pointer"
+          aria-label="Clear search"
+        >
+          ✕
+        </button>
+      )}
       {open && (
-        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-[#8d74ff]/40 bg-[#161529] shadow-[0_18px_50px_rgba(0,0,0,0.55)]">
+        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-[#8d74ff]/40 bg-[#161529] shadow-[0_18px_50px_rgba(0,0,0,0.55)]">
           <p className="border-b border-white/10 px-4 py-2 text-xs text-[#aaaabd]">Suggested searches</p>
           <ul ref={listRef} id={listId} role="listbox" aria-label="World and tag suggestions" aria-busy={!current} className="max-h-72 overflow-y-auto overscroll-contain py-1">
             {items.map((suggestion, index) => {
@@ -172,7 +202,6 @@ export function WorldSearchAutocomplete({
             })}
           </ul>
           <p role="status" className={items.length ? "sr-only" : "px-4 pb-3 text-xs leading-5 text-[#c5c3d5]"}>{statusText}</p>
-          {items.length > 0 && <p className="border-t border-white/10 px-4 py-2 text-xs leading-5 text-[#aaaabd]">From accessible search results. Select a suggestion or press Enter to search your text.</p>}
         </div>
       )}
     </div>
