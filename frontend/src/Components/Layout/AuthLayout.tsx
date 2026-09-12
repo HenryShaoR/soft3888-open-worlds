@@ -13,6 +13,8 @@ export const authButtonClassName =
   "mt-2 w-full rounded-xl border border-white/[0.08] bg-[#d3ccdf] px-4 py-3.5 text-sm font-semibold text-[#1c1921] shadow-[0_8px_30px_rgba(0,0,0,0.20)] transition hover:bg-[#e1dbe9] hover:shadow-[0_10px_35px_rgba(0,0,0,0.28)] focus:outline-none focus:ring-4 focus:ring-[#c7bddb]/20 active:scale-[0.99] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed";
 
 export type AuthLayoutProps = {
+  heading: ReactNode;
+  subheading: string;
   title: string;
   subtitle: string;
   children: ReactNode;
@@ -20,6 +22,8 @@ export type AuthLayoutProps = {
 };
 
 export default function AuthLayout({
+  heading,
+  subheading,
   title,
   subtitle,
   children,
@@ -102,33 +106,10 @@ export default function AuthLayout({
               </span>
             </div>
 
-            <h1
-              className="
-                max-w-[650px]
-                text-[40px]
-                font-bold
-                leading-[1.04]
-                text-[#eef1f8]
-                xl:text-[48px]
-              "
-            >
-              Your worlds{" "}
-              <span
-                className="
-                  bg-gradient-to-r
-                  from-[#9d78ff]
-                  via-[#79a8f8]
-                  to-[#51d6df]
-                  bg-clip-text
-                  text-transparent
-                "
-              >
-                are still here.
-              </span>
-            </h1>
+            {heading}
 
             <p className="mt-4 max-w-[590px] text-[15px] leading-6 text-[#9299aa]">
-              Nothing is lost. Set a new password and pick up where you left off.
+              {subheading}
             </p>
           </div>
 

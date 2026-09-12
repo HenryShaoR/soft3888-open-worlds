@@ -164,6 +164,14 @@ export default function ForgotPasswordPage() {
   if (step === "choose-password") {
     return (
       <AuthLayout
+        heading={(
+          <h1 className="max-w-[650px] text-[40px] font-bold leading-[1.04] text-[#eef1f8] xl:text-[48px]">
+            Your worlds{" "}
+            <span className="bg-gradient-to-r from-[#9d78ff] via-[#79a8f8] to-[#51d6df] bg-clip-text text-transparent">
+              are still here.
+            </span>
+          </h1>)}
+        subheading="Nothing is lost. Set a new password and pick up where you left off."
         title="Choose a new password"
         subtitle="Pick a password you have not used before."
         footer={
@@ -222,6 +230,14 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthLayout
+      heading={(
+        <h1 className="max-w-[650px] text-[40px] font-bold leading-[1.04] text-[#eef1f8] xl:text-[48px]">
+          Your worlds{" "}
+          <span className="bg-gradient-to-r from-[#9d78ff] via-[#79a8f8] to-[#51d6df] bg-clip-text text-transparent">
+            are still here.
+          </span>
+        </h1>)}
+      subheading="Nothing is lost. Set a new password and pick up where you left off."
       title="Forgot your password?"
       subtitle="We will send it a 6-digit code. Enter it to confirm it is you."
       footer={

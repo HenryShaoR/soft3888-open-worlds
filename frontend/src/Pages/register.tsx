@@ -6,7 +6,7 @@ import { validatePassword } from "../utils/password";
 import PasswordField from "../Components/Form/PasswordField";
 import PasswordSubmitButton from "../Components/Form/PasswordSubmitButton";
 import VerificationCodeField from "../Components/Form/VerificationCodeField";
-import { authFieldClassName, authFieldErrorClassName } from "../Components/Layout";
+import { authFieldClassName, authFieldErrorClassName, AuthLayout } from "../Components/Layout";
 
 // user name can only contain letters, numbers, - and _
 const usernamePattern = /^[A-Za-z0-9_-]+$/;
@@ -132,117 +132,12 @@ export default function RegisterPage() {
     }
   };
 
+
   return (
-    <main className="relative h-dvh overflow-hidden bg-[#08090d] text-white">
-      <div className="absolute inset-0">
-        {/* Main environmental gradients */}
-        <div
+    <AuthLayout
+      heading={(
+        <h1
           className="
-            absolute inset-0
-            bg-[radial-gradient(circle_at_18%_22%,rgba(81,67,123,0.30),transparent_32%),
-                radial-gradient(circle_at_78%_64%,rgba(25,79,93,0.20),transparent_36%),
-                radial-gradient(circle_at_55%_105%,rgba(116,69,57,0.18),transparent_38%),
-                linear-gradient(135deg,#090a10_0%,#11101a_46%,#07090d_100%)]
-          "
-        />
-
-        {/* Distant moon / portal */}
-        <div
-          className="
-            absolute left-[12%] top-[17%]
-            h-56 w-56 rounded-full
-            bg-[#aaa2c7]/10
-            blur-3xl
-            md:h-80 md:w-80
-          "
-        />
-
-        <div
-          className="
-            absolute left-[18%] top-[25%]
-            h-24 w-24 rounded-full
-            border border-white/5
-            bg-white/[0.025]
-            shadow-[0_0_90px_rgba(172,164,205,0.12)]
-            md:h-32 md:w-32
-          "
-        />
-
-        {/* Abstract mountain / city silhouettes */}
-        <div
-          className="
-            absolute -bottom-24 -left-[5%]
-            h-[48%] w-[65%]
-            rotate-[-5deg]
-            bg-[#030407]/70
-            [clip-path:polygon(0_80%,12%_57%,23%_69%,38%_24%,53%_65%,65%_42%,79%_71%,100%_53%,100%_100%,0_100%)]
-          "
-        />
-
-        <div
-          className="
-            absolute -bottom-28 right-[-8%]
-            h-[46%] w-[64%]
-            bg-[#05060a]/80
-            [clip-path:polygon(0_63%,14%_42%,27%_68%,43%_32%,55%_56%,72%_23%,83%_50%,100%_38%,100%_100%,0_100%)]
-          "
-        />
-
-        {/* Atmospheric fog */}
-        <div
-          className="
-            absolute bottom-[8%] left-[5%]
-            h-24 w-[70%]
-            rounded-full
-            bg-white/[0.025]
-            blur-3xl
-          "
-        />
-
-        {/* Dark vignette */}
-        <div
-          className="
-            absolute inset-0
-            bg-[radial-gradient(circle_at_center,transparent_20%,rgba(3,4,7,0.28)_68%,rgba(2,3,5,0.78)_100%)]
-          "
-        />
-
-        {/* Subtle grain */}
-        <div
-          className="
-            absolute inset-0 opacity-[0.045]
-            [background-image:url('data:image/svg+xml,%3Csvg_viewBox=%220_0_180_180%22_xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter_id=%22n%22%3E%3CfeTurbulence_type=%22fractalNoise%22_baseFrequency=%22.8%22_numOctaves=%223%22_stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect_width=%22100%25%22_height=%22100%25%22_filter=%22url(%23n)%22_opacity=%22.55%22/%3E%3C/svg%3E')]
-          "
-        />
-      </div>
-
-      <div className="relative z-10 flex h-full items-start px-6 py-10 lg:items-center lg:px-16 lg:py-12 xl:px-24">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-center lg:justify-between gap-16">
-          <div
-            className="
-              pointer-events-none absolute
-              h-[580px] w-[580px]
-              rounded-full
-              bg-[#7d739a]/[0.065]
-              blur-[90px]
-            "
-          />
-
-          <div className="hidden w-full max-w-[680px] lg:block">
-            <div className="mb-7 flex items-center gap-3">
-              <img
-                src="/src/assets/react.svg"
-                alt="OpenWorld logo"
-                className="h-10 w-10 object-contain"
-              />
-
-              <span className="text-[24px] font-semibold text-[#edf0f7]">
-                OpenWorld
-              </span>
-            </div>
-
-            <h1
-              className="
                 max-w-[650px]
                 text-[40px]
                 font-bold
@@ -250,10 +145,10 @@ export default function RegisterPage() {
                 text-[#eef1f8]
                 xl:text-[48px]
               "
-            >
-              Start building.{"\n"}
-              <span
-                className="
+        >
+          Start building.{"\n"}
+          <span
+            className="
                   bg-gradient-to-r
                   from-[#9d78ff]
                   via-[#79a8f8]
@@ -261,147 +156,108 @@ export default function RegisterPage() {
                   bg-clip-text
                   text-transparent
                 "
-              >
-                Start creating.
-              </span>
-            </h1>
-
-            <p className="mt-4 max-w-[590px] text-[15px] leading-6 text-[#9299aa]">
-              Build, share, and remix interactive fictional worlds with the community — powered by version control, branching, and open collaboration.
-            </p>
-          </div>
-
-          <section
-            className="
-              relative w-full max-w-[480px]
-              overflow-hidden
-              rounded-[28px]
-              border border-white/[0.09]
-              bg-[#17171f]/75
-              px-7 py-8
-              shadow-[0_30px_100px_rgba(0,0,0,0.48)]
-              backdrop-blur-2xl
-              sm:px-10 sm:py-10
-            "
           >
-            <div
-              className="
-                pointer-events-none
-                absolute -left-20 -top-24
-                h-64 w-64
-                rounded-full
-                bg-[#9c8fbf]/[0.08]
-                blur-3xl
-              "
-            />
-
-            <div className="relative">
-              <div className="mb-8 text-center">
-                <h1 className="text-2xl font-medium text-[#f1eff5]">
-                  Create your account
-                </h1>
-
-                <p className="mt-2 text-sm leading-6 text-[#96939f]">
-                  Save your worlds and start remixing with others.
-                </p>
-              </div>
-
-              <form onSubmit={handleRegister} className="space-y-4">
-                <div>
-                  <label htmlFor="username" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    USERNAME
-                  </label>
-                  <input
-                    id="username"
-                    value={username}
-                    onChange={(event) => {
-                      setUsername(event.target.value);
-                      setUsernameError("");
-                    }}
-                    pattern="[A-Za-z0-9_-]+"
-                    placeholder="optional"
-                    className={usernameError ? authFieldErrorClassName : authFieldClassName}
-                  />
-                  {usernameError && (
-                    <p className="mt-2 text-sm text-red-100">
-                      {usernameError}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="email" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    EMAIL
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                      setEmailError("");
-                    }}
-                    placeholder="creator@example.com"
-                    className={emailError ? authFieldErrorClassName : authFieldClassName}
-                  />
-                  {emailError && (
-                    <p className="mt-2 text-sm text-red-100">
-                      {emailError}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
-                    VERIFICATION CODE
-                  </label>
-                  <VerificationCodeField
-                    code={code}
-                    setCode={setCode}
-                    email={email}
-                    purpose="register"
-                    disabled={registering}
-                  />
-                </div>
-
-                <PasswordField
-                  id="password"
-                  value={password}
-                  onChange={(value) => {
-                    setPassword(value);
-                    setPasswordError("");
-                  }}
-                  error={passwordError}
-                />
-
-                {error && (
-                  <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
-                    {error}
-                  </p>
-                )}
-
-                <PasswordSubmitButton
-                  password={password}
-                  passwordInputId="password"
-                  disabled={!email.trim() || !code.trim() || !password}
-                  submitting={registering}
-                >
-                  Create account
-                </PasswordSubmitButton>
-              </form>
-
-              <p className="mt-7 text-center text-sm text-[#807d88]">
-                Already have an account?{" "}
-                <a className="font-medium text-[#bbb3ca] transition hover:text-white" href="/login">
-                  Sign in
-                </a>
-              </p>
-            </div>
-          </section>
+            Start creating.
+          </span>
+        </h1>
+      )}
+      subheading="Build, share, and remix interactive fictional worlds with the community — powered by version control, branching, and open collaboration."
+      title="Create your account"
+      subtitle="Save your worlds and start remixing with others."
+      footer={
+        <>
+          Already have an account?{" "}
+          <a className="font-medium text-[#bbb3ca] transition hover:text-white" href="/login">
+            Sign in
+          </a>
+        </>
+      }
+    >
+      <form onSubmit={handleRegister} className="space-y-4">
+        <div>
+          <label htmlFor="username" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+            USERNAME
+          </label>
+          <input
+            id="username"
+            value={username}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setUsernameError("");
+            }}
+            pattern="[A-Za-z0-9_-]+"
+            placeholder="optional"
+            className={usernameError ? authFieldErrorClassName : authFieldClassName}
+          />
+          {usernameError && (
+            <p className="mt-2 text-sm text-red-100">
+              {usernameError}
+            </p>
+          )}
         </div>
-      </div>
-    </main>
+
+        <div>
+          <label htmlFor="email" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+            EMAIL
+          </label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setEmailError("");
+            }}
+            placeholder="creator@example.com"
+            className={emailError ? authFieldErrorClassName : authFieldClassName}
+          />
+          {emailError && (
+            <p className="mt-2 text-sm text-red-100">
+              {emailError}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+            VERIFICATION CODE
+          </label>
+          <VerificationCodeField
+            code={code}
+            setCode={setCode}
+            email={email}
+            purpose="register"
+            disabled={registering}
+          />
+        </div>
+
+        <PasswordField
+          id="password"
+          value={password}
+          onChange={(value) => {
+            setPassword(value);
+            setPasswordError("");
+          }}
+          error={passwordError}
+        />
+
+        {error && (
+          <p className="rounded-xl border border-red-300/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+            {error}
+          </p>
+        )}
+
+        <PasswordSubmitButton
+          password={password}
+          passwordInputId="password"
+          disabled={!email.trim() || !code.trim() || !password}
+          submitting={registering}
+        >
+          Create account
+        </PasswordSubmitButton>
+      </form>
+    </AuthLayout>
   );
 }
