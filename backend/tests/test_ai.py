@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import importlib.util
 import io
@@ -244,6 +245,25 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         result = await ai.chat(request=request_for({"prompt": "What is worldbuilding?", "context": {"page": "/home"}}))
         self.assertEqual(result, {"response": TEXT_RESPONSE, "proposals": []})
 
+    async def test_service_deadline_returns_timeout_and_next_request_can_succeed(self):
+        cancelled = asyncio.Event()
+
+        async def slow_service(*args, **kwargs):
+            try:
+                await asyncio.sleep(60)
+            finally:
+                cancelled.set()
+
+        self.assertEqual(ai.ai_strategy.REQUEST_TIMEOUT_SECONDS, 5)
+        with patch.object(ai.ai_strategy, "REQUEST_TIMEOUT_SECONDS", 0.01), \
+                patch.object(ai.asyncio, "to_thread", side_effect=slow_service):
+            result = await ai.chat(request=request_for(self.payload))
+        self.assertEqual(self.assert_error(result, 504), ai.ai_strategy.TIMEOUT_MESSAGE)
+        self.assertTrue(cancelled.is_set())
+        self.mock_provider(provider_response())
+        result = await ai.chat(request=request_for(self.payload))
+        self.assertEqual(result, {"response": TEXT_RESPONSE, "proposals": []})
+
     async def test_auto_tools_prompt_history_and_latest_context_are_sent(self):
         self.payload["prompt"] = 'Use "月海".\nInclude glass whales and memory bells.'
         self.payload["history"] = [{"role": "user", "content": "Suggest a world."},
@@ -256,7 +276,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.get_header("X-goog-api-key"), "fake-secret-for-unit-tests")
             self.assertNotIn("fake-secret-for-unit-tests", request.full_url)
             self.assertNotIn(b"fake-secret-for-unit-tests", request.data)
-            self.assertEqual(self.urlopen.call_args.kwargs, {"timeout": 45})
+            self.assertEqual(self.urlopen.call_args.kwargs, {"timeout": 5})
             body = json.loads(request.data)
             self.assertEqual(body["toolConfig"]["functionCallingConfig"]["mode"], "AUTO")
             self.assertEqual({tool["name"] for tool in body["tools"][0]["functionDeclarations"]}, set(ai.ai_strategy.function_handlers))
@@ -275,6 +295,9 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                     self.mock_provider(provider_response(text="", calls=[{"name": f"{operation}_{target}", "args": args}]))
                     result = await ai.chat(request=request_for(self.payload))
                     self.assertEqual(result["response"], "")
+                    body = json.loads(self.urlopen.call_args.args[0].data)
+                    sent_context = json.loads(body["contents"][-1]["parts"][0]["text"])["context"]
+                    self.assertEqual(sent_context, self.payload["context"])
                     proposal = result["proposals"][0]
                     self.assertEqual(proposal["function"], f"{operation}_{target}")
                     self.assertEqual(proposal["arguments"], args)
@@ -284,6 +307,28 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
                     if target == "world" and operation == "create":
                         for label in ("Title", "Genre", "Tags", "Description"):
                             self.assertIn(f"**{label}:**\n", proposal["content"])
+
+    async def test_entity_description_updates_and_questions_include_latest_description(self):
+        self.payload["history"] = [{"role": "assistant", "content": "An outdated entity description."}]
+        for description in ("## History\nThe keeper guards moonstones.",
+                            "## History\nThe keeper now guards sunstones.\n\n## Role\nProtect the archive."):
+            for function in (None, "update_entity"):
+                with self.subTest(description=description, function=function):
+                    self.payload["context"]["entity"]["description"] = description
+                    self.payload["prompt"] = "Explain the keeper's role." if function is None else "Expand this entity's description."
+                    calls = [{"name": function, "args": {"description": description + "\nA new detail."}}] if function else []
+                    self.mock_provider(provider_response(text="" if calls else "The keeper protects the archive.", calls=calls))
+                    result = await ai.chat(request=request_for(self.payload))
+                    body = json.loads(self.urlopen.call_args.args[0].data)
+                    parts = body["contents"][-1]["parts"]
+                    sent = json.loads(parts[0]["text"])["context"]
+                    self.assertEqual(sent, self.payload["context"])
+                    self.assertEqual(sent["entity"]["description"], description)
+                    self.assertEqual(parts[1]["text"], "USER REQUEST:\n" + self.payload["prompt"])
+                    if calls:
+                        self.assertEqual(result["proposals"][0]["base"]["description"], description)
+                    else:
+                        self.assertEqual(result["proposals"], [])
 
     async def test_patches_receive_latest_full_content_despite_older_history(self):
         self.payload["history"] = [{"role": "assistant", "content": "## History\nAn outdated draft."}]

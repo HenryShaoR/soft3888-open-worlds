@@ -96,13 +96,16 @@ async def chat(request: Request):
     if not request.state.user_id or request.state.is_guest:
         return JSONResponse(status_code=401, content={"error": "You are not logged in"})
     try:
-        try:
-            payload = await request.json()
-        except (ValueError, UnicodeDecodeError):
-            raise AIError(400, "Request body must be valid JSON.") from None
-        prompt, context, history = validate_payload(payload)
-        return await asyncio.to_thread(
-            ai_strategy.respond, prompt, context, system_prompt=SYSTEM_PROMPT, history=history,
-        )
+        async with asyncio.timeout(ai_strategy.REQUEST_TIMEOUT_SECONDS):
+            try:
+                payload = await request.json()
+            except (ValueError, UnicodeDecodeError):
+                raise AIError(400, "Request body must be valid JSON.") from None
+            prompt, context, history = validate_payload(payload)
+            return await asyncio.to_thread(
+                ai_strategy.respond, prompt, context, system_prompt=SYSTEM_PROMPT, history=history,
+            )
+    except TimeoutError:
+        return JSONResponse(status_code=504, content={"error": ai_strategy.TIMEOUT_MESSAGE})
     except AIError as error:
         return JSONResponse(status_code=error.status_code, content={"error": str(error)})

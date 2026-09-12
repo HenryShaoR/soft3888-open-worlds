@@ -14,7 +14,6 @@ from .ai import AIError, AIResponse, ai
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
-REQUEST_TIMEOUT_SECONDS = 45
 
 
 class Gemini(ai):
@@ -37,12 +36,7 @@ class Gemini(ai):
             "contents": [{"role": "model" if message["role"] == "assistant" else "user",
                           "parts": [{"text": message["content"]}]} for message in history] + [{
                 "role": "user",
-                "parts": [
-                    {"text": json.dumps({
-                            "context": context,
-                    }, ensure_ascii=False)},
-                    {"text": f"USER REQUEST:\n{prompt}"},
-                ],
+                "parts": self.prepare_prompt(prompt, context),
             }],
             "generationConfig": {
                 "temperature": 0.7,
@@ -57,22 +51,22 @@ class Gemini(ai):
             method="POST",
         )
         try:
-            with urlopen(upstream_request, timeout=REQUEST_TIMEOUT_SECONDS) as upstream:
+            with urlopen(upstream_request, timeout=self.REQUEST_TIMEOUT_SECONDS) as upstream:
                 result = json.load(upstream)
         except HTTPError as error:
             error.close()
             if error.code == 429:
                 raise AIError(429, "AI usage limit reached. Please try again later.") from None
             if error.code in (408, 504):
-                raise AIError(504, "AI took too long to respond. Please try again.") from None
+                raise AIError(504, self.TIMEOUT_MESSAGE) from None
             if error.code in (401, 403, 404):
                 raise AIError(503, "AI is unavailable. Check the server's AI configuration.") from None
             raise AIError(502, "AI could not complete this request. Please try again.") from None
         except TimeoutError:
-            raise AIError(504, "AI took too long to respond. Please try again.") from None
+            raise AIError(504, self.TIMEOUT_MESSAGE) from None
         except URLError as error:
             if isinstance(error.reason, TimeoutError):
-                raise AIError(504, "AI took too long to respond. Please try again.") from None
+                raise AIError(504, self.TIMEOUT_MESSAGE) from None
             raise AIError(502, "Unable to reach AI. Please try again later.") from None
         except (OSError, ValueError, HTTPException):
             raise AIError(502, "AI returned an unreadable response. Please try again.") from None

@@ -16,6 +16,12 @@ override tool behavior. The former `ai/functions.py` module has been removed.
 Gemini loads `GEMINI_API_KEY` and optional `GEMINI_MODEL` from the backend `.env`.
 Credentials stay on the server.
 
+All AI queries (normal replies and every function call) have a five-second
+deadline in the browser and backend. Gemini's network timeout is also five
+seconds. A timeout returns HTTP 504; the chatbot restores the original prompt,
+shows an error, and immediately allows editing or retrying. Late replies are
+ignored and cannot apply changes or interrupt a newer request.
+
 The authenticated `POST /ai/chat` endpoint replaces `/ai/world` and `/ai/entity`.
 It accepts an exact user prompt, current document context, and optional history:
 ```json
@@ -37,6 +43,10 @@ It accepts an exact user prompt, current document context, and optional history:
 Context may contain `world`, `entity`, both, or neither. An entity document uses
 `name`, `entity_type`, `tags`, `description`, and optional `id`. Every request
 sends the latest full description, including World Lore & Codex when available.
+The shared `ai.prepare_prompt` includes this context in every user message for
+normal queries and all six functions. In particular, `update_entity` receives the
+complete current entity description and is instructed to revise it while keeping
+established details unless the user requests otherwise.
 Both patch functions use that current editor content, including unsaved edits,
 as the source for the original section. The prompt explicitly gives this content
 precedence over older descriptions in conversation history. Entity patches also

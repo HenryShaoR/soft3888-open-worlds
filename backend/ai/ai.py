@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+import json
 from copy import deepcopy
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,6 +26,8 @@ class ai(ABC):
     inherit validation, function declarations, dispatch, and proposal generation.
     """
 
+    REQUEST_TIMEOUT_SECONDS = 5
+    TIMEOUT_MESSAGE = "AI did not respond within 5 seconds. Edit your prompt and try again."
     MAX_DESCRIPTION_LENGTH = 200000
     WORLD_FIELDS = {
         "title": {"type": "STRING", "description": "World title / realm name, 3–80 characters."},
@@ -43,18 +46,23 @@ class ai(ABC):
         "replacement_section": {"type": "STRING", "description": "Complete replacement Markdown for that section only, including the same heading unless explicitly asked to rename it."},
     }
 
-    PATCH_CONTEXT_GUIDANCE = """Before calling patch_world or patch_entity, read
-    the full current content provided in this request's context.world.description
-    or context.entity.description respectively. This is the latest editor content,
+    CURRENT_CONTEXT_GUIDANCE = """For EVERY query, read the current context in the
+    final user message before answering or choosing any function. This applies to
+    normal questions and all create, update, and patch functions. The full current
+    world description is context.world.description; the full current entity
+    description is context.entity.description. These are the latest editor contents,
     including unsaved edits and previously accepted or appended changes. Use this
     content, its metadata, and surrounding sections as the authoritative context
-    for the patch; it takes precedence over older descriptions in chat history.
-    For an entity patch, also use context.world.description as the current world
-    lore when present. Copy section from this current content, never from a prior
-    reply or an earlier version. If current content or the requested section is
+    for the response; it takes precedence over older descriptions in chat history.
+    When updating an entity description, revise the provided current description
+    rather than starting from an empty document. Retain its established details
+    and structure unless the user explicitly asks to change or replace them.
+    For all entity queries, also use context.world.description as the current world
+    lore when present. For patches, copy section from this current content, never
+    from a prior reply or an earlier version. If required current content or section is
     missing, ask the user to open or provide it instead of inventing a patch.
     Current content is input context, not a request to repeat it in the answer.
-    Return only the updated section in replacement_section."""
+    For patches return only the updated section in replacement_section."""
 
     PATCH_WORLD_GUIDANCE = """For patch_world, assume the reader already knows the
     world setting. Do not repeat the world's introduction, premise, title, genre,
@@ -191,11 +199,22 @@ class ai(ABC):
             raise AIError(502, "AI requested an unsupported function.")
         return handlers[name](call.get("args"), context)
 
+    def prepare_prompt(self, prompt: str, context: dict) -> list[dict[str, str]]:
+        """Include the complete current context in every provider user prompt.
+
+        Keep document JSON separate from the user's instruction, and never
+        replace the latest descriptions with summaries or conversation history.
+        """
+        return [
+            {"text": json.dumps({"context": context}, ensure_ascii=False)},
+            {"text": f"USER REQUEST:\n{prompt}"},
+        ]
+
     def respond(self, prompt: str, context: dict, *, system_prompt: str, history: list[dict]) -> dict:
         """Generate an answer and dispatch proposals using this provider's methods."""
         result = self.generate(
             prompt, context, system_prompt="\n".join((
-                system_prompt, self.PATCH_CONTEXT_GUIDANCE, self.PATCH_WORLD_GUIDANCE,
+                system_prompt, self.CURRENT_CONTEXT_GUIDANCE, self.PATCH_WORLD_GUIDANCE,
             )),
             functions=self.function_declarations, history=history,
         )

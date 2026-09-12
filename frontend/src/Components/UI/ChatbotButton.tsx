@@ -3,6 +3,9 @@ import { ArrowUp, BotMessageSquare, LoaderCircle, Sparkles, X } from "lucide-rea
 import { MarkdownPreview } from "../Markdown/MarkdownPreview";
 import { parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
 
+const AI_REQUEST_TIMEOUT_MS = 5000;
+const AI_TIMEOUT_MESSAGE = "AI did not respond within 5 seconds. Edit your prompt and try again.";
+
 const SUGGESTED_PROMPTS = [
   "Expand my world's lore with more history and atmosphere.",
   "Develop the cultures and conflicts in my world.",
@@ -76,13 +79,19 @@ export function ChatbotButton(props: ChatbotButtonProps) {
 
     const controller = new AbortController();
     requestRef.current = controller;
-    let timedOut = false;
-    const timeout = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, 75000);
-
+    const deadline = performance.now() + AI_REQUEST_TIMEOUT_MS;
     const messageId = crypto.randomUUID();
+    const timeout = window.setTimeout(() => {
+      if (requestRef.current !== controller) return;
+      // Release the form immediately, even if a late response ignores abort.
+      requestRef.current = null;
+      controller.abort();
+      setMessages((previous) => previous.filter((message) => message.id !== messageId));
+      setPrompt(text);
+      setError(AI_TIMEOUT_MESSAGE);
+      setIsSubmitting(false);
+    }, AI_REQUEST_TIMEOUT_MS);
+
     setMessages((previous) => [...previous, { id: messageId, role: "user", content: text }]);
     setPrompt("");
     setError(null);
@@ -104,7 +113,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       });
       const data: unknown = await response.json().catch(() => null);
       if (requestRef.current !== controller) return;
-      if (timedOut) throw new Error("The AI took too long to respond. Please try again.");
+      if (performance.now() >= deadline) throw new Error(AI_TIMEOUT_MESSAGE);
       const result = data && typeof data === "object" ? data as Record<string, unknown> : {};
 
       if (!response.ok) {
@@ -130,9 +139,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       if (requestRef.current !== controller) return;
       setMessages((previous) => previous.filter((message) => message.id !== messageId));
       setPrompt(text);
-      setError(timedOut
-        ? "The AI took too long to respond. Please try again."
-        : failure instanceof TypeError
+      setError(failure instanceof TypeError
           ? "Could not connect to the AI service. Please try again."
           : failure instanceof Error
             ? failure.message
