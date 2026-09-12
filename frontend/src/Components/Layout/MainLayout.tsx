@@ -10,6 +10,10 @@ const SEARCHABLE_PATHS = new Set([
   "/worlds/recent",
 ]);
 
+function isSearchablePath(pathname: string): boolean {
+  return SEARCHABLE_PATHS.has(pathname) || /^\/users\/[^/]+$/.test(pathname);
+}
+
 export interface MainLayoutUser {
   userId: number | string | null;
   username: string | null;
@@ -29,7 +33,7 @@ export default function MainLayout({
   onCreateWorld,
 }: MainLayoutProps) {
   const location = useLocation();
-  const searchesCurrentPage = SEARCHABLE_PATHS.has(location.pathname);
+  const searchesCurrentPage = isSearchablePath(location.pathname);
   const locationKey = `${location.pathname}${location.search}`;
   const routeSearchTerm =
     searchesCurrentPage
@@ -50,9 +54,9 @@ export default function MainLayout({
       ? initialUser
       : authUser
         ? {
-            userId: authUser.user_id,
-            username: authUser.username,
-          }
+          userId: authUser.user_id,
+          username: authUser.username,
+        }
         : null;
   const isGuest = authUser?.is_guest === true;
   const isAuthenticatedUser = Boolean(user?.userId) && !isGuest;
@@ -70,8 +74,11 @@ export default function MainLayout({
     // Let the destination URL become the source of truth, including when the
     // user later returns here with the browser back/forward buttons.
     setSearchDraft({ source: "", value: "" });
-    const isCollection = location.pathname === "/worlds/liked" || location.pathname === "/worlds/recent";
-    const targetPath = isCollection ? location.pathname : "/search";
+    const isCurrentPage =
+      location.pathname === "/worlds/liked" ||
+      location.pathname === "/worlds/recent" ||
+      /^\/users\/[^/]+$/.test(location.pathname);
+    const targetPath = isCurrentPage ? location.pathname : "/search";
     const nextParams = new URLSearchParams(
       location.pathname === targetPath ? location.search : "",
     );
@@ -143,15 +150,13 @@ export default function MainLayout({
   ];
 
   const navLinkClass = (isActive: boolean) =>
-    `rounded-lg px-4 py-2 transition duration-150 ${
-      isActive ? "bg-white/[0.08] text-white" : "hover:bg-white/[0.06] hover:text-white"
+    `rounded-lg px-4 py-2 transition duration-150 ${isActive ? "bg-white/[0.08] text-white" : "hover:bg-white/[0.06] hover:text-white"
     }`;
 
   const mobileNavLinkClass = (isActive: boolean) =>
-    `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${
-      isActive
-        ? "bg-white/[0.08] text-white"
-        : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
+    `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${isActive
+      ? "bg-white/[0.08] text-white"
+      : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
     }`;
 
   const userInitial = user?.username
