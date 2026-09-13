@@ -229,10 +229,15 @@ AI Functionality is hard to implement. If I do not give AI a structured prompt t
 
 ## Xieyu Huang (540313453)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Complete my section of the progress report.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
 
+- Wrote Section 4, Discipline Knowledge and Tools, of the progress report.
+
+**Blockers to Progress/Issues**
+
+None
 
