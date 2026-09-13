@@ -5,7 +5,8 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 
-from .ai import AIError, AIResponse, ai
+from .exceptions import AIError
+from .provider import AIProvider, AIResponse
 
 
 load_dotenv()
@@ -13,8 +14,34 @@ load_dotenv()
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 
 
-class Gemini(ai):
+class Gemini(AIProvider):
     """Google Gen AI SDK implementation of the AI strategy."""
+    
+    @property
+    def formatted_tools(self) -> list[dict]:
+        """Returns the tools formatted for the Gemini SDK (standard OpenAPI schema)."""
+        def inline_refs(schema: dict, defs: dict = None) -> dict:
+            if defs is None:
+                schema = dict(schema)
+                defs = schema.pop("$defs", {})
+                
+            if isinstance(schema, dict):
+                if "$ref" in schema:
+                    ref_key = schema["$ref"].split("/")[-1]
+                    return inline_refs(defs[ref_key], defs)
+                return {k: inline_refs(v, defs) for k, v in schema.items()}
+            elif isinstance(schema, list):
+                return [inline_refs(i, defs) for i in schema]
+            return schema
+
+        return [
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": inline_refs(tool.parameters_schema)
+            }
+            for tool in self.tools.values()
+        ]
 
     def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict], history: list[dict]) -> AIResponse:
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
@@ -27,11 +54,12 @@ class Gemini(ai):
             parts=[types.Part(text=message["content"])],
         ) for message in history]
         contents.append(types.Content(role="user", parts=self.prepare_prompt(prompt, context)))
+        
         try:
             with genai.Client(api_key=api_key, vertexai=False, http_options=types.HttpOptions(
                 timeout=self.REQUEST_TIMEOUT_SECONDS * 1000,
                 # Gemini requires a >=10s server deadline; the client still stops at 5s.
-                headers={"X-Server-Timeout": str(max(10, self.REQUEST_TIMEOUT_SECONDS))},
+                headers={"X-Server-Timeout": f"{max(10, self.REQUEST_TIMEOUT_SECONDS)}"},
                 retry_options=types.HttpRetryOptions(attempts=1),
             )) as client:
                 result = client.models.generate_content(
@@ -83,7 +111,7 @@ class Gemini(ai):
             if part.function_call:
                 call = part.function_call
                 calls.append({"name": call.name, "args": call.args})
-        if len(calls) > 6:
+        if len(calls) > self.MAX_FUNCTION_CALLS:
             raise AIError(502, "AI proposed too many changes. Try a more focused request.")
         response = "".join(texts).strip()
         if not response and not calls:
