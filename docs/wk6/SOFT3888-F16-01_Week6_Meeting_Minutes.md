@@ -138,11 +138,20 @@ Demo of the knowledge graph.
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+Implement access and version control
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+- Implement access control system. Owner can grant other users with collaborator/viewer access
+- Implement version control syste. Owner and collaborators can roll back to a previous version
+- Updated UI of knowledge graph and UX on most pages.
+- Refactored codes for maintainability.
+
+**Blockers to Progress/Issues** 
+
+NA
 
 ## Yuchen Liu (540761263)
 
