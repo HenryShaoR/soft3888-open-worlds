@@ -12,13 +12,13 @@
 
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
-| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Risk Analyst |
+| **1**  | Ruiheng Shao | 540760716 | rsha0187 | Tracker |
 | **2**  | Yuchen Liu | 540671263 | yliu0603 | Manager |
-| **3**  | Fudong Chen | 540237920 | fche0907 |  |
-| **4**  | Chengye Li | 540016705 | chli0861 |  |
-| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Tracker |
-| **6**  | Xiang Li | 530216124 | xili7505 | Customer liason |
-| **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
+| **3**  | Fudong Chen | 540237920 | fche0907 | Doomsayer |
+| **4**  | Chengye Li | 540016705 | chli0861 | Usibility Tester |
+| **5**  | Xuhao Qiu | 540254949 | xqiu0841 | Software Researcher |
+| **6**  | Xiang Li | 530216124 | xili7505 | Developer & Tester |
+| **7**  | Xieyu Huang | 540313453 | xhua0036 | Customer liason  |
 | **~~8~~** | — | — | — | — |
 
 Everyone automatically gets the roles of developer and tester
@@ -159,11 +159,16 @@ AI Functionality is hard to implement. If I do not give AI a structured prompt t
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**  
+- Init and finish the report
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**  
+- Refine the knowledge graph
+- Define functional requirement and user story
+- Finish section 2 of the report
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues**  
+- We have too much functions in our project which makes the fr and user story too long.
 
 
 ## Chengye Li (540016705)
