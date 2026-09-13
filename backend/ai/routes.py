@@ -67,7 +67,7 @@ async def chat(request: Request):
                 raise AIError(400, "Request body must be valid JSON.") from None
                 
             try:
-                chat_request = ChatRequestSchema(**payload)
+                chat_request = ChatRequestSchema.model_validate(payload)
             except ValidationError:
                 raise AIError(400, "Invalid document context or payload.")
 
