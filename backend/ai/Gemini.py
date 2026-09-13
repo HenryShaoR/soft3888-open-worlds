@@ -31,7 +31,7 @@ class Gemini(ai):
             with genai.Client(api_key=api_key, vertexai=False, http_options=types.HttpOptions(
                 timeout=self.REQUEST_TIMEOUT_SECONDS * 1000,
                 # Gemini requires a >=10s server deadline; the client still stops at 5s.
-                headers={"X-Server-Timeout": "10"},
+                headers={"X-Server-Timeout": str(max(10, self.REQUEST_TIMEOUT_SECONDS))},
                 retry_options=types.HttpRetryOptions(attempts=1),
             )) as client:
                 result = client.models.generate_content(

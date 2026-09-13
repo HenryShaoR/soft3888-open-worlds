@@ -32,25 +32,64 @@ class ai(ABC):
     WORLD_REQUIRED_MESSAGE = "You need to create a world first."
     MAX_DESCRIPTION_LENGTH = 200000
     WORLD_FIELDS = {
-        "title": {"type": "STRING", "description": "World title / realm name, 3–80 characters."},
-        "genre": {"type": "STRING", "description": "World genre / theme."},
-        "tags": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "description": {"type": "STRING", "description": "Complete World Lore & Codex in Markdown."},
+        "title": {
+            "type": "STRING",
+            "description": "World title / realm name, 3–80 characters."
+        },
+        "genre": {
+            "type": "STRING",
+            "description": "World genre / theme."
+        },
+        "tags": {
+            "type": "ARRAY",
+            "items": {"type": "STRING"}
+        },
+        "description": {
+            "type": "STRING",
+            "description": "Complete World Lore & Codex in Markdown."
+        },
     }
     ENTITY_FIELDS = {
-        "name": {"type": "STRING", "description": "Entity name, at most 120 characters."},
-        "entity_type": {"type": "STRING", "description": "Entity type, e.g. character, location, faction, item, event, concept."},
-        "tags": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "description": {"type": "STRING", "description": "Entity description in Markdown, at most 4000 characters."},
+        "name": {
+            "type": "STRING",
+            "description": "Entity name, at most 120 characters."
+        },
+        "entity_type": {
+            "type": "STRING",
+            "description": "Entity type, e.g. character, location, faction, item, event, concept."
+        },
+        "tags": {
+            "type": "ARRAY",
+            "items": {"type": "STRING"}
+        },
+        "description": {
+            "type": "STRING",
+            "description": "Entity description in Markdown, at most 4000 characters."
+        },
     }
     PATCH_FIELDS = {
-        "section": {"type": "STRING", "description": "Exact original Markdown section copied verbatim from the current description, including its heading and content. Must occur exactly once."},
-        "replacement_section": {"type": "STRING", "description": "Complete replacement Markdown for that section only, including the same heading unless explicitly asked to rename it."},
+        "section": {
+            "type": "STRING",
+            "description": "Exact original Markdown section copied verbatim from the current description, including its heading and content. Must occur exactly once."
+        },
+        "replacement_section": {
+            "type": "STRING",
+            "description": "Complete replacement Markdown for that section only, including the same heading unless explicitly asked to rename it."
+        },
     }
     RELATION_FIELDS = {
-        "relation_type": {"type": "STRING", "description": "Relationship label: one word of at most 5 letters, e.g. ally, rival, owns, rules. No spaces or punctuation."},
-        "directed": {"type": "BOOLEAN", "description": "True for a directional relationship, false for mutual."},
-        "color": {"type": "STRING", "description": "Graph color as #RRGGBB; preserve unless asked to change."},
+        "relation_type": {
+            "type": "STRING",
+            "description": "Relationship label: one word of at most 5 letters, e.g. ally, rival, owns, rules. No spaces or punctuation."
+        },
+        "directed": {
+            "type": "BOOLEAN",
+            "description": "True for a directional relationship, false for mutual."
+        },
+        "color": {
+            "type": "STRING",
+            "description": "Graph color as #RRGGBB; preserve unless asked to change."
+        },
     }
 
     CURRENT_CONTEXT_GUIDANCE = """For EVERY query and function call, use the latest
@@ -75,54 +114,126 @@ class ai(ABC):
         """
 
     @abstractmethod
-    def extract_response(self, result: object) -> AIResponse:
+    def extract_response(self, result) -> AIResponse:
         """Extract completed text and function calls from a provider response or raise AIError."""
 
     @property
     def function_declarations(self) -> list[dict]:
         """Return fresh schemas so one request cannot alter another provider instance."""
-        declarations = []
-        for target, fields in (("world", self.WORLD_FIELDS), ("entity", self.ENTITY_FIELDS)):
-            for operation, explanation in (
-                ("create", f"Propose a complete new {target} draft from the user's request."),
-                ("patch", f"Propose replacing exactly one section of the current {target}'s description. Copy the original section exactly; return only the updated section as replacement_section."),
-                ("update", f"Propose changes to specified fields or the entire description of the current {target}. Include only fields explicitly requested to change; use patch for one section."),
-            ):
-                properties = self.PATCH_FIELDS if operation == "patch" else fields
-                if target == "entity" and operation == "create":
-                    properties = {**properties, "relations": {"type": "ARRAY",
-                        "description": "Relationships from the NEW entity to existing same-world entities. Include at least one when entity choices exist; use [] only for an empty world or unavailable world context. These are reviewed and saved with the new entity.",
-                        "items": self.relation_creation_parameters}}
-                    explanation += " Include related existing entities in relations, not separate relation_creation calls."
-                parameters = {"type": "OBJECT", "properties": properties}
-                if operation != "update":
-                    parameters["required"] = list(properties)
-                declarations.append({
-                    "name": f"{operation}_{target}",
-                    "description": explanation + " Returns a proposal for user review; does not save changes.",
-                    "parameters": parameters,
-                })
 
-        declarations.extend([
-            {"name": "relation_creation",
-             "description": "Propose a new relationship from the current entity to another entity in context.relation.entities, in the same world. Never invent IDs. Returns a draft for review, not a saved relationship.",
-             "parameters": self.relation_creation_parameters},
-            {"name": "relation_update",
-             "description": "Propose changes to an existing relationship in context.relation.relations. Copy its key exactly. Include only changed fields; preserve both endpoints and direction. Ask for clarification if ambiguous. Returns a reviewable draft.",
-             "parameters": {"type": "OBJECT", "properties": {
-                 "relation_key": {"type": "STRING", "description": "Exact key of the current saved or unsaved relationship to update."},
-                 **self.RELATION_FIELDS,
-             }, "required": ["relation_key"]}},
-        ])
+        declarations = [
+            # -------------------
+            # WORLD OPERATIONS
+            # -------------------
+            {
+                "name": "create_world",
+                "description": "Propose a complete new world draft from the user's request. Returns a proposal for user review; does not save changes.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": self.WORLD_FIELDS,
+                    "required": list(self.WORLD_FIELDS)
+                },
+            },
+            {
+                "name": "patch_world",
+                "description": "Propose replacing exactly one section of the current world's description. Copy the original section exactly; return only the updated section as replacement_section. Returns a proposal for user review; does not save changes.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": self.PATCH_FIELDS,
+                    "required": list(self.PATCH_FIELDS)
+                },
+            },
+            {
+                "name": "update_world",
+                "description": "Propose changes to specified fields or the entire description of the current world. Include only fields explicitly requested to change; use patch for one section. Returns a proposal for user review; does not save changes.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": self.WORLD_FIELDS
+                },
+            },
+
+            # -------------------
+            # ENTITY OPERATIONS
+            # -------------------
+            {
+                "name": "create_entity",
+                "description": "Propose a complete new entity draft from the user's request. Include related existing entities in relations, not separate relation_creation calls. Returns a proposal for user review; does not save changes.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        **self.ENTITY_FIELDS,
+                        "relations": {
+                            "type": "ARRAY",
+                            "description": "Relationships from the NEW entity to existing same-world entities. Include at least one when entity choices exist; use [] only for an empty world or unavailable world context. These are reviewed and saved with the new entity.",
+                            "items": self.relation_creation_parameters  # other_entity_id, direction
+                        }
+                    },
+                    "required": list(self.ENTITY_FIELDS) + ["relations"]
+                },
+            },
+            {
+                "name": "patch_entity",
+                "description": "Propose replacing exactly one section of the current entity's description. Copy the original section exactly; return only the updated section as replacement_section. Returns a proposal for user review; does not save changes.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": self.PATCH_FIELDS,
+                    "required": list(self.PATCH_FIELDS)
+                },
+            },
+            {
+                "name": "update_entity",
+                "description": "Propose changes to specified fields or the entire description of the current entity. Include only fields explicitly requested to change; use patch for one section. Returns a proposal for user review; does not save changes.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": self.ENTITY_FIELDS
+                },
+            },
+
+            # -------------------
+            # RELATION OPERATIONS
+            # -------------------
+            {
+                "name": "relation_creation",
+                "description": "Propose a new relationship from the current entity to another entity in context.relation.entities, in the same world. Never invent IDs. Returns a draft for review, not a saved relationship.",
+                "parameters": self.relation_creation_parameters  # other_entity_id, direction
+            },
+            {
+                "name": "relation_update",
+                "description": "Propose changes to an existing relationship in context.relation.relations. Copy its key exactly. Include only changed fields; preserve both endpoints and direction. Ask for clarification if ambiguous. Returns a reviewable draft.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "relation_key": {
+                            "type": "STRING",
+                            "description": "Exact key of the current saved or unsaved relationship to update."
+                        },
+                        **self.RELATION_FIELDS,
+                    },
+                    "required": ["relation_key"]
+                }
+            }
+        ]
+
         return deepcopy(declarations)
 
     @property
     def relation_creation_parameters(self) -> dict:
-        return deepcopy({"type": "OBJECT", "properties": {
-            "other_entity_id": {"type": "INTEGER", "description": "ID of an existing same-world entity in context.relation.entities (or the current saved entity when creating a NEW entity)."},
-            "direction": {"type": "STRING", "enum": ["outgoing", "incoming"], "description": "Direction relative to the entity being created/edited. Defaults to outgoing."},
-            **self.RELATION_FIELDS,
-        }, "required": ["other_entity_id", "relation_type"]})
+        return deepcopy({
+            "type": "OBJECT",
+            "properties": {
+                "other_entity_id": {
+                    "type": "INTEGER",
+                    "description": "ID of an existing same-world entity in context.relation.entities (or the current saved entity when creating a NEW entity)."
+                },
+                "direction": {
+                    "type": "STRING",
+                    "enum": ["outgoing", "incoming"],
+                    "description": "Direction relative to the entity being created/edited. Defaults to outgoing."
+                },
+                **self.RELATION_FIELDS,
+            },
+            "required": ["other_entity_id", "relation_type"]
+        })
 
     @staticmethod
     def _valid_id(value: object) -> bool:
@@ -148,14 +259,14 @@ class ai(ABC):
         def invalid():
             raise AIError(status, "Invalid relationship context. Open the entity editor and try again.")
         if not isinstance(value, dict) or set(value) - {"world_id", "entity_id", "entities", "relations"}:
-            invalid()
+            raise AIError(status, "Invalid relationship context. Open the entity editor and try again.")
         if not context.get("world") or value.get("world_id") != context["world"].get("id") or not value.get("world_id"):
             invalid()
         if value.get("entity_id") != context.get("entity", {}).get("id"):
             invalid()
         entities, relations = value.get("entities"), value.get("relations")
         if not isinstance(entities, list) or len(entities) > 10000 or not isinstance(relations, list) or len(relations) > 50:
-            invalid()
+            raise AIError(status, "Invalid relationship context. Open the entity editor and try again.")
         ids, keys, relation_ids = set(), set(), set()
         for entity in entities:
             if not isinstance(entity, dict) or set(entity) != {"id", "name", "entity_type"} or not self._valid_id(entity.get("id")):
