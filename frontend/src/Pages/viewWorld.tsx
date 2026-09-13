@@ -7,7 +7,6 @@ import {
   Eye,
   Share2,
   Lock,
-  Globe,
   Edit3,
   Trash2,
   BookOpen,
@@ -29,8 +28,8 @@ import {
 import { useAuth, useToast } from "../Context";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
-import { Card } from "../Components/UI/Card";
 import { Modal } from "../Components/UI/Modal";
+import { ActionMenu } from "../Components/UI/ActionMenu";
 import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
 import { WorldKnowledgeGraph } from "../Components/World/WorldKnowledgeGraph";
@@ -144,7 +143,6 @@ export default function ViewWorldPage() {
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
-  const [isCopied, setIsCopied] = useState(false);
 
   // Entities state
   const [entities, setEntities] = useState<ApiEntity[]>([]);
@@ -347,9 +345,7 @@ export default function ViewWorldPage() {
           shareUrl.searchParams.set("version", version);
         }
         await navigator.clipboard.writeText(shareUrl.toString());
-        setIsCopied(true);
         showToast("World link copied to clipboard!", "success");
-        setTimeout(() => setIsCopied(false), 2500);
       } else {
         showToast(`World link: ${shareUrl}`, "info");
       }
@@ -623,7 +619,7 @@ export default function ViewWorldPage() {
               <span>Explore Realms</span>
             </Link>
 
-            {/* Action Buttons: Like, Share, Edit, Delete */}
+            {/* Action Buttons: Like, Action Menu */}
             <div className="flex items-center gap-2">
               {/* Like Button */}
               <button
@@ -642,53 +638,44 @@ export default function ViewWorldPage() {
                 <span>{likeCount}</span>
               </button>
 
-              {/* Share Button */}
-              <button
-                type="button"
-                onClick={() => handleShare()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.08] hover:text-white transition-all cursor-pointer"
-                title="Share realm link"
-              >
-                {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5" />}
-                <span>{isCopied ? "Copied!" : "Share"}</span>
-              </button>
-
-              {/* Owner Access Management */}
-              {isCreator && (
-                <button
-                  type="button"
-                  onClick={() => setIsAccessModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#31b9c8]/40 bg-[#31b9c8]/20 px-3.5 py-1.5 text-xs font-semibold text-[#9be8f2] backdrop-blur-md hover:bg-[#31b9c8]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(49,185,200,0.2)]"
-                  title="Manage collaborators and viewers"
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  <span>Manage Access</span>
-                </button>
-              )}
-
-              {/* Edit World (Owner & Collaborator) */}
-              {canEditWorld && (
-                <button
-                  type="button"
-                  onClick={handleEditWorld}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#8d74ff]/40 bg-[#8d74ff]/20 px-3.5 py-1.5 text-xs font-semibold text-[#d4c7ff] backdrop-blur-md hover:bg-[#8d74ff]/30 hover:text-white transition-all cursor-pointer shadow-[0_0_14px_rgba(141,116,255,0.2)]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  <span>Edit World</span>
-                </button>
-              )}
-
-              {/* Delete World (Owner only) */}
-              {isCreator && (
-                <button
-                  type="button"
-                  onClick={handleOpenDeleteModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 p-1.5 text-xs font-semibold text-red-300 backdrop-blur-md hover:bg-red-500/20 hover:text-red-100 transition-all cursor-pointer"
-                  title="Delete realm"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
+              {/* Action Menu: Share, Manage Access, Edit, Delete */}
+              <ActionMenu
+                items={[
+                  {
+                    label: "Share",
+                    icon: <Share2 className="h-4 w-4" />,
+                    onClick: handleShare,
+                  },
+                  ...(isCreator
+                    ? [
+                      {
+                        label: "Manage Access",
+                        icon: <Users className="h-4 w-4" />,
+                        onClick: () => setIsAccessModalOpen(true),
+                      },
+                    ]
+                    : []),
+                  ...(canEditWorld
+                    ? [
+                      {
+                        label: "Edit World",
+                        icon: <Edit3 className="h-4 w-4" />,
+                        onClick: handleEditWorld,
+                      },
+                    ]
+                    : []),
+                  ...(isCreator
+                    ? [
+                      {
+                        label: "Delete World",
+                        icon: <Trash2 className="h-4 w-4" />,
+                        onClick: handleOpenDeleteModal,
+                        variant: "danger" as const,
+                      },
+                    ]
+                    : []),
+                ]}
+              />
             </div>
           </div>
 
@@ -696,59 +683,6 @@ export default function ViewWorldPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end pt-4">
             {/* Left Column: Title & Metadata */}
             <div className="lg:col-span-8 space-y-4">
-              {/* Badges Bar */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Badge variant="cyan" size="md">
-                  {world.genre || "Fantasy"}
-                </Badge>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold border backdrop-blur-md shadow-sm ${world.is_private
-                    ? "bg-amber-500/15 text-amber-200 border-amber-500/30"
-                    : "bg-emerald-500/15 text-emerald-200 border-emerald-500/30"
-                    }`}
-                >
-                  {world.is_private ? (
-                    <>
-                      <Lock className="h-3 w-3" />
-                      <span>Private Realm</span>
-                    </>
-                  ) : (
-                    <>
-                      <Globe className="h-3 w-3" />
-                      <span>Public Realm</span>
-                    </>
-                  )}
-                </span>
-
-                {world.version_name && (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-[#c0bcdc] backdrop-blur-sm">
-                    <GitBranch className="h-3 w-3 text-[#8d74ff]" />
-                    <span>{world.version_name}</span>
-                  </span>
-                )}
-
-                {/* User Role Badge */}
-                {user?.user_id && !user.is_guest && (
-                  isCreator ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-purple-500/30 bg-purple-500/15 px-2.5 py-1 text-xs font-semibold text-purple-200 backdrop-blur-md shadow-sm">
-                      <Shield className="h-3 w-3 text-purple-400" />
-                      <span>Owner</span>
-                    </span>
-                  ) : canEditWorld ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/15 px-2.5 py-1 text-xs font-semibold text-cyan-200 backdrop-blur-md shadow-sm">
-                      <Users className="h-3 w-3 text-cyan-400" />
-                      <span>Collaborator</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-slate-500/30 bg-slate-500/15 px-2.5 py-1 text-xs font-semibold text-slate-300 backdrop-blur-md shadow-sm">
-                      <Eye className="h-3 w-3 text-slate-400" />
-                      <span>Viewer</span>
-                    </span>
-                  )
-                )}
-              </div>
-
               {/* World Name Title */}
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight drop-shadow-lg">
                 {world.name}
@@ -844,13 +778,10 @@ export default function ViewWorldPage() {
         {/* ======================================================================= */}
         {activeTab === "lore" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left: Rich Markdown Lore Document */}
-            <div className="lg:col-span-9 space-y-6">
-              <Card
-                title="Realm Chronicle & Lore"
-                subtitle="Comprehensive historical lore and overview of this world."
-                icon={<BookOpen className="h-4 w-4 text-[#8d74ff]" />}
-              >
+            {/* Left: Rich Markdown Lore Document & Knowledge Graph */}
+            <div className="lg:col-span-9 space-y-10">
+              {/* Section 1: Realm Lore / Description */}
+              <section aria-label="Realm Chronicle & Lore">
                 <div className="prose prose-invert max-w-none text-[#d6d2e6]">
                   {world.description ? (
                     <MarkdownPreview content={world.description} />
@@ -860,20 +791,16 @@ export default function ViewWorldPage() {
                     </p>
                   )}
                 </div>
-              </Card>
+              </section>
 
-              {/* Knowledge Graph Card at end of Lore & Codex */}
-              <Card
-                title="Knowledge Graph"
-                subtitle="Visual node mapping of entities and relationships."
-                icon={<Sparkles className="h-4 w-4 text-[#8d74ff]" />}
-              >
+              {/* Section 2: Knowledge Graph */}
+              <section aria-label="Knowledge Graph" className="space-y-4 border-t border-white/[0.08] pt-8">
                 <WorldKnowledgeGraph
                   worldId={String(worldId)}
                   entities={entities}
                   versionQuery={versionQuery}
                 />
-              </Card>
+              </section>
             </div>
 
             {/* Right: Sidebar Infobox & World Specs Card */}
@@ -1069,10 +996,9 @@ export default function ViewWorldPage() {
                     imageCount={entity.images?.length || 0}
                     onClick={() =>
                       navigate(
-                        `/worlds/${worldId}/entities/${entity.entity_id}${
-                          versionQuery
-                            ? `?version=${encodeURIComponent(versionQuery)}`
-                            : ""
+                        `/worlds/${worldId}/entities/${entity.entity_id}${versionQuery
+                          ? `?version=${encodeURIComponent(versionQuery)}`
+                          : ""
                         }`
                       )
                     }
@@ -1138,7 +1064,7 @@ export default function ViewWorldPage() {
                   const tags = Array.isArray(item.tags)
                     ? item.tags
                     : typeof item.tags === "string"
-                    ? (() => {
+                      ? (() => {
                         try {
                           const parsed = JSON.parse(item.tags);
                           return Array.isArray(parsed) ? parsed : [item.tags];
@@ -1146,7 +1072,7 @@ export default function ViewWorldPage() {
                           return [item.tags];
                         }
                       })()
-                    : [];
+                      : [];
 
                   return (
                     <WorldCard

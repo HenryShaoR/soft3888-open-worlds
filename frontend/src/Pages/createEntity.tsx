@@ -593,18 +593,18 @@ export default function CreateEntityPage() {
           glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
           ...(!isEditMode || relationsHaveChanges
             ? {
-                relations: relations.map((relation) => ({
-                  ...(relation.relation_id
-                    ? { relation_id: relation.relation_id }
-                    : {
-                        other_entity_id: relation.other_entity_id,
-                        direction: relation.direction,
-                      }),
-                  relation_type: relation.relation_type.trim(),
-                  directed: relation.directed,
-                  color: Number.parseInt(relation.color.slice(1), 16),
-                })),
-              }
+              relations: relations.map((relation) => ({
+                ...(relation.relation_id
+                  ? { relation_id: relation.relation_id }
+                  : {
+                    other_entity_id: relation.other_entity_id,
+                    direction: relation.direction,
+                  }),
+                relation_type: relation.relation_type.trim(),
+                directed: relation.directed,
+                color: Number.parseInt(relation.color.slice(1), 16),
+              })),
+            }
             : {}),
         }),
       });
@@ -1121,6 +1121,7 @@ export default function CreateEntityPage() {
                 >
                   <RichMarkdownEditor
                     value={description}
+                    showTemplates={false}
                     onChange={(newMd) => {
                       setDescription(newMd);
                       if (errors.description) {
@@ -1209,11 +1210,10 @@ export default function CreateEntityPage() {
                                 title={ENTITY_GLYPH_SHAPE_LABELS[shape]}
                                 aria-label={ENTITY_GLYPH_SHAPE_LABELS[shape]}
                                 aria-pressed={isSelected}
-                                className={`rounded-lg border p-1 transition-colors ${
-                                  isSelected
-                                    ? "border-[#8d74ff]/60 bg-[#8d74ff]/15"
-                                    : "border-white/10 hover:border-white/25"
-                                }`}
+                                className={`rounded-lg border p-1 transition-colors ${isSelected
+                                  ? "border-[#8d74ff]/60 bg-[#8d74ff]/15"
+                                  : "border-white/10 hover:border-white/25"
+                                  }`}
                               >
                                 <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
                                   <EntityGlyph
@@ -1259,26 +1259,25 @@ export default function CreateEntityPage() {
                       const templateRelations =
                         currentPresetEntityType && relatedPresetEntityType
                           ? RELATION_TYPE_TEMPLATES[
-                              `${currentPresetEntityType}:${relatedPresetEntityType}`
-                            ] ?? []
+                          `${currentPresetEntityType}:${relatedPresetEntityType}`
+                          ] ?? []
                           : [];
                       const triangleNode = (position: "left" | "right") => (
                         <span
-                          className={`absolute top-1/2 h-0 w-0 -translate-y-1/2 ${
-                            position === "left" ? "-left-1.5" : "-right-1.5"
-                          }`}
+                          className={`absolute top-1/2 h-0 w-0 -translate-y-1/2 ${position === "left" ? "-left-1.5" : "-right-1.5"
+                            }`}
                           style={
                             position === "left"
                               ? {
-                                  borderTop: "8px solid transparent",
-                                  borderBottom: "8px solid transparent",
-                                  borderRight: `14px solid ${relation.color}`,
-                                }
+                                borderTop: "8px solid transparent",
+                                borderBottom: "8px solid transparent",
+                                borderRight: `14px solid ${relation.color}`,
+                              }
                               : {
-                                  borderTop: "8px solid transparent",
-                                  borderBottom: "8px solid transparent",
-                                  borderLeft: `14px solid ${relation.color}`,
-                                }
+                                borderTop: "8px solid transparent",
+                                borderBottom: "8px solid transparent",
+                                borderLeft: `14px solid ${relation.color}`,
+                              }
                           }
                         />
                       );
@@ -1506,8 +1505,8 @@ export default function CreateEntityPage() {
                     {isEditMode && (
                       <span
                         className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${hasChanges
-                            ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                            : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                          : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                           }`}
                       >
                         {hasChanges ? "Unsaved Changes" : "Saved"}
