@@ -168,11 +168,18 @@ AI Functionality is hard to implement. If I do not give AI a structured prompt t
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
+- Browser caching
+- Finish progress report
+- Usability improvement for implemented features
+- AI implementation
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- Optimised the logic of knowledge graph
+- Relpace the placeholders with the real knowledge graph 
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues**
+- None
 
 
 ## Xuhao Qiu (540254949)
