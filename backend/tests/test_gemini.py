@@ -20,10 +20,11 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from ai.Gemini import DEFAULT_MODEL, Gemini
+from ai.gemini import DEFAULT_MODEL, Gemini
 from ai.exceptions import AIError
 from ai.provider import AIResponse
 from ai.tools.world import CreateWorldTool, UpdateWorldTool
+from ai.tools import default_tools
 
 
 def response_with(parts, finish_reason="STOP"):
@@ -43,7 +44,7 @@ class GeminiTest(unittest.TestCase):
 
     def generate(self, **kwargs):
         return self.provider.generate("A prompt", {}, system_prompt="Instructions",
-                                      functions=self.provider.formatted_tools, history=[], **kwargs)
+                                      functions=self.provider.function_declarations, history=[], **kwargs)
 
     def mock_response(self, data):
         self.send.side_effect = None
@@ -57,7 +58,7 @@ class GeminiTest(unittest.TestCase):
         return caught.exception
 
     def test_standard_dotenv_loading_and_environment_precedence(self):
-        source = Path(__file__).resolve().parents[1] / "ai/Gemini.py"
+        source = Path(__file__).resolve().parents[1] / "ai/gemini.py"
         with tempfile.TemporaryDirectory() as directory:
             env_file = Path(directory) / ".env"
             env_file.write_text("GEMINI_API_KEY=file-test-key\nGEMINI_MODEL=gemini-file-model\n")
@@ -81,7 +82,7 @@ class GeminiTest(unittest.TestCase):
         before = copy.deepcopy((context, history))
         self.mock_response(response_with([{"text": "An answer"}]))
         result = self.provider.generate('Update "月海".\nKeep the outline.', context, system_prompt="System instructions",
-                                        functions=self.provider.formatted_tools, history=history)
+                                        functions=self.provider.function_declarations, history=history)
         request = self.send.call_args.args[0]
         self.assertEqual(result, AIResponse(text="An answer"))
         self.assertEqual(request.method, "POST")
@@ -94,7 +95,7 @@ class GeminiTest(unittest.TestCase):
         body = json.loads(request.content)
         self.assertEqual(body["toolConfig"], {"functionCallingConfig": {"mode": "AUTO"}})
         body_tools = body["tools"][0]["functionDeclarations"]
-        self.assertEqual([tool["name"] for tool in body_tools], [tool["name"] for tool in self.provider.formatted_tools])
+        self.assertEqual([tool["name"] for tool in body_tools], [tool["name"] for tool in self.provider.function_declarations])
         self.assertEqual(body["systemInstruction"]["parts"][0]["text"], "System instructions")
         self.assertEqual([message["role"] for message in body["contents"]], ["user", "model", "user"])
         self.assertEqual(json.loads(body["contents"][-1]["parts"][0]["text"]), {"context": context})
@@ -107,6 +108,21 @@ class GeminiTest(unittest.TestCase):
             with self.subTest(environment=environment), patch.dict(os.environ, environment):
                 self.assert_provider_error(self.generate, 503)
         self.send.assert_not_called()
+
+    def test_all_registered_pydantic_schemas_reach_sdk_without_losing_constraints(self):
+        provider = Gemini(default_tools())
+        self.mock_response(response_with([{"text": "Hello"}]))
+        provider.generate("Hello", {}, system_prompt="System", functions=provider.function_declarations, history=[])
+        body = json.loads(self.send.call_args.args[0].content)
+        declarations = body["tools"][0]["functionDeclarations"]
+        self.assertEqual(len(declarations), 8)
+        for declaration, tool in zip(declarations, provider.tools.values()):
+            self.assertEqual(declaration["parameters_json_schema"], tool.parameters_schema)
+            self.assertNotIn("parameters", declaration)
+        entity = next(item for item in declarations if item["name"] == "create_entity")
+        schema = entity["parameters_json_schema"]
+        self.assertEqual(schema["$defs"]["RelationCreationArguments"]["properties"]["relation_type"]["maxLength"], 5)
+        self.assertFalse(schema["additionalProperties"])
 
     def test_server_deadline_meets_gemini_minimum_with_five_second_client_timeout(self):
         def respond(request, **kwargs):

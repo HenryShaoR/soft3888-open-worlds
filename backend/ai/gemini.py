@@ -17,32 +17,6 @@ DEFAULT_MODEL = "gemini-3.1-flash-lite"
 class Gemini(AIProvider):
     """Google Gen AI SDK implementation of the AI strategy."""
     
-    @property
-    def formatted_tools(self) -> list[dict]:
-        """Returns the tools formatted for the Gemini SDK (standard OpenAPI schema)."""
-        def inline_refs(schema: dict, defs: dict = None) -> dict:
-            if defs is None:
-                schema = dict(schema)
-                defs = schema.pop("$defs", {})
-                
-            if isinstance(schema, dict):
-                if "$ref" in schema:
-                    ref_key = schema["$ref"].split("/")[-1]
-                    return inline_refs(defs[ref_key], defs)
-                return {k: inline_refs(v, defs) for k, v in schema.items()}
-            elif isinstance(schema, list):
-                return [inline_refs(i, defs) for i in schema]
-            return schema
-
-        return [
-            {
-                "name": tool.name,
-                "description": tool.description,
-                "parameters": inline_refs(tool.parameters_schema)
-            }
-            for tool in self.tools.values()
-        ]
-
     def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict], history: list[dict]) -> AIResponse:
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
@@ -66,7 +40,11 @@ class Gemini(AIProvider):
                     model=model, contents=contents,
                     config=types.GenerateContentConfig(
                         system_instruction=system_prompt,
-                        tools=[types.Tool(function_declarations=functions)],
+                        tools=[types.Tool(function_declarations=[
+                            types.FunctionDeclaration(name=tool["name"], description=tool["description"],
+                                                      parameters_json_schema=tool["parameters"])
+                            for tool in functions
+                        ])] if functions else None,
                         tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode="AUTO")),
                         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
                         temperature=0.7, max_output_tokens=8192,

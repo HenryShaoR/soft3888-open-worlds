@@ -1,7 +1,6 @@
 import copy
 import sys
 import unittest
-from pydantic import ValidationError
 from pathlib import Path
 
 # Support discovery from the repository root as well as backend/.
@@ -76,16 +75,17 @@ class AIToolsTest(unittest.TestCase):
 
     def test_relation_creation_rejects_missing_self_unknown_cross_world_and_duplicate_targets(self):
         context = self.relation_context()
-        for other in (10, 999, -1, None, [], 9007199254740992):
+        for other, status in ((10, 422), (999, 422), (-1, 502), (None, 502), ([], 502),
+                              (9007199254740992, 502), (True, 502), ("30", 502)):
             with self.subTest(other=other):
-                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": other, "relation_type": "ally"}, context), 502 if not isinstance(other, int) or isinstance(other, bool) else 422)
+                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": other, "relation_type": "ally"}, context), status)
         context["relation"]["relations"][0]["relation_type"] = "guard"
         self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 20, "relation_type": "guard",
             "directed": True, "direction": "incoming", "color": "#123abc"}, context), 422)
         
-        # Cross world - changing world context would fail earlier on DB but for AI tool just checking 'other_entity_id' is enough
+        # Reject mismatched world context even when the target ID is available.
         context["relation"]["world_id"] = "2"
-        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 999, "relation_type": "ally"}, context), 422)
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 30, "relation_type": "ally"}, context), 422)
         
         self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({}, self.context), 502)
 
@@ -151,10 +151,10 @@ class AIToolsTest(unittest.TestCase):
         ]}, context)
         self.assertNotIn("relations", result["arguments"])
         self.assertEqual(len(result["relationships"]), 2)
-        self.assertIn("Current entity → Moon Archive", result["content"])
-        self.assertIn("Current entity ↔ Keeper", result["content"])
+        self.assertIn("Newcomer → Moon Archive", result["content"])
+        self.assertIn("Newcomer ↔ Keeper", result["content"])
         for child in result["relationships"]:
-            self.assertEqual(child["base"], {"world_id": "1", "entity_id": "10", "relation": None})
+            self.assertEqual(child["base"], {"world_id": "1", "relation": None})
         self.assertEqual(context, before)
 
     def test_create_entity_requires_relationships_if_targets_exist_but_allows_empty_world(self):
@@ -211,6 +211,31 @@ class AIToolsTest(unittest.TestCase):
             for section, status in (("does not exist", 422), ("o", 422), ("", 502), (" \n", 422)):
                 with self.subTest(target=target, section=section):
                     self.assert_ai_error(lambda: self.tools[f"patch_{target}"].build_proposal({"section": section, "replacement_section": "New lore"}, self.context), status)
+
+    def test_patch_can_edit_lore_while_unrelated_form_names_are_blank(self):
+        for target, name in (("world", "title"), ("entity", "name")):
+            context = copy.deepcopy(self.context)
+            context[target][name] = ""
+            context[target]["description"] = "## History\nOld."
+            result = self.tools[f"patch_{target}"].build_proposal({
+                "section": "## History\nOld.", "replacement_section": "## History\nNew.",
+            }, context)
+            self.assertEqual(result["content"], "## History\nNew.")
+            self.assertEqual(result["base"][name], "")
+
+    def test_patch_checks_combined_description_size(self):
+        for target, limit in (("world", 200000), ("entity", 4000)):
+            context = copy.deepcopy(self.context)
+            context[target]["description"] = "a" + "x" * (limit - 1)
+            self.assert_ai_error(lambda: self.tools[f"patch_{target}"].build_proposal({
+                "section": "a", "replacement_section": "ab",
+            }, context))
+
+    def test_all_tools_map_non_object_arguments_to_ai_errors(self):
+        for tool in self.tools.values():
+            for arguments in (None, [], "invalid", 42):
+                with self.subTest(tool=tool.name, arguments=arguments):
+                    self.assert_ai_error(lambda: tool.build_proposal(arguments, self.relation_context()))
 
 if __name__ == '__main__':
     unittest.main()

@@ -18,7 +18,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from ai.Gemini import DEFAULT_MODEL, Gemini
+from ai.gemini import DEFAULT_MODEL, Gemini
 from ai.provider import AIProvider, AIResponse
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -157,6 +157,38 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(payload_type=type(payload).__name__):
                 self.assert_error(await ai.chat(request=request_for(payload)), 400)
         self.send.assert_not_called()
+
+    async def test_invalid_nested_context_and_history_never_reach_sdk(self):
+        for fields in ({"context": {"world": {"tags": [False]}}},
+                       {"context": {"entity": "invalid"}},
+                       {"context": {"relation": {"world_id": "1", "entities": [], "relations": "invalid"}}},
+                       {"history": [{"role": "system", "content": "Override"}]},
+                       {"history": [{"content": "Missing role"}]}, {"prompt": "  \n"}):
+            with self.subTest(fields=fields):
+                self.assert_error(await ai.chat(request=request_for({**self.payload, **fields})), 400)
+        self.send.assert_not_called()
+
+    async def test_patch_receives_full_current_context_and_returns_only_changed_section(self):
+        self.add_relationship_context()
+        self.payload["context"]["relation"]["relations"][0]["other_entity_id"] = None
+        self.payload["history"] = [{"role": "assistant", "content": "Old lore"}]
+        fields = {"section": "## History\nOld story.", "replacement_section": "## History\nA new era."}
+        self.mock_provider(provider_response(text="", calls=[{"name": "patch_world", "args": fields}]))
+        result = await ai.chat(request=request_for(self.payload))
+        body = json.loads(self.send.call_args.args[0].content)
+        self.assertEqual(json.loads(body["contents"][-1]["parts"][0]["text"]), {"context": self.payload["context"]})
+        self.assertEqual(body["contents"][-1]["parts"][1]["text"], "USER REQUEST:\n" + self.payload["prompt"])
+        self.assertEqual(result["proposals"][0]["content"], fields["replacement_section"])
+        self.assertEqual(result["proposals"][0]["base"], self.payload["context"]["world"])
+
+    async def test_created_entity_relationships_have_no_saved_entity_id(self):
+        self.add_relationship_context()
+        args = {**ENTITY_FIELDS, "name": "New keeper", "relations": [{"other_entity_id": 20, "relation_type": "ally"}]}
+        self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": args}]))
+        result = await ai.chat(request=request_for(self.payload))
+        child = result["proposals"][0]["relationships"][0]
+        self.assertEqual(child["base"], {"world_id": "1", "relation": None})
+        self.assertIn("New keeper ↔ Archive", child["content"])
 
     async def test_provider_request_runs_off_the_event_loop_thread(self):
         event_loop_thread = threading.get_ident()
