@@ -23,6 +23,7 @@ import {
   Info,
   AlertCircle,
   Users,
+  RotateCcw,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -31,7 +32,7 @@ import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
 import { ActionMenu } from "../Components/UI/ActionMenu";
-import { MarkdownPreview } from "../Components/Markdown/MarkdownPreview";
+import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
 import { WorldKnowledgeGraph } from "../Components/World/WorldKnowledgeGraph";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
@@ -47,6 +48,7 @@ import {
 } from "../Components/World/entityConstants";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import AccessSharingModal from "../Components/World/AccessSharingModal";
+import RevertVersionModal from "../Components/World/RevertVersionModal";
 
 export interface ApiWorldDetails {
   world_id: number;
@@ -98,7 +100,7 @@ export interface ApiWorldVersion {
   version: number;
   version_number?: number;
   version_name: string;
-  notes: string;
+  notes: string | null;
   edited_at: string;
   edited_by: number | null;
   edited_by_username: string | null;
@@ -132,6 +134,16 @@ export default function ViewWorldPage() {
   const [versionsList, setVersionsList] = useState<ApiWorldVersion[]>([]);
   const [isLoadingVersions, setIsLoadingVersions] = useState<boolean>(false);
 
+  const isLatestVersion = useMemo(() => {
+    if (!versionQuery || versionsList.length === 0) return false;
+    return (
+      String(versionsList[0].version) === String(versionQuery) ||
+      versionsList[0].version_name === versionQuery
+    );
+  }, [versionQuery, versionsList]);
+
+  const isHistoricalWorldPage = Boolean(versionQuery && !isLatestVersion);
+
   // Similar realms
   const [similarWorlds, setSimilarWorlds] = useState<ApiSimilarWorld[]>([]);
   const [loadedSimilarFor, setLoadedSimilarFor] = useState<string | null>(null);
@@ -159,6 +171,7 @@ export default function ViewWorldPage() {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
+  const [revertingVersion, setRevertingVersion] = useState<ApiWorldVersion | null>(null);
 
   // Fetch world details and versions
   useEffect(() => {
@@ -411,6 +424,29 @@ export default function ViewWorldPage() {
   // Edit World Action
   const handleEditWorld = () => {
     navigate(`/worlds/${worldId}/edit`);
+  };
+
+  // Revert Historical Snapshot Action
+  const handleOpenHistoricalRevert = () => {
+    if (!versionQuery) return;
+    const target = versionsList.find(
+      (v) =>
+        String(v.version) === String(versionQuery) ||
+        v.version_name === versionQuery
+    );
+    if (target) {
+      setRevertingVersion(target);
+    } else if (world) {
+      setRevertingVersion({
+        version: world.version ?? Number(versionQuery),
+        version_name: world.version_name || String(versionQuery),
+        notes: world.version_notes,
+        edited_at: world.version_edited_at || new Date().toISOString(),
+        edited_by: world.version_edited_by ?? null,
+        edited_by_username: null,
+        snapshot_name: world.name,
+      });
+    }
   };
 
   // Delete confirmation check
@@ -669,6 +705,15 @@ export default function ViewWorldPage() {
                       },
                     ]
                     : []),
+                  ...(canEditWorld && isHistoricalWorldPage
+                    ? [
+                      {
+                        label: "Revert to this Version",
+                        icon: <RotateCcw className="h-4 w-4 text-amber-400" />,
+                        onClick: handleOpenHistoricalRevert,
+                      },
+                    ]
+                    : []),
                   ...(isCreator
                     ? [
                       {
@@ -772,10 +817,8 @@ export default function ViewWorldPage() {
             versionIdentifier={versionQuery}
             versionName={world.version_name || versionQuery}
             targetType="realm"
-            onReturnToActive={() => {
-              setSearchParams({});
-              showToast("Returned to latest version", "info");
-            }}
+            canRevert={canEditWorld && isHistoricalWorldPage}
+            onRevert={handleOpenHistoricalRevert}
           />
         )}
         {/* ======================================================================= */}
@@ -789,7 +832,7 @@ export default function ViewWorldPage() {
               <section aria-label="Realm Chronicle & Lore">
                 <div className="prose prose-invert max-w-none text-[#d6d2e6]">
                   {world.description ? (
-                    <MarkdownPreview content={world.description} />
+                    <MarkdownEditor value={world.description} readOnly />
                   ) : (
                     <p className="text-sm italic text-[#757a8a]">
                       No lore has been written for this realm yet.
@@ -1024,7 +1067,6 @@ export default function ViewWorldPage() {
             <VersionTabHeader
               title="World Version History"
               subtitle="Every version snapshot preserves world lore, metadata configuration, and markdown changelogs."
-              onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
             />
 
             <VersionHistoryTimeline
@@ -1262,6 +1304,21 @@ export default function ViewWorldPage() {
           onClose={() => setIsAccessModalOpen(false)}
           worldId={world.world_id}
           worldName={world.name}
+        />
+      )}
+
+      {/* Revert Version Modal */}
+      {world && (
+        <RevertVersionModal
+          isOpen={Boolean(revertingVersion)}
+          onClose={() => setRevertingVersion(null)}
+          worldId={world.world_id}
+          targetVersion={revertingVersion}
+          onSuccess={() => {
+            setSearchParams({});
+            setRefreshTrigger((prev) => prev + 1);
+            setRevertingVersion(null);
+          }}
         />
       )}
     </div>

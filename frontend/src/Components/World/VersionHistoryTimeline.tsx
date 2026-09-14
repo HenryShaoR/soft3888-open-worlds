@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { Button } from "../UI/Button";
-import { MarkdownPreview } from "../Markdown/MarkdownPreview";
+import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 import { useToast } from "../../Context";
 
 export interface VersionItem {
@@ -191,7 +191,7 @@ export function VersionHistoryTimeline({
                 </span>
                 <div className="rounded-xl border border-white/[0.06] bg-[#080a0f] p-3.5 text-xs text-[#c8c5d8] leading-relaxed max-h-48 overflow-y-auto">
                   {ver.notes ? (
-                    <MarkdownPreview content={ver.notes} />
+                    <MarkdownEditor value={ver.notes} readOnly />
                   ) : (
                     <em className="text-[#6e7284]">
                       No changelog provided for this version.

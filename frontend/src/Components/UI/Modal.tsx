@@ -8,8 +8,9 @@ export interface ModalProps {
   title?: ReactNode;
   description?: ReactNode;
   children: ReactNode;
-  maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
+  maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl";
   showCloseButton?: boolean;
+  zIndex?: string;
 }
 
 export function Modal({
@@ -20,6 +21,7 @@ export function Modal({
   children,
   maxWidth = "lg",
   showCloseButton = true,
+  zIndex = "z-50",
 }: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -47,10 +49,11 @@ export function Modal({
     "2xl": "max-w-2xl",
     "3xl": "max-w-3xl",
     "4xl": "max-w-4xl",
+    "5xl": "max-w-5xl",
   }[maxWidth];
 
   return createPortal(
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-md transition-all">
+    <div className={`fixed inset-0 ${zIndex} overflow-y-auto bg-black/80 backdrop-blur-md transition-all`}>
       {/* Centering wrapper allowing page / overlay scroll */}
       <div className="flex min-h-full items-center justify-center p-3 sm:p-6 text-center">
         {/* Click outside backdrop layer */}

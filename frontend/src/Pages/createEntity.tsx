@@ -28,7 +28,7 @@ import { ColorPicker } from "../Components/World/ColorPicker";
 import { EntityGlyph } from "../Components/World/EntityGlyph";
 import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
-import { RichMarkdownEditor } from "../Components/Markdown/RichMarkdownEditor";
+import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
 import { EntityCard } from "../Components/World/EntityCard";
 import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionControlCard } from "../Components/World/VersionControlCard";
@@ -983,9 +983,8 @@ export default function CreateEntityPage() {
                   counter={{ current: description.length, max: DESCRIPTION_MAX }}
                   error={errors.description}
                 >
-                  <RichMarkdownEditor
+                  <MarkdownEditor
                     value={description}
-                    showTemplates={false}
                     onChange={(newMd) => {
                       setDescription(newMd);
                       if (errors.description) {
@@ -1149,6 +1148,7 @@ export default function CreateEntityPage() {
               </Card>
 
               {/* ------------------------------------------------------------- */}
+
               {/* SECTION 4: Entity Relations                                  */}
               {/* ------------------------------------------------------------- */}
               <Card

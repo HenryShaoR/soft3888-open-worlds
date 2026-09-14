@@ -34,7 +34,7 @@ Comprehensive API reference and integration guide for the OpenWorld backend serv
   - [`PATCH /worlds/{world_id}`](#patch-worldsworld_id)
   - [`DELETE /worlds/{world_id}`](#delete-worldsworld_id)
   - [`POST /worlds/{world_id}/like`](#post-worldsworld_idlike)
-  - [`PATCH /worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent)
+  - [`POST /worlds/{world_id}/revert`](#post-worldsworld_idrevert)
   - [`GET /worlds/{world_id}/access`](#get-worldsworld_idaccess)
   - [`POST /worlds/{world_id}/access`](#post-worldsworld_idaccess)
   - [`DELETE /worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id)
@@ -271,7 +271,7 @@ interface WorldAccessPending {
 | **Worlds** | `PATCH` | [`/worlds/{world_id}`](#patch-worldsworld_id) | **Yes** | Partially update an existing world (creator only) |
 | **Worlds** | `DELETE` | [`/worlds/{world_id}`](#delete-worldsworld_id) | **Yes** | Permanently delete a world (creator only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/like`](#post-worldsworld_idlike) | **Yes** | Toggle favorite/liked status for a world |
-| **Worlds** | `PATCH` | [`/worlds/{world_id}/versions/current`](#patch-worldsworld_idversionscurrent) | **Yes** | Name the version being worked on and open the next one |
+| **Worlds** | `POST` | [`/worlds/{world_id}/revert`](#post-worldsworld_idrevert) | **Yes** | Revert world to a historical version by adding a new version |
 | **Worlds** | `GET` | [`/worlds/{world_id}/access`](#get-worldsworld_idaccess) | **Yes** | List collaborators, viewers, and pending invites (owner only) |
 | **Worlds** | `POST` | [`/worlds/{world_id}/access`](#post-worldsworld_idaccess) | **Yes** | Share world access with another user by username |
 | **Worlds** | `DELETE` | [`/worlds/{world_id}/access/{target_user_id}`](#delete-worldsworld_idaccesstarget_user_id) | **Yes** | Revoke collaborator or viewer access (owner only) |
@@ -1248,37 +1248,79 @@ Toggles the like/favorite status of a world for the currently authenticated user
 
 ---
 
-### `PATCH /worlds/{world_id}/versions/current`
+### `POST /worlds/{world_id}/revert`
 
-Names the version that edits have been landing in, turning the work just done into a checkpoint, and opens a fresh `Working draft` version to catch whatever comes next.
+Reverts a world to a historical version snapshot by creating a new version. This operation is **non-destructive**: all existing versions and intervening edits remain preserved in history.
 
-Edits — to world metadata, entities, or images — always write into a world's newest version, so that version acts as the working copy. Naming it is therefore the "commit": the changes are already there, and this gives them a label. The new working version inherits the current content, so nothing is lost and later edits cannot overwrite the checkpoint.
+Also accessible via alias: `POST /worlds/{world_id}/versions/revert`.
+
+**Key Behavior:**
+- **New Version**: A new version entry is created with an auto-generated version name (`Revert to <version_name>`) and changelog notes (`Reverted to historical version <version_name> (snapshot #<version_number>).`), both of which can be customized or overwritten in the request payload.
+- **Conditional World Blob**: A new `worlds_blobs` record is created for the new version **only if** the historical world details (name, description, genre, tags, image, is_private) differ from the latest version.
+- **Entity State Restoration**: For each entity in the world, if its state in the historical snapshot differs from the latest version (it was modified or deleted in subsequent versions), an `entities_blobs` record is created at the new version restoring its historical attributes and setting `is_active = TRUE`.
+- **Newer Entity Deactivation**: Any entity created after the historical version that is currently active is deactivated (`is_active = FALSE`) at the new version, ensuring the reverted world exactly matches the historical snapshot.
+- **Relation Consistency**: Relations between entities are similarly restored to their historical configurations or deactivated.
 
 - **Authentication**: **Required** (`@require_session`)
-- **Permission**: `can_edit` — the world's creator or a current collaborator.
+- **Permission**: `can_edit` — the world's creator (owner) or a current collaborator.
+
+#### Path Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `world_id` | integer | **Yes** | Unique identifier of the world to revert. |
 
 #### Request Body
 
 ```typescript
 {
-  version_name: string;  // 1-40 chars, unique within the world, not "Working draft"
-  notes?: string;        // Markdown; omitted leaves the existing notes untouched
+  target_version: number | string; // Required: historical version ID or version_name
+  version_name?: string;           // Optional: custom name for the new version (auto-generated if omitted)
+  notes?: string;                  // Optional: custom changelog notes (auto-generated if omitted)
 }
 ```
 
 #### Responses
 
-- **`200 OK`**: Checkpoint saved and the next working version opened.
+- **`201 Created`**: World successfully reverted and new version created.
   ```typescript
   {
-    saved:   { version: 17, version_name: "v1.1", notes: "Added the founding cast", edited_at: "...", edited_by: 1 },
-    working: { version: 18, version_name: "Working draft", notes: null, edited_at: "...", edited_by: 1 }
+    message: "Reverted successfully",
+    version: 19,
+    version_name: "Revert to v1.0",
+    notes: "Reverted to historical version v1.0 (snapshot #1).",
+    reverted_to: {
+      version: 1,
+      version_name: "v1.0",
+      version_number: 1
+    },
+    world_blob_created: false,
+    created_entities_count: 2,
+    deactivated_entities_count: 1
   }
   ```
 
-- **`400 Bad Request`**: `version_name` blank, over 40 characters, or the reserved `Working draft`.
-- **`403 Forbidden`**: Not the creator or a collaborator.
-- **`409 Conflict`**: Another version of this world already uses that name.
+- **`400 Bad Request`**: Missing `target_version`, or cannot revert to the current latest version.
+  ```typescript
+  { error: "Cannot revert to the current latest version" }
+  ```
+
+- **`401 Unauthorized`**: User is not logged in.
+  ```typescript
+  { error: "You are not logged in" }
+  ```
+
+- **`403 Forbidden`**: User is not the creator or a collaborator of this world.
+  ```typescript
+  { error: "You are not authorized to edit this world" }
+  ```
+
+- **`404 Not Found`**: World not found or target historical version not found.
+  ```typescript
+  { error: "Historical version '999' not found" }
+  ```
+
+- **`409 Conflict`**: Specified `version_name` already exists for this world, or world has no versions.
   ```typescript
   { error: "Version name 'v1.0' already exists for this world", field: "version_name" }
   ```

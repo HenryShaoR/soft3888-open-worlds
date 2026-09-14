@@ -2,9 +2,9 @@ import React, { useCallback, useState, useEffect, useMemo, useRef } from "react"
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
+  BookOpen,
   Sparkles,
   ArrowLeft,
-  BookOpen,
   Image as ImageIcon,
   ShieldCheck,
   Dices,
@@ -25,7 +25,8 @@ import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
 import { ImagePicker } from "../Components/Form/ImagePicker";
 import { VisibilitySelector } from "../Components/Form/VisibilitySelector";
-import { RichMarkdownEditor } from "../Components/Markdown/RichMarkdownEditor";
+import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
+import { TemplateSelectorModal } from "../Components/World/TemplateSelectorModal.tsx";
 import { WorldCard } from "../Components/World/WorldCard";
 import { VersionControlCard } from "../Components/World/VersionControlCard";
 import {
@@ -86,6 +87,7 @@ export default function CreateWorldPage() {
 
   // UI / Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [hasDraft, setHasDraft] = useState<boolean>(() => {
     if (isEditMode) return false;
@@ -780,8 +782,19 @@ export default function CreateWorldPage() {
                   label="Codex Overview & Story Lore"
                   required
                   error={errors.description}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setIsTemplateModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 py-1 text-xs font-semibold text-[#cfc2ff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
+                      title="Insert a lore template"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                      <span>Insert Template</span>
+                    </button>
+                  }
                 >
-                  <RichMarkdownEditor
+                  <MarkdownEditor
                     value={description}
                     onChange={(newMd) => {
                       setDescription(newMd);
@@ -793,6 +806,20 @@ export default function CreateWorldPage() {
                     minHeight="320px"
                   />
                 </FormField>
+
+                <TemplateSelectorModal
+                  isOpen={isTemplateModalOpen}
+                  onClose={() => setIsTemplateModalOpen(false)}
+                  onSelectTemplate={(templateContent, mode) => {
+                    if (mode === "replace") {
+                      setDescription(templateContent);
+                    } else {
+                      setDescription((prev) =>
+                        prev.trim() ? `${prev}\n\n${templateContent}` : templateContent
+                      );
+                    }
+                  }}
+                />
               </Card>
 
               {/* Section 3: Cover Art */}
@@ -872,6 +899,7 @@ export default function CreateWorldPage() {
                   </div>
                 </div>
               </Card>
+
 
               {/* Section 4: Privacy & Permissions */}
               <Card

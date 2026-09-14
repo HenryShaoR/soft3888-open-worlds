@@ -1,20 +1,22 @@
 import { useState } from "react";
-import { Modal } from "../UI/Modal";
-import { Button } from "../UI/Button";
+import { Modal } from "../UI/Modal.tsx";
+import { Button } from "../UI/Button.tsx";
 import { BookOpen, PlusCircle } from "lucide-react";
-import { MarkdownPreview } from "./MarkdownPreview";
-import { LORE_TEMPLATES, type LoreTemplate } from "./markdownTemplates";
+import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
+import { LORE_TEMPLATES, type LoreTemplate } from "./markdownTemplates.tsx";
 
 export interface TemplateSelectorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectTemplate: (content: string, mode: "replace" | "append") => void;
+  zIndex?: string;
 }
 
 export function TemplateSelectorModal({
   isOpen,
   onClose,
   onSelectTemplate,
+  zIndex,
 }: TemplateSelectorModalProps) {
   const [selectedTemplate, setSelectedTemplate] = useState<LoreTemplate>(
     LORE_TEMPLATES[0]
@@ -38,6 +40,7 @@ export function TemplateSelectorModal({
       }
       description="Select a guided framework to jumpstart your realm codex."
       maxWidth="3xl"
+      zIndex={zIndex}
     >
       <div className="space-y-4">
         {/* Template Choice Cards */}
@@ -88,7 +91,7 @@ export function TemplateSelectorModal({
             2. Template Preview
           </label>
           <div className="max-h-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#090c13] p-4 text-xs">
-            <MarkdownPreview content={selectedTemplate.content} />
+            <MarkdownEditor value={selectedTemplate.content} readOnly minHeight="120px" />
           </div>
         </div>
 
