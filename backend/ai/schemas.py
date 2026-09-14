@@ -46,8 +46,16 @@ class PartialUpdate(AISchema):
     @model_validator(mode="after")
     def require_changes(self) -> Self:
         changed = self.model_fields_set - self.identifier_fields
-        if not changed or any(getattr(self, name) is None for name in self.model_fields_set):
+        
+        has_null_field = False
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                has_null_field = True
+                break
+                
+        if not changed or has_null_field:
             raise ValueError("Supply at least one changed field with a non-null value.")
+            
         return self
 
 
@@ -78,8 +86,14 @@ class RelationCreationArguments(AISchema):
     color: Color = Field(default="#8d74ff", description="Graph color as #RRGGBB; preserve unless asked to change.")
 
     def identity(self) -> tuple:
-        return (self.other_entity_id, self.relation_type, self.directed,
-                self.direction if self.directed else None, self.color.lower())
+        eff_direction = self.direction if self.directed else None
+        return (
+            self.other_entity_id, 
+            self.relation_type, 
+            self.directed,
+            eff_direction, 
+            self.color.lower()
+        )
 
 
 class RelationUpdateArguments(PartialUpdate):

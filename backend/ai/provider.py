@@ -20,7 +20,7 @@ class AIResponse:
 
 class AIProvider(ABC):
     REQUEST_TIMEOUT_SECONDS = 5
-    TIMEOUT_MESSAGE = "AI did not respond within 5 seconds. Edit your prompt and try again."
+    TIMEOUT_MESSAGE = f"AI did not respond within {REQUEST_TIMEOUT_SECONDS} seconds. Edit your prompt and try again."
     MAX_FUNCTION_CALLS = 6
     calls_adapter = TypeAdapter(Annotated[list[FunctionCall], Field(max_length=MAX_FUNCTION_CALLS)])
 
@@ -55,16 +55,28 @@ class AIProvider(ABC):
             raise AIError(502, "AI returned an invalid function call.") from None
         return self._tool_for(validated).build_proposal(validated.args, context)
 
-    def prepare_prompt(self, prompt: str, context: dict) -> list[dict[str, str]]:
+    def prepare_prompt(self, prompt: str, context: dict) -> list[object]:
         return [{"text": json.dumps({"context": context}, ensure_ascii=False)},
                 {"text": f"USER REQUEST:\n{prompt}"}]
 
     def respond(self, prompt: str, context: dict, *, system_prompt: str, history: list[dict]) -> dict:
         # All domain guidance belongs to tools; new tools require no provider edits.
-        guidance = dict.fromkeys(tool.system_prompt_guidance for tool in self.tools.values()
-                                 if tool.system_prompt_guidance)
-        result = self.generate(prompt, context, system_prompt="\n\n".join([system_prompt, *guidance]),
-                               functions=self.function_declarations, history=history)
+        
+        # Deduplicate guidance strings from all tools
+        guidance_strings = []
+        for tool in self.tools.values():
+            if tool.system_prompt_guidance and tool.system_prompt_guidance not in guidance_strings:
+                guidance_strings.append(tool.system_prompt_guidance)
+                
+        full_system_prompt = "\n\n".join([system_prompt] + guidance_strings)
+
+        result = self.generate(
+            prompt, 
+            context, 
+            system_prompt=full_system_prompt,
+            functions=self.function_declarations, 
+            history=history
+        )
         try:
             calls = self.calls_adapter.validate_python(result.function_calls)
         except ValidationError:

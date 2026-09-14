@@ -1,4 +1,5 @@
 import os
+import json
 
 import httpx
 from dotenv import load_dotenv
@@ -29,6 +30,19 @@ class Gemini(AIProvider):
         ) for message in history]
         contents.append(types.Content(role="user", parts=self.prepare_prompt(prompt, context)))
         
+        if functions:
+            declarations = [
+                types.FunctionDeclaration(
+                    name=tool["name"], 
+                    description=tool["description"],
+                    parameters_json_schema=tool["parameters"]
+                )
+                for tool in functions
+            ]
+            gemini_tools = [types.Tool(function_declarations=declarations)]
+        else:
+            gemini_tools = None
+
         try:
             with genai.Client(api_key=api_key, vertexai=False, http_options=types.HttpOptions(
                 timeout=self.REQUEST_TIMEOUT_SECONDS * 1000,
@@ -40,12 +54,8 @@ class Gemini(AIProvider):
                     model=model, contents=contents,
                     config=types.GenerateContentConfig(
                         system_instruction=system_prompt,
-                        tools=[types.Tool(function_declarations=[
-                            types.FunctionDeclaration(name=tool["name"], description=tool["description"],
-                                                      parameters_json_schema=tool["parameters"])
-                            for tool in functions
-                        ])] if functions else None,
-                        tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode="AUTO")),
+                        tools=gemini_tools,
+                        tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.AUTO)),
                         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
                         temperature=0.7, max_output_tokens=8192,
                     ),
@@ -95,3 +105,7 @@ class Gemini(AIProvider):
         if not response and not calls:
             raise AIError(502, "AI returned an empty response. Please try again.")
         return AIResponse(text=response, function_calls=calls)
+
+    def prepare_prompt(self, prompt: str, context: dict) -> list[types.Part]:
+        return [types.Part(text=json.dumps({"context": context}, ensure_ascii=False)),
+                types.Part(text=f"USER REQUEST:\n{prompt}")]

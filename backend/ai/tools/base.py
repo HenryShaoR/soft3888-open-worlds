@@ -53,14 +53,28 @@ class DocumentTool(AITool[Arguments]):
 
     def proposal(self, arguments: dict, context: AIContext, content: str | None = None) -> dict:
         base = getattr(context, self.target)
+        
         if content is None:
-            content = "\n\n".join(
-                f"**{self.labels[key]}:**\n" + (", ".join(value) if isinstance(value, list) else value)
-                for key, value in arguments.items()
-            )
-        return {"function": self.name, "target": self.target, "operation": self.operation,
-                "arguments": arguments, "content": content,
-                "base": base.model_dump(exclude_none=True) if base is not None else None}
+            sections = []
+            for key, value in arguments.items():
+                label = self.labels[key]
+                if isinstance(value, list):
+                    formatted_value = ", ".join(value)
+                else:
+                    formatted_value = value
+                sections.append(f"**{label}:**\n{formatted_value}")
+            content = "\n\n".join(sections)
+            
+        dumped_base = base.model_dump(exclude_none=True) if base is not None else None
+        
+        return {
+            "function": self.name, 
+            "target": self.target, 
+            "operation": self.operation,
+            "arguments": arguments, 
+            "content": content,
+            "base": dumped_base
+        }
 
     def execute(self, arguments: Arguments, context: AIContext) -> dict:
         if self.operation == "update" and getattr(context, self.target) is None:
