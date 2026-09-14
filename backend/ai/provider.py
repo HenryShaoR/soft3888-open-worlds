@@ -19,9 +19,9 @@ class AIResponse:
 
 
 class AIProvider(ABC):
-    REQUEST_TIMEOUT_SECONDS = 5
+    REQUEST_TIMEOUT_SECONDS = 60
     TIMEOUT_MESSAGE = f"AI did not respond within {REQUEST_TIMEOUT_SECONDS} seconds. Edit your prompt and try again."
-    MAX_FUNCTION_CALLS = 6
+    MAX_FUNCTION_CALLS = 20
     calls_adapter = TypeAdapter(Annotated[list[FunctionCall], Field(max_length=MAX_FUNCTION_CALLS)])
 
     def __init__(self, tools: list[AITool]):

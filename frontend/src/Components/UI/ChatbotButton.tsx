@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, BotMessageSquare, LoaderCircle, Sparkles, X } from "lucide-react";
 import { MarkdownPreview } from "../Markdown/MarkdownPreview";
 import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
+import Button from "./Button.tsx";
 
-const AI_REQUEST_TIMEOUT_MS = 5000;
-const AI_TIMEOUT_MESSAGE = "AI did not respond within 5 seconds. Edit your prompt and try again.";
+const AI_REQUEST_TIMEOUT_MS = 60000;
+const AI_TIMEOUT_MESSAGE = `AI did not respond within ${AI_REQUEST_TIMEOUT_MS / 1000} seconds. Edit your prompt and try again.`;
 
 const SUGGESTED_PROMPTS = [
   "Expand my world's lore with more history and atmosphere.",
@@ -213,14 +214,14 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               <p className="mt-0.5 text-xs text-[#9599a6]">Your worldbuilding companion</p>
             </div>
           </div>
-          <button
+          <Button
             type="button"
             onClick={closePanel}
             aria-label="Close AI assistant"
             className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         <div ref={historyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
@@ -235,7 +236,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               </p>
               <div className="mt-5 flex flex-col gap-2">
                 {SUGGESTED_PROMPTS.map((suggestion) => (
-                  <button
+                  <Button
                     key={suggestion}
                     type="button"
                     onClick={() => {
@@ -245,7 +246,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                     className="cursor-pointer rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-left text-xs leading-relaxed text-[#c9c6d6] transition-colors hover:border-[#8d74ff]/40 hover:bg-[#8d74ff]/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
                   >
                     {suggestion}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -271,16 +272,16 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       {message.proposal.target === "relation" && message.proposal.operation === "update" && (
                         <p className="w-full text-xs text-[#9599a6]">Accept updates this relationship. Append keeps it and adds a separate relationship.</p>
                       )}
-                      <button type="button" disabled={Boolean(message.applied) || isSubmitting}
+                      <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
                         onClick={() => applyChange(message, "accept")}
                         className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
                         Accept this change
-                      </button>
-                      <button type="button" disabled={Boolean(message.applied) || isSubmitting}
+                      </Button>
+                      <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
                         onClick={() => applyChange(message, "append")}
                         className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
                         Append this change
-                      </button>
+                      </Button>
                       {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
                         {message.applied === "accept" ? "Accepted" : "Appended"} to the draft.
                       </p>}
@@ -333,7 +334,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               <span id={`${panelId}-hint`} className="text-[10px] text-[#9599a6]">
                 Enter to send · Shift+Enter for a new line
               </span>
-              <button
+              <Button
                 type="submit"
                 disabled={!prompt.trim() || isSubmitting}
                 aria-label="Send prompt"
@@ -343,7 +344,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                 {isSubmitting
                   ? <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
                   : <ArrowUp className="h-4 w-4" aria-hidden="true" />}
-              </button>
+              </Button>
             </div>
           </div>
           <p id={`${panelId}-availability`} className="mt-2.5 text-center text-[11px] text-[#9599a6]">
@@ -352,7 +353,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         </form>
       </section>
 
-      <button
+      <Button
         ref={buttonRef}
         type="button"
         aria-label="Open AI assistant"
@@ -369,7 +370,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         }`}
       >
         <BotMessageSquare className="h-7 w-7" aria-hidden="true" />
-      </button>
+      </Button>
     </div>
   );
 }
