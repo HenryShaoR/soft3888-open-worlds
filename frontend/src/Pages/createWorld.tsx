@@ -804,6 +804,7 @@ export default function CreateWorldPage() {
                     }}
                     placeholder="Describe the creation myth, key factions, geography, magic rules, or technological tiers..."
                     minHeight="320px"
+                    className="max-h-screen"
                   />
                 </FormField>
 

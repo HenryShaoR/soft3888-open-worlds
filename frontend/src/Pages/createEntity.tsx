@@ -993,6 +993,7 @@ export default function CreateEntityPage() {
                     }}
                     placeholder="Describe origins, powers, location features, faction alignments, or key lore moments..."
                     minHeight="320px"
+                    className="max-h-screen"
                   />
                 </FormField>
               </Card>

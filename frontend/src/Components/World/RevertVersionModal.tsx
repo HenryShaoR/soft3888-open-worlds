@@ -222,7 +222,7 @@ function RevertFormContent({
               value={notes}
               onChange={(newMd) => setNotes(newMd)}
               placeholder="Describe the context or reason for this rollback..."
-              minHeight="200px"
+              className="h-full max-h-[400px]"
               disabled={isSubmitting}
             />
           </div>

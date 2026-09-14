@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, BotMessageSquare, LoaderCircle, Sparkles, X } from "lucide-react";
-import { MarkdownPreview } from "../Markdown/MarkdownPreview";
+import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
 import Button from "./Button.tsx";
 
@@ -260,9 +260,10 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                     {message.role === "user" ? "You" : "AI assistant"}
                   </p>
                   {message.role === "assistant" ? (
-                    <MarkdownPreview
+                    <MarkdownEditor
                       content={message.content}
                       className="min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
+                      readOnly
                     />
                   ) : (
                     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#ececf2]">{message.content}</p>
