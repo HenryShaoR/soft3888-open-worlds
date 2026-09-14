@@ -12,8 +12,7 @@ import { Modal } from "../UI/Modal";
 import { Button } from "../UI/Button";
 import { Badge } from "../UI/Badge";
 import Spinner from "../UI/Spinner";
-import { RichMarkdownEditor } from "../Markdown/RichMarkdownEditor";
-import { MarkdownPreview } from "../Markdown/MarkdownPreview";
+import { MarkdownEditor } from "../Markdown/MarkdownEditor";
 import { useToast } from "../../Context";
 import type { VersionItem } from "./VersionHistoryTimeline";
 
@@ -131,7 +130,7 @@ function RevertFormContent({
             {/* Snapshot Changelog Notes Preview: takes up exactly the height remaining */}
             <div className="flex-1 min-h-[100px] lg:min-h-0 flex flex-col rounded-xl border border-white/[0.06] bg-[#07090f] p-3 text-xs text-[#c8c5d8] overflow-y-auto leading-relaxed">
               {targetVersion.notes ? (
-                <MarkdownPreview content={targetVersion.notes} />
+                <MarkdownEditor content={targetVersion.notes} readOnly />
               ) : (
                 <em className="text-[#646878]">No changelog notes recorded for this snapshot.</em>
               )}
@@ -219,13 +218,12 @@ function RevertFormContent({
             <p className="text-[11px] text-[#787c8d] mb-2 shrink-0">
               Document the reason or context for rolling back to this version snapshot.
             </p>
-            <RichMarkdownEditor
+            <MarkdownEditor
               value={notes}
               onChange={(newMd) => setNotes(newMd)}
               placeholder="Describe the context or reason for this rollback..."
               minHeight="200px"
               disabled={isSubmitting}
-              showTemplates={false}
             />
           </div>
         </div>
