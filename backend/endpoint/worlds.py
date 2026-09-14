@@ -771,7 +771,13 @@ async def patch_world(request: Request):
                 """
                 SELECT v.version, v.version_name, wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private, img.image_url, img.s3_key
                 FROM versions v
-                JOIN worlds_blobs wb ON wb.world_id = v.world_id AND wb.version = v.version
+                LEFT JOIN LATERAL (
+                    SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
+                    FROM worlds_blobs wb
+                    WHERE wb.world_id = v.world_id AND wb.version <= v.version
+                    ORDER BY wb.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
                 LEFT JOIN images img ON img.image_hash = wb.image_hash
                 WHERE v.world_id = %s
                 ORDER BY v.version DESC
@@ -1384,21 +1390,14 @@ async def toggle_like_world(request: Request):
     return {"liked": is_liked, "likes": like_count}
 
 
-WORKING_VERSION_NAME = "Working draft"
-
-
-@router.patch("/worlds/{world_id}/versions/current")
+@router.post("/worlds/{world_id}/revert")
 @log_endpoint
 @require_session
-async def name_current_version(request: Request):
-    """Name the version that edits have been landing in, then open the next one.
-
-    Edits always write into a world's newest version, so that version is the
-    working copy. Naming it turns the work just done into a checkpoint, and the
-    fresh version created here catches whatever comes next.
+async def revert_world_version(request: Request):
+    """
+    Revert a world to a historical version by adding a new version.
     """
     user_id = request.state.user_id
-
     if not user_id:
         return JSONResponse(
             status_code=401,
@@ -1423,29 +1422,36 @@ async def name_current_version(request: Request):
             content={"error": "Invalid JSON body"},
         )
 
-    version_name = payload.get("version_name")
-    if not isinstance(version_name, str) or not version_name.strip():
+    target_version_raw = payload.get("target_version")
+    if target_version_raw is None:
+        target_version_raw = payload.get("version")
+    if target_version_raw is None or (isinstance(target_version_raw, str) and not target_version_raw.strip()):
         return JSONResponse(
             status_code=400,
-            content={"error": "version_name cannot be empty", "field": "version_name"},
-        )
-    version_name = version_name.strip()
-
-    if version_name == WORKING_VERSION_NAME:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": f"'{WORKING_VERSION_NAME}' is reserved for the version in progress",
-                "field": "version_name",
-            },
+            content={"error": "target_version is required", "field": "target_version"},
         )
 
-    notes = payload.get("notes")
-    if notes is not None and not isinstance(notes, str):
+    custom_version_name = payload.get("version_name")
+    if custom_version_name is not None and not isinstance(custom_version_name, str):
         return JSONResponse(
             status_code=400,
-            content={"error": "notes must be a string"},
+            content={"error": "version_name must be a string", "field": "version_name"},
         )
+    if custom_version_name is not None:
+        custom_version_name = custom_version_name.strip()
+        if not custom_version_name:
+            custom_version_name = None
+
+    custom_notes = payload.get("notes")
+    if custom_notes is not None and not isinstance(custom_notes, str):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "notes must be a string", "field": "notes"},
+        )
+    if custom_notes is not None:
+        custom_notes = custom_notes.strip()
+        if not custom_notes:
+            custom_notes = None
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -1467,73 +1473,373 @@ async def name_current_version(request: Request):
                 """,
                 (world_id,),
             )
-            working = cursor.fetchone()
-            if not working:
+            latest_version_row = cursor.fetchone()
+            if not latest_version_row:
                 return JSONResponse(
                     status_code=409,
-                    content={"error": "This world has no version to name"},
+                    content={"error": "This world has no versions to revert"},
                 )
+
+            target_version_int = None
+            if isinstance(target_version_raw, int) or (isinstance(target_version_raw, str) and target_version_raw.strip().isdigit()):
+                target_version_int = int(target_version_raw)
 
             cursor.execute(
                 """
-                SELECT version
-                FROM versions
-                WHERE world_id = %s
-                  AND version_name = %s
-                  AND version <> %s;
+                WITH numbered AS (
+                    SELECT v.version, v.version_name, v.notes,
+                           ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
+                    FROM versions v
+                    WHERE v.world_id = %s
+                )
+                SELECT version, version_name, notes, version_number
+                FROM numbered
+                WHERE (version = %s OR version_name = %s)
+                ORDER BY version DESC
+                LIMIT 1;
                 """,
-                (world_id, version_name, working["version"]),
+                (world_id, target_version_int, str(target_version_raw).strip()),
+            )
+            target_version_row = cursor.fetchone()
+            if not target_version_row:
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": f"Historical version '{target_version_raw}' not found"},
+                )
+
+            if target_version_row["version"] == latest_version_row["version"]:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "Cannot revert to the current latest version"},
+                )
+
+            target_ver_id = target_version_row["version"]
+            target_ver_name = target_version_row["version_name"]
+            target_ver_num = target_version_row["version_number"]
+
+            if custom_version_name:
+                clean_version_name = custom_version_name
+            else:
+                base_name = f"Revert to {target_ver_name}"
+                clean_version_name = base_name
+                suffix = 1
+                while True:
+                    cursor.execute(
+                        "SELECT 1 FROM versions WHERE world_id = %s AND version_name = %s;",
+                        (world_id, clean_version_name),
+                    )
+                    if not cursor.fetchone():
+                        break
+                    clean_version_name = f"{base_name} ({suffix})"
+                    suffix += 1
+
+            cursor.execute(
+                "SELECT 1 FROM versions WHERE world_id = %s AND version_name = %s;",
+                (world_id, clean_version_name),
             )
             if cursor.fetchone():
                 return JSONResponse(
                     status_code=409,
                     content={
-                        "error": f"Version name '{version_name}' already exists for this world",
+                        "error": f"Version name '{clean_version_name}' already exists for this world",
                         "field": "version_name",
                     },
                 )
 
-            cursor.execute(
-                """
-                UPDATE versions
-                SET version_name = %s,
-                    notes = COALESCE(%s, notes),
-                    edited_at = CURRENT_TIMESTAMP,
-                    edited_by = %s
-                WHERE world_id = %s
-                  AND version = %s
-                RETURNING version, version_name, notes, edited_at, edited_by;
-                """,
-                (version_name, notes, user_id, world_id, working["version"]),
-            )
-            named = cursor.fetchone()
+            if custom_notes is not None:
+                clean_notes = custom_notes
+            else:
+                clean_notes = f"Reverted to historical version {target_ver_name} (snapshot #{target_ver_num})."
 
             cursor.execute(
                 """
                 INSERT INTO versions (world_id, version_name, notes, edited_by)
-                VALUES (%s, %s, NULL, %s)
+                VALUES (%s, %s, %s, %s)
                 RETURNING version, version_name, notes, edited_at, edited_by;
                 """,
-                (world_id, WORKING_VERSION_NAME, user_id),
+                (world_id, clean_version_name, clean_notes, user_id),
             )
-            next_working = cursor.fetchone()
+            new_version_row = cursor.fetchone()
+            new_version_id = new_version_row["version"]
 
-            # patch_world resolves the current blob by exact version, so without a
-            # row of its own the next edit would overwrite the checkpoint instead.
+            # 1. World Blob - only created if world details changed
             cursor.execute(
                 """
-                INSERT INTO worlds_blobs (world_id, version, name, image_hash,
-                                          description, genre, tags, is_private)
-                SELECT %s, %s, wb.name, wb.image_hash, wb.description, wb.genre,
-                       wb.tags, wb.is_private
+                SELECT wb.name, wb.image_hash, wb.description, wb.genre, wb.tags, wb.is_private
                 FROM worlds_blobs wb
-                WHERE wb.world_id = %s
-                  AND wb.version <= %s
+                WHERE wb.world_id = %s AND wb.version <= %s
                 ORDER BY wb.version DESC
                 LIMIT 1;
                 """,
-                (world_id, next_working["version"], world_id, working["version"]),
+                (world_id, target_ver_id),
             )
+            h_world_blob = cursor.fetchone()
+
+            cursor.execute(
+                """
+                SELECT wb.name, wb.image_hash, wb.description, wb.genre, wb.tags, wb.is_private
+                FROM worlds_blobs wb
+                WHERE wb.world_id = %s AND wb.version <= %s
+                ORDER BY wb.version DESC
+                LIMIT 1;
+                """,
+                (world_id, latest_version_row["version"]),
+            )
+            l_world_blob = cursor.fetchone()
+
+            world_blob_created = False
+            if h_world_blob:
+                details_changed = False
+                if not l_world_blob:
+                    details_changed = True
+                else:
+                    h_tags = h_world_blob.get("tags")
+                    l_tags = l_world_blob.get("tags")
+                    if isinstance(h_tags, str):
+                        try:
+                            h_tags = json.loads(h_tags)
+                        except Exception:
+                            pass
+                    if isinstance(l_tags, str):
+                        try:
+                            l_tags = json.loads(l_tags)
+                        except Exception:
+                            pass
+
+                    if (
+                        h_world_blob.get("name") != l_world_blob.get("name")
+                        or h_world_blob.get("image_hash") != l_world_blob.get("image_hash")
+                        or h_world_blob.get("description") != l_world_blob.get("description")
+                        or h_world_blob.get("genre") != l_world_blob.get("genre")
+                        or h_tags != l_tags
+                        or bool(h_world_blob.get("is_private")) != bool(l_world_blob.get("is_private"))
+                    ):
+                        details_changed = True
+
+                if details_changed:
+                    cursor.execute(
+                        """
+                        INSERT INTO worlds_blobs (world_id, version, name, image_hash, description, genre, tags, is_private)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                        """,
+                        (
+                            world_id,
+                            new_version_id,
+                            h_world_blob["name"],
+                            h_world_blob["image_hash"],
+                            h_world_blob["description"],
+                            h_world_blob["genre"],
+                            database.to_jsonb(h_world_blob["tags"]),
+                            h_world_blob["is_private"],
+                        ),
+                    )
+                    world_blob_created = True
+
+            # 2. Entities Diff & Reversion
+            cursor.execute(
+                """
+                SELECT e.entity_id,
+                       h_eb.name AS h_name,
+                       h_eb.description AS h_description,
+                       h_eb.tags AS h_tags,
+                       h_eb.entity_type AS h_entity_type,
+                       h_eb.glyph_shape AS h_glyph_shape,
+                       h_eb.glyph_color AS h_glyph_color,
+                       h_eb.is_active AS h_is_active,
+                       h_eb.version AS h_blob_version,
+
+                       l_eb.name AS l_name,
+                       l_eb.description AS l_description,
+                       l_eb.tags AS l_tags,
+                       l_eb.entity_type AS l_entity_type,
+                       l_eb.glyph_shape AS l_glyph_shape,
+                       l_eb.glyph_color AS l_glyph_color,
+                       l_eb.is_active AS l_is_active,
+                       l_eb.version AS l_blob_version
+
+                FROM entities e
+                LEFT JOIN LATERAL (
+                    SELECT eb.name, eb.description, eb.tags, eb.entity_type,
+                           eb.glyph_shape, eb.glyph_color, eb.is_active, eb.version
+                    FROM entities_blobs eb
+                    WHERE eb.entity_id = e.entity_id
+                      AND eb.version <= %s
+                    ORDER BY eb.version DESC
+                    LIMIT 1
+                ) h_eb ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT eb.name, eb.description, eb.tags, eb.entity_type,
+                           eb.glyph_shape, eb.glyph_color, eb.is_active, eb.version
+                    FROM entities_blobs eb
+                    WHERE eb.entity_id = e.entity_id
+                      AND eb.version <= %s
+                    ORDER BY eb.version DESC
+                    LIMIT 1
+                ) l_eb ON TRUE
+                WHERE e.world_id = %s;
+                """,
+                (target_ver_id, latest_version_row["version"], world_id),
+            )
+            entities_diff = cursor.fetchall() or []
+
+            created_entities_count = 0
+            deactivated_entities_count = 0
+
+            for ent in entities_diff:
+                entity_id = ent["entity_id"]
+                h_active = bool(ent.get("h_is_active")) and ent.get("h_name") is not None
+                l_active = bool(ent.get("l_is_active")) and ent.get("l_name") is not None
+
+                if h_active:
+                    h_tags = ent.get("h_tags")
+                    l_tags = ent.get("l_tags")
+                    if isinstance(h_tags, str):
+                        try:
+                            h_tags = json.loads(h_tags)
+                        except Exception:
+                            pass
+                    if isinstance(l_tags, str):
+                        try:
+                            l_tags = json.loads(l_tags)
+                        except Exception:
+                            pass
+
+                    changed = (
+                        ent.get("l_blob_version") != ent.get("h_blob_version")
+                        or not l_active
+                        or ent.get("h_name") != ent.get("l_name")
+                        or ent.get("h_description") != ent.get("l_description")
+                        or ent.get("h_entity_type") != ent.get("l_entity_type")
+                        or ent.get("h_glyph_shape") != ent.get("l_glyph_shape")
+                        or ent.get("h_glyph_color") != ent.get("l_glyph_color")
+                        or h_tags != l_tags
+                    )
+                    if changed:
+                        cursor.execute(
+                            """
+                            INSERT INTO entities_blobs (
+                                entity_id, version, name, description, tags,
+                                entity_type, glyph_shape, glyph_color, is_active
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE);
+                            """,
+                            (
+                                entity_id,
+                                new_version_id,
+                                ent["h_name"],
+                                ent["h_description"],
+                                database.to_jsonb(ent["h_tags"]),
+                                ent["h_entity_type"],
+                                ent["h_glyph_shape"],
+                                ent["h_glyph_color"],
+                            ),
+                        )
+                        created_entities_count += 1
+                elif l_active:
+                    cursor.execute(
+                        """
+                        INSERT INTO entities_blobs (
+                            entity_id, version, name, description, tags,
+                            entity_type, glyph_shape, glyph_color, is_active
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE);
+                        """,
+                        (
+                            entity_id,
+                            new_version_id,
+                            ent["l_name"],
+                            ent["l_description"],
+                            database.to_jsonb(ent["l_tags"]),
+                            ent["l_entity_type"],
+                            ent["l_glyph_shape"],
+                            ent["l_glyph_color"],
+                        ),
+                    )
+                    deactivated_entities_count += 1
+
+            # 3. Relations Diff & Reversion
+            cursor.execute(
+                """
+                SELECT er.relation_id,
+                       h_rb.relation_type AS h_relation_type,
+                       h_rb.directed AS h_directed,
+                       h_rb.color AS h_color,
+                       h_rb.is_active AS h_is_active,
+                       h_rb.version AS h_version,
+
+                       l_rb.relation_type AS l_relation_type,
+                       l_rb.directed AS l_directed,
+                       l_rb.color AS l_color,
+                       l_rb.is_active AS l_is_active,
+                       l_rb.version AS l_version
+                FROM entities_relations er
+                LEFT JOIN LATERAL (
+                    SELECT rb.relation_type, rb.directed, rb.color, rb.is_active, rb.version
+                    FROM entities_relations_blobs rb
+                    WHERE rb.relation_id = er.relation_id
+                      AND rb.version <= %s
+                    ORDER BY rb.version DESC
+                    LIMIT 1
+                ) h_rb ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT rb.relation_type, rb.directed, rb.color, rb.is_active, rb.version
+                    FROM entities_relations_blobs rb
+                    WHERE rb.relation_id = er.relation_id
+                      AND rb.version <= %s
+                    ORDER BY rb.version DESC
+                    LIMIT 1
+                ) l_rb ON TRUE
+                WHERE er.world_id = %s;
+                """,
+                (target_ver_id, latest_version_row["version"], world_id),
+            )
+            relations_diff = cursor.fetchall() or []
+
+            for rel in relations_diff:
+                relation_id = rel["relation_id"]
+                h_active = bool(rel.get("h_is_active")) and rel.get("h_relation_type") is not None
+                l_active = bool(rel.get("l_is_active")) and rel.get("l_relation_type") is not None
+
+                if h_active:
+                    changed = (
+                        rel.get("l_version") != rel.get("h_version")
+                        or not l_active
+                        or rel.get("h_relation_type") != rel.get("l_relation_type")
+                        or bool(rel.get("h_directed")) != bool(rel.get("l_directed"))
+                        or rel.get("h_color") != rel.get("l_color")
+                    )
+                    if changed:
+                        cursor.execute(
+                            """
+                            INSERT INTO entities_relations_blobs (
+                                relation_id, version, relation_type, directed, color, is_active
+                            )
+                            VALUES (%s, %s, %s, %s, %s, TRUE);
+                            """,
+                            (
+                                relation_id,
+                                new_version_id,
+                                rel["h_relation_type"],
+                                rel["h_directed"],
+                                rel["h_color"],
+                            ),
+                        )
+                elif l_active:
+                    cursor.execute(
+                        """
+                        INSERT INTO entities_relations_blobs (
+                            relation_id, version, relation_type, directed, color, is_active
+                        )
+                        VALUES (%s, %s, %s, %s, %s, FALSE);
+                        """,
+                        (
+                            relation_id,
+                            new_version_id,
+                            rel["l_relation_type"],
+                            rel["l_directed"],
+                            rel["l_color"],
+                        ),
+                    )
 
             cursor.execute(
                 """
@@ -1548,7 +1854,23 @@ async def name_current_version(request: Request):
             delete_cache_pattern(world_pattern(world_id))
             delete_cache_pattern(entity_pattern(world_id))
 
-    return {"saved": named, "working": next_working}
+    return JSONResponse(
+        status_code=201,
+        content={
+            "message": "Reverted successfully",
+            "version": new_version_row["version"],
+            "version_name": new_version_row["version_name"],
+            "notes": new_version_row["notes"],
+            "reverted_to": {
+                "version": target_version_row["version"],
+                "version_name": target_version_row["version_name"],
+                "version_number": target_version_row["version_number"],
+            },
+            "world_blob_created": world_blob_created,
+            "created_entities_count": created_entities_count,
+            "deactivated_entities_count": deactivated_entities_count,
+        },
+    )
 
 
 @router.get("/worlds/{world_id}/access")

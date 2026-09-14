@@ -640,10 +640,6 @@ function EntityDetails() {
             versionIdentifier={versionQuery}
             versionName={world?.version_name || versionQuery}
             targetType="character"
-            onReturnToActive={() => {
-              setSearchParams({});
-              showToast("Returned to active version", "info");
-            }}
           />
         )}
 
@@ -977,7 +973,6 @@ function EntityDetails() {
             <VersionTabHeader
               title="Character Version History"
               subtitle={`Showing only versions with edits to ${entity.name}.`}
-              onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
             />
 
             <VersionHistoryTimeline

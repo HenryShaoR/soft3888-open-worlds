@@ -1,16 +1,13 @@
-import { History, RefreshCw } from "lucide-react";
-import { Button } from "../UI/Button";
+import { History } from "lucide-react";
 
 export interface VersionTabHeaderProps {
   title: string;
   subtitle: string;
-  onRefresh: () => void;
 }
 
 export function VersionTabHeader({
   title,
   subtitle,
-  onRefresh,
 }: VersionTabHeaderProps) {
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#0c1017]/80 p-6 backdrop-blur-xl shadow-xl">
@@ -25,18 +22,6 @@ export function VersionTabHeader({
             </div>
             <p className="text-xs text-[#9c99ad] mt-0.5">{subtitle}</p>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-stretch sm:self-auto justify-end">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-            title="Refresh version timeline"
-          >
-            Refresh
-          </Button>
         </div>
       </div>
     </div>

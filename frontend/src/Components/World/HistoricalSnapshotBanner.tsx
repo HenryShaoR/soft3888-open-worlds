@@ -1,18 +1,20 @@
-import { History, ArrowLeft } from "lucide-react";
+import { History, RotateCcw } from "lucide-react";
 import { Button } from "../UI/Button";
 
 export interface HistoricalSnapshotBannerProps {
   versionIdentifier: string | number;
   versionName?: string;
   targetType?: "world" | "character" | "entity" | "realm";
-  onReturnToActive: () => void;
+  canRevert?: boolean;
+  onRevert?: () => void;
 }
 
 export function HistoricalSnapshotBanner({
   versionIdentifier,
   versionName,
   targetType = "world",
-  onReturnToActive,
+  canRevert = false,
+  onRevert,
 }: HistoricalSnapshotBannerProps) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:p-5 backdrop-blur-md shadow-[0_0_24px_rgba(245,158,11,0.1)]">
@@ -35,14 +37,19 @@ export function HistoricalSnapshotBanner({
         </div>
       </div>
 
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={onReturnToActive}
-        leftIcon={<ArrowLeft className="h-3.5 w-3.5" />}
-      >
-        Return to Active Version
-      </Button>
+      <div className="flex items-center gap-2.5">
+        {canRevert && onRevert && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onRevert}
+            leftIcon={<RotateCcw className="h-3.5 w-3.5 text-amber-300" />}
+            className="border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:border-amber-500/60 cursor-pointer"
+          >
+            Revert to this Version
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
