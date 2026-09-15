@@ -5,6 +5,7 @@ import {
   useState,
 } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { apiGet } from "../utils/apiCache";
 import {
   AlertCircle,
   ArrowLeft,
@@ -186,18 +187,10 @@ export default function CreatorProfilePage() {
 
     const controller = new AbortController();
 
-    fetch(`${API_URL}/users/${userId}`, {
-      credentials: "include",
+    apiGet<Record<string, unknown>>(`${API_URL}/users/${userId}`, {
       signal: controller.signal,
     })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(data.error || "This creator could not be found.");
-        }
-        return data;
-      })
-      .then((data) => setProfile(data.user ?? null))
+      .then((data) => setProfile((data.user as never) ?? null))
       .catch((requestError: unknown) => {
         if (requestError instanceof DOMException && requestError.name === "AbortError") return;
         console.error("Failed to load creator profile:", requestError);
@@ -226,17 +219,9 @@ export default function CreatorProfilePage() {
       max_results: String(MAX_WORLDS),
     });
 
-    fetch(`${API_URL}/worlds?${params.toString()}`, {
-      credentials: "include",
+    apiGet<Record<string, unknown>>(`${API_URL}/worlds?${params.toString()}`, {
       signal: controller.signal,
     })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(data.error || "These realms could not be loaded.");
-        }
-        return data;
-      })
       .then((data) => {
         const loaded = Array.isArray(data.worlds) ? data.worlds : [];
         setWorlds(loaded.map((world: ApiWorldSummary) => normaliseWorld(world)));

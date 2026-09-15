@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { invalidateApiCache } from "../../utils/apiCache";
 import {
   AuthContext,
   USER_STORAGE_KEY,
@@ -23,6 +24,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
 
   const setUserSession = useCallback((userData: User) => {
+    invalidateApiCache();
     setUser(userData);
     try {
       localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
@@ -32,6 +34,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const clearUserSession = useCallback(() => {
+    invalidateApiCache();
     setUser(null);
     try {
       localStorage.removeItem(USER_STORAGE_KEY);
