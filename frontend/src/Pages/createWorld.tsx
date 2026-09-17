@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { apiMutate } from "../utils/apiCache";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
@@ -309,7 +310,7 @@ export default function CreateWorldPage() {
       try {
         const formData = new FormData();
         formData.append("file", selectedFile);
-        const uploadRes = await fetch(`${API_URL}/images/upload`, {
+        const uploadRes = await apiMutate(`${API_URL}/images/upload`, {
           method: "POST",
           credentials: "include",
           body: formData,
@@ -382,7 +383,7 @@ export default function CreateWorldPage() {
       }
 
       try {
-        const response = await fetch(`${API_URL}/worlds/${worldId}`, {
+        const response = await apiMutate(`${API_URL}/worlds/${worldId}`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -441,7 +442,7 @@ export default function CreateWorldPage() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/worlds/new`, {
+      const response = await apiMutate(`${API_URL}/worlds/new`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

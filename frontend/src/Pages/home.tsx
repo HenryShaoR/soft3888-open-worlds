@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef, useCallback, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { apiGet } from "../utils/apiCache";
 import { Sparkles, Compass, Plus, RotateCcw, ChevronDown, Check, Tag, X } from "lucide-react";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
 import { useAuth, useToast } from "../Context";
@@ -426,17 +427,9 @@ export default function HomePage() {
     const controller = new AbortController();
     const requestedUserId = String(user.user_id);
 
-    fetch(`${API_URL}/users/${user.user_id}`, {
-      credentials: "include",
+    apiGet<Record<string, unknown>>(`${API_URL}/users/${user.user_id}`, {
       signal: controller.signal,
     })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(data.error || "Dashboard statistics could not be loaded.");
-        }
-        return data;
-      })
       .then((data) => {
         const profile = data.user as ApiDashboardProfile | undefined;
         if (!profile || String(profile.user_id) !== String(user.user_id)) {
@@ -506,10 +499,7 @@ export default function HomePage() {
   useEffect(() => {
     let ignore = false;
 
-    fetch(`${API_URL}/worlds?${exploreQuery}`, {
-      credentials: "include",
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+    apiGet<Record<string, unknown>>(`${API_URL}/worlds?${exploreQuery}`)
       .then((data) => {
         if (ignore) return;
         const worlds = ((data["worlds"] as ApiWorldData[]) || []).map(formatWorld);
@@ -533,10 +523,7 @@ export default function HomePage() {
   useEffect(() => {
     if (!user?.user_id) return;
 
-    fetch(`${API_URL}/worlds?editable=true&order_by=["updated_at"]`, {
-      credentials: "include",
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+    apiGet<Record<string, unknown>>(`${API_URL}/worlds?editable=true&order_by=["updated_at"]`)
       .then((data) => {
         const worlds = (data["worlds"] as ApiWorldData[]) || [];
         setMyWorlds(worlds.map(formatWorld));

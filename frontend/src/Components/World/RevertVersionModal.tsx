@@ -1,4 +1,5 @@
 import { useState, useId } from "react";
+import { apiMutate } from "../../utils/apiCache";
 import {
   RotateCcw,
   AlertTriangle,
@@ -59,7 +60,7 @@ function RevertFormContent({
     setErrorMessage(null);
 
     try {
-      const response = await fetch(`${API_URL}/worlds/${worldId}/revert`, {
+      const response = await apiMutate(`${API_URL}/worlds/${worldId}/revert`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

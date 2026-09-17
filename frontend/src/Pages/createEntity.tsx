@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { apiMutate } from "../utils/apiCache";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
@@ -436,7 +437,7 @@ export default function CreateEntityPage() {
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await fetch(`${API_URL}/images/upload`, {
+      const res = await apiMutate(`${API_URL}/images/upload`, {
         method: "POST",
         credentials: "include",
         body: formData,
@@ -537,7 +538,7 @@ export default function CreateEntityPage() {
     try {
       // 1. If a new version checkpoint is requested, patch world first
       if (isVersionNameChanged) {
-        const patchRes = await fetch(`${API_URL}/worlds/${worldId}`, {
+        const patchRes = await apiMutate(`${API_URL}/worlds/${worldId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -564,7 +565,7 @@ export default function CreateEntityPage() {
         }
       } else if (versionNotes.trim() && (isEditMode ? hasChanges : true)) {
         // Update active version notes if notes were modified
-        await fetch(`${API_URL}/worlds/${worldId}`, {
+        await apiMutate(`${API_URL}/worlds/${worldId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -579,7 +580,7 @@ export default function CreateEntityPage() {
         ? `${API_URL}/worlds/${worldId}/entities/${entityId}`
         : `${API_URL}/worlds/${worldId}/entities`;
 
-      const response = await fetch(url, {
+      const response = await apiMutate(url, {
         method: isEditMode ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
