@@ -323,7 +323,7 @@ class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
             resp2 = await worlds.get_world(request=req)
         self.assertEqual(resp2["world"]["name"], "Narnia")
         self.assertEqual(len(cursor.queries), 1)
-        self.assertIn("can_view_world", cursor.queries[0][0])
+        self.assertIn("check_world_access", cursor.queries[0][0])
 
     async def test_a_cache_hit_still_checks_authorisation(self):
         """A viewer who has lost access must be refused at once, not when the
@@ -393,12 +393,12 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
         cursor = FakeCursor(
             user=None,
             results=[
-                {"allowed": True},  # can_view_entity
+                {"allowed": True},  # check_entity_access 'view'
                 {"version": 1},      # latest_world_version
                 entity_row,         # load_entity
                 [],                 # entity_images
-                {"allowed": True},  # can_delete_entity
-                {"allowed": True},  # can_view_entity, re-checked on the cache hit
+                {"allowed": True},  # check_entity_access 'delete'
+                {"allowed": True},  # check_entity_access 'view', re-checked on the cache hit
             ],
         )
         conn = FakeConnection(cursor)
@@ -422,7 +422,7 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
             resp2 = await entities.get_entity(request=req)
         self.assertEqual(resp2["entity"]["name"], "Excalibur")
         self.assertEqual(len(cursor.queries), 1)
-        self.assertIn("can_view_entity", cursor.queries[0][0])
+        self.assertIn("check_entity_access", cursor.queries[0][0])
 
     async def test_a_cached_entity_still_checks_authorisation(self):
         cache.set_cache(cache.entity_key(42, 99, None, 1), {"entity": {"name": "Excalibur"}})
@@ -456,7 +456,7 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
         cursor = FakeCursor(
             user=None,
             results=[
-                {"allowed": True},  # can_delete_entity
+                {"allowed": True},  # check_entity_access 'delete'
                 {"version": 1},      # latest_world_version
                 entity_row,         # load_entity
                 [],                 # entity_images

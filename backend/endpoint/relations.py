@@ -471,7 +471,7 @@ async def list_entity_relations(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_view_entity(%s, %s) AS allowed;",
+                "SELECT check_entity_access(%s, %s, 'view') AS allowed;",
                 (entity_id, user_id),
             )
             permission = cursor.fetchone()
@@ -514,7 +514,7 @@ async def list_relations(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_view_world(%s, %s) AS allowed;",
+                "SELECT check_world_access(%s, %s, 'view') AS allowed;",
                 (world_id, user_id),
             )
             permission = cursor.fetchone()
@@ -587,7 +587,7 @@ async def get_relation(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_view_world(%s, %s) AS allowed;",
+                "SELECT check_world_access(%s, %s, 'view') AS allowed;",
                 (world_id, user_id),
             )
             permission = cursor.fetchone()
@@ -642,7 +642,7 @@ async def update_relation(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_edit_world(%s, %s) AS allowed;",
+                "SELECT check_world_access(%s, %s, 'edit') AS allowed;",
                 (world_id, user_id),
             )
             permission = cursor.fetchone()
@@ -749,7 +749,7 @@ async def delete_relation(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_edit_world(%s, %s) AS allowed;",
+                "SELECT check_world_access(%s, %s, 'edit') AS allowed;",
                 (world_id, user_id),
             )
             permission = cursor.fetchone()
@@ -848,7 +848,7 @@ async def create_relation(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_edit_world(%s, %s) AS allowed;",
+                "SELECT check_world_access(%s, %s, 'edit') AS allowed;",
                 (world_id, user_id),
             )
             permission = cursor.fetchone()

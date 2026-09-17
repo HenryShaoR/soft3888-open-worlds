@@ -228,7 +228,7 @@ async def create_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit_world(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -390,7 +390,7 @@ async def list_entities(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view_world(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT check_world_access(%s, %s, 'view') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -514,7 +514,7 @@ async def get_entity(request: Request):
         with database.get_db() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
-                    "SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id)
+                    "SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id)
                 )
                 permission = cursor.fetchone()
 
@@ -532,7 +532,7 @@ async def get_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
+            cursor.execute("SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -554,7 +554,7 @@ async def get_entity(request: Request):
             can_delete = False
             if entity and entity["is_active"] and requested_version is None:
                 cursor.execute(
-                    "SELECT can_delete_entity(%s, %s) AS allowed;",
+                    "SELECT check_entity_access(%s, %s, 'delete') AS allowed;",
                     (entity_id, user_id),
                 )
                 delete_permission = cursor.fetchone()
@@ -590,7 +590,7 @@ async def list_entity_versions(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
+            cursor.execute("SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -685,7 +685,7 @@ async def update_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit_entity(%s, %s) AS allowed;", (entity_id, user_id))
+            cursor.execute("SELECT check_entity_access(%s, %s, 'edit') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -840,7 +840,7 @@ async def delete_entity(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_delete_entity(%s, %s) AS allowed;",
+                "SELECT check_entity_access(%s, %s, 'delete') AS allowed;",
                 (entity_id, user_id),
             )
             permission = cursor.fetchone()

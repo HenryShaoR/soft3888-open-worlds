@@ -236,7 +236,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         # The client needs this to offer editing to collaborators, not just the creator
         permission_query, permission_params = cursor.queries[1]
-        self.assertIn("can_edit_world(%s, %s)", permission_query)
+        self.assertIn("check_world_access(%s, %s, 'edit')", permission_query)
         self.assertEqual(permission_params, (42, 1))
         self.assertIs(response["world"]["can_edit"], True)
 
@@ -612,8 +612,8 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("ORDER BY w.updated_at DESC", sql_query)
         # A stranger browsing a creator's page must never be handed their
-        # private realms, so the listing stays behind can_view_world.
-        self.assertIn("WHERE can_view_world(w.world_id, %s)", sql_query)
+        # private realms, so the listing stays behind check_world_access.
+        self.assertIn("WHERE check_world_access(w.world_id, %s, 'view')", sql_query)
         self.assertIn("AND (%s = -1 OR w.creator_id = %s)", sql_query)
 
         expected_params = (
@@ -622,7 +622,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
             "",      # relevance keyword check
             "",      # similarity name
             "",      # similarity tags
-            3,       # viewer, for can_view_world
+            3,       # viewer, for check_world_access
             7,       # creator_id sentinel check
             7,       # creator_id filter
             "",      # keyword check
@@ -805,7 +805,7 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response, {"worlds": []})
         self.assertEqual(len(cursor.queries), 1)
         sql_query, params = cursor.queries[0]
-        self.assertIn("can_edit_world(w.world_id, %s)", sql_query)
+        self.assertIn("check_world_access(w.world_id, %s, 'edit')", sql_query)
         self.assertIn(1, params)
 
     async def test_get_worlds_invalid_editable(self):
@@ -829,7 +829,7 @@ class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cursor.queries), 3)
 
         select_query, select_params = cursor.queries[0]
-        self.assertIn("SELECT can_delete_world", select_query)
+        self.assertIn("SELECT check_world_access", select_query)
         self.assertEqual(select_params, (1, 42))
 
         images_query, _ = cursor.queries[1]
