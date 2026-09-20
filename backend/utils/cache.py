@@ -147,3 +147,10 @@ def entity_pattern(world_id: int, entity_id: int | None = None) -> str:
     if entity_id is not None:
         return f"cache:entity:{world_id}:{entity_id}:*"
     return f"cache:entity:{world_id}:*"
+
+
+def invalidate_world_access(world_id: int, user_id: int) -> None:
+    """Evict role-dependent responses after a membership transaction commits."""
+    delete_cache_pattern(world_pattern(world_id))
+    delete_cache_pattern(entity_pattern(world_id))
+    delete_cache_pattern(user_pattern(user_id))

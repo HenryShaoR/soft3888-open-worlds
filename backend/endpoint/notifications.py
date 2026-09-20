@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from database import database
+from utils.cache import invalidate_world_access
 from utils.logger import log_endpoint
 from utils.session import require_session
 
@@ -200,6 +201,7 @@ async def accept_notification(request: Request):
             )
             conn.commit()
 
+    invalidate_world_access(world_id, user_id)
     return {"accepted": True, "world_id": world_id, "role": role}
 
 

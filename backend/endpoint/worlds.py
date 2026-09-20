@@ -12,6 +12,7 @@ from utils.cache import (
     delete_cache_pattern,
     entity_pattern,
     get_cache,
+    invalidate_world_access,
     set_cache,
     user_pattern,
     world_key,
@@ -29,6 +30,18 @@ from utils.session import require_session
 
 
 router = APIRouter()
+
+
+def _set_world_permissions(world: dict, user_id: int | None, can_edit: bool) -> None:
+    """Use current membership for permission flags, even when content is cached."""
+    world["can_edit"] = bool(can_edit)
+    world["can_delete"] = bool(user_id and world.get("creator_id") == user_id)
+    if not user_id:
+        world["user_role"] = "guest"
+    elif world["can_delete"]:
+        world["user_role"] = "owner"
+    else:
+        world["user_role"] = "collaborator" if can_edit else "viewer"
 
 
 def get_or_create_image_hash(cursor, image_source: str | None, user_id: int | None) -> str | None:
@@ -243,13 +256,14 @@ async def get_world(request: Request):
     cache_k = world_key(world_id, target_version_param, user_id)
     cached_world = get_cache(cache_k, ttl=WORLD_CACHE_TTL)
     if cached_world is not None:
-        # Authorisation is re-checked rather than trusted from the entry, so a
-        # viewer who has since lost access is refused straight away instead of
-        # when the entry happens to expire.
+        # Both access and editing flags must reflect current membership, not
+        # the role the user had when this document was cached.
         with database.get_db() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
-                    "SELECT check_world_access(%s, %s, 'view') AS can_view;", (world_id, user_id)
+                    "SELECT check_world_access(%s, %s, 'view') AS can_view, "
+                    "check_world_access(%s, %s, 'edit') AS can_edit;",
+                    (world_id, user_id, world_id, user_id),
                 )
                 permission = cursor.fetchone()
 
@@ -259,6 +273,7 @@ async def get_world(request: Request):
                 content={"error": "You are not authorized to access this world"},
             )
 
+        _set_world_permissions(cached_world, user_id, permission.get("can_edit", False))
         if cached_world.get("s3_key", None) is not None:
             cached_world["image_url"] = get_presigned_url(cached_world["s3_key"])
 
@@ -429,18 +444,7 @@ async def get_world(request: Request):
             # Told to the client so collaborators, not just the creator, are
             # offered the editing controls.
             cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS can_edit;", (world_id, user_id))
-            world["can_edit"] = bool((cursor.fetchone() or {}).get("can_edit"))
-            world["can_delete"] = bool(user_id and world.get("creator_id") == user_id)
-
-            if user_id:
-                if world.get("creator_id") == user_id:
-                    world["user_role"] = "owner"
-                elif world["can_edit"]:
-                    world["user_role"] = "collaborator"
-                else:
-                    world["user_role"] = "viewer"
-            else:
-                world["user_role"] = "guest"
+            _set_world_permissions(world, user_id, bool((cursor.fetchone() or {}).get("can_edit")))
 
             cursor.execute(
                 """
@@ -2310,6 +2314,9 @@ async def revoke_world_access(request: Request, background_tasks: BackgroundTask
 
             conn.commit()
 
+    if old_role:
+        invalidate_world_access(world_id, target_user_id)
+
     # Send email notification if user had active access
     if old_role and target_email:
         subject, text, html = access_revoked_email(world_name, old_role, owner_username)
@@ -2323,4 +2330,3 @@ async def revoke_world_access(request: Request, background_tasks: BackgroundTask
         )
 
     return {"revoked": True, "user_id": target_user_id, "username": target_username}
-

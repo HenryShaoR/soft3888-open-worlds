@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from fastapi import BackgroundTasks
+
 import json
 
 TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -17,7 +19,7 @@ if TESTS_DIR not in sys.path:
 from util import auth_dependency_fakes
 
 with auth_dependency_fakes():
-    from endpoint import users, worlds, entities
+    from endpoint import users, worlds, entities, notifications
     from utils import cache
 
 
@@ -339,6 +341,127 @@ class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    async def test_cached_world_refreshes_roles_after_promotion_and_demotion(self):
+        for version in (None, "2"):
+            for can_edit, expected_role in ((True, "collaborator"), (False, "viewer")):
+                with self.subTest(version=version, role=expected_role):
+                    cache.set_cache(cache.world_key(42, version, 2), {
+                        "name": "Narnia", "creator_id": 1, "can_edit": not can_edit,
+                        "can_delete": False, "user_role": "viewer" if can_edit else "collaborator",
+                    })
+                    cursor = FakeCursor(results=[{"can_view": True, "can_edit": can_edit}])
+                    req = FakeRequest(user_id=2, path_params={"world_id": "42"},
+                                      query_params={"version": version} if version else {})
+                    with patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
+                        response = await worlds.get_world(request=req)
+                    self.assertEqual(response["world"]["can_edit"], can_edit)
+                    self.assertEqual(response["world"]["user_role"], expected_role)
+                    self.assertFalse(response["world"]["can_delete"])
+                    self.assertEqual(len(cursor.queries), 1)
+                    self.assertIn("check_world_access(%s, %s, 'edit') AS can_edit", cursor.queries[0][0])
+                    self.assertEqual(cursor.queries[0][1], (42, 2, 42, 2))
+
+    async def test_cached_world_preserves_owner_and_guest_permissions(self):
+        for user_id, can_edit, role, can_delete in ((1, True, "owner", True),
+                                                  (None, False, "guest", False)):
+            with self.subTest(role=role):
+                cache.set_cache(cache.world_key(42, None, user_id), {
+                    "name": "Narnia", "creator_id": 1, "can_edit": not can_edit,
+                    "can_delete": not can_delete, "user_role": "viewer",
+                })
+                cursor = FakeCursor(results=[{"can_view": True, "can_edit": can_edit}])
+                with patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
+                    response = await worlds.get_world(request=FakeRequest(
+                        user_id=user_id, path_params={"world_id": "42"}))
+                self.assertEqual(response["world"]["user_role"], role)
+                self.assertEqual(response["world"]["can_edit"], can_edit)
+                self.assertEqual(response["world"]["can_delete"], can_delete)
+
+    def prime_access_caches(self):
+        affected = [cache.world_key(42, version, user) for version in (None, 2) for user in (1, 2)]
+        affected += [cache.entity_key(42, 99, version, 2) for version in (None, 2)]
+        affected += [cache.user_me_key(2), cache.user_profile_key(2, 2)]
+        unaffected = [cache.world_key(43, None, 2), cache.entity_key(43, 100, None, 2),
+                      cache.user_me_key(1), "session:2"]
+        for key in affected + unaffected:
+            cache.set_cache(key, {"stale": True})
+        return affected, unaffected
+
+    async def test_accepting_each_role_invalidates_access_caches_only_after_commit(self):
+        for role in ("collaborator", "viewer"):
+            with self.subTest(role=role):
+                affected, unaffected = self.prime_access_caches()
+                cursor = FakeCursor(results=[{
+                    "notification_id": 10, "type": "share_invite", "is_actioned": False,
+                    "payload": {"world_id": 42, "role": role},
+                }, {"world_id": 42}])
+                conn = FakeConnection(cursor)
+                def commit():
+                    for key in affected:
+                        self.assertIsNotNone(cache.get_cache(key))
+                    conn.commit_count += 1
+                conn.commit = commit
+                with patch.object(notifications.database, "get_db", return_value=conn):
+                    response = await notifications.accept_notification(request=FakeRequest(
+                        user_id=2, path_params={"notification_id": "10"}))
+                self.assertTrue(response["accepted"])
+                self.assertEqual(conn.commit_count, 1)
+                for key in affected:
+                    self.assertIsNone(cache.get_cache(key), key)
+                for key in unaffected:
+                    self.assertIsNotNone(cache.get_cache(key), key)
+
+    async def test_failed_accept_does_not_invalidate_access_caches(self):
+        affected, _ = self.prime_access_caches()
+        cursor = FakeCursor(results=[{
+            "notification_id": 10, "type": "share_invite", "is_actioned": False,
+            "payload": {"world_id": 42, "role": "collaborator"},
+        }, {"world_id": 42}])
+        conn = FakeConnection(cursor)
+        with patch.object(notifications.database, "get_db", return_value=conn), \
+                patch.object(conn, "commit", side_effect=RuntimeError("Commit failed")):
+            with self.assertRaises(RuntimeError):
+                await notifications.accept_notification(request=FakeRequest(
+                    user_id=2, path_params={"notification_id": "10"}))
+        for key in affected:
+            self.assertIsNotNone(cache.get_cache(key), key)
+
+    async def test_rejected_accept_does_not_invalidate_access_caches(self):
+        affected, _ = self.prime_access_caches()
+        cursor = FakeCursor(results=[{"is_actioned": True}])
+        conn = FakeConnection(cursor)
+        with patch.object(notifications.database, "get_db", return_value=conn):
+            response = await notifications.accept_notification(request=FakeRequest(
+                user_id=2, path_params={"notification_id": "10"}))
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(conn.commit_count, 0)
+        for key in affected:
+            self.assertIsNotNone(cache.get_cache(key), key)
+
+    async def test_revoking_access_invalidates_world_entity_and_user_caches(self):
+        affected, unaffected = self.prime_access_caches()
+        cursor = FakeCursor(results=[
+            {"creator_id": 1, "world_name": "Narnia"}, {"username": "owner"},
+            {"user_id": 2, "username": "collaborator", "email": None},
+            {"exists": True}, None,
+        ])
+        conn = FakeConnection(cursor)
+        def commit():
+            for key in affected:
+                self.assertIsNotNone(cache.get_cache(key))
+            conn.commit_count += 1
+        conn.commit = commit
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            response = await worlds.revoke_world_access(request=FakeRequest(
+                user_id=1, path_params={"world_id": "42", "target_user_id": "2"}),
+                background_tasks=BackgroundTasks())
+        self.assertTrue(response["revoked"])
+        self.assertEqual(conn.commit_count, 1)
+        for key in affected:
+            self.assertIsNone(cache.get_cache(key), key)
+        for key in unaffected:
+            self.assertIsNotNone(cache.get_cache(key), key)
+
     async def test_like_world_invalidates_world_cache(self):
         # Set dummy world cache
         k = cache.world_key(42, None, 1)
@@ -398,7 +521,7 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
                 entity_row,         # load_entity
                 [],                 # entity_images
                 {"allowed": True},  # check_entity_access 'delete'
-                {"allowed": True},  # check_entity_access 'view', re-checked on the cache hit
+                {"allowed": True, "can_delete": True},  # fresh permissions on cache hit
             ],
         )
         conn = FakeConnection(cursor)
@@ -421,6 +544,7 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
         with patch.object(entities.database, "get_db", return_value=conn):
             resp2 = await entities.get_entity(request=req)
         self.assertEqual(resp2["entity"]["name"], "Excalibur")
+        self.assertEqual(resp2["can_delete"], resp1["can_delete"])
         self.assertEqual(len(cursor.queries), 1)
         self.assertIn("check_entity_access", cursor.queries[0][0])
 
@@ -435,6 +559,22 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
             response = await entities.get_entity(request=req)
 
         self.assertEqual(response.status_code, 403)
+
+    async def test_cached_entity_refreshes_delete_permission_and_preserves_history_restriction(self):
+        for version in (None, "2"):
+            for can_delete in (True, False):
+                with self.subTest(version=version, can_delete=can_delete):
+                    cache.set_cache(cache.entity_key(42, 99, version, 2), {
+                        "entity": {"name": "Excalibur", "is_active": True, "images": []},
+                        "can_delete": not can_delete,
+                    })
+                    cursor = FakeCursor(results=[{"allowed": True, "can_delete": can_delete}])
+                    req = FakeRequest(user_id=2, path_params={"world_id": "42", "entity_id": "99"},
+                                      query_params={"version": version} if version else {})
+                    with patch.object(entities.database, "get_db", return_value=FakeConnection(cursor)):
+                        response = await entities.get_entity(request=req)
+                    self.assertEqual(response["can_delete"], can_delete if version is None else False)
+                    self.assertIn("check_entity_access(%s, %s, 'delete') AS can_delete", cursor.queries[0][0])
 
     async def test_delete_entity_invalidates_cache(self):
         # Populate entity and world cache
