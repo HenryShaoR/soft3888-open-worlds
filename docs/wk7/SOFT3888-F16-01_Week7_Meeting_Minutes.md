@@ -18,13 +18,13 @@ Compiled from confirmed meeting information, the client-meeting transcript and G
 
 | No. | Student Name | Student ID | Student Unikey | XP-Roles |
 | --- | --- | --- | --- | --- |
-| 1 | Ruiheng Shao | 540760716 | rsha0187 | Developer and Tester |
-| 2 | Yuchen Liu | 540671263 | yliu0603 | Developer and Tester |
-| 3 | Fudong Chen | 540237920 | fche0907 | Developer and Tester |
-| 4 | Chengye Li | 540016705 | chli0861 | Developer and Tester |
-| 5 | Xuhao Qiu | 540254949 | xqiu0841 | Developer and Tester |
+| 1 | Ruiheng Shao | 540760716 | rsha0187 | Tracker |
+| 2 | Yuchen Liu | 540671263 | yliu0603 | Manager |
+| 3 | Fudong Chen | 540237920 | fche0907 | Doomsayer |
+| 4 | Chengye Li | 540016705 | chli0861 | Usability Tester |
+| 5 | Xuhao Qiu | 540254949 | xqiu0841 | Software Researcher |
 | 6 | Xiang Li | 530216124 | xili7505 | Developer and Tester; Week 7 minutes preparation |
-| 7 | Xieyu Huang | 540313453 | xhua0036 | Developer and Tester |
+| 7 | Xieyu Huang | 540313453 | xhua0036 | Customer Liaison |
 
 Developer and Tester are the common roles recorded in previous minutes; this table does not assign additional rotating roles for Week 7.
 
@@ -156,7 +156,56 @@ No additional named assignments are asserted for this meeting. Client-requested 
 
 # Individual Progress Report
 
-*Other members will add their own individual updates.*
+## Ruiheng Shao (540760716)
+
+**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+
+**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+
+**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+
+## Yuchen Liu (540761263)
+
+**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+
+**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+
+**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+
+## Fudong Chen (540237920)
+
+**Goals**    
+Preparing for the presentation and demo, record the video
+
+**Progress Made**  
+the video has been recorded and upload
+
+**Blockers to Progress/Issues**   
+NA
+
+## Chengye Li (540016705)
+
+**Goals**
+- Keep maintaining the system to improve the overall usability and stability
+- Improve the UI interaction
+- Test for potential risks
+
+**Progress Made**
+- Collaborated with teammates to finish the progress report, responsible for Introduction and Conclusion sections.
+- Implemented browser caching to the system.
+
+**Blockers to Progress/Issues**
+- None
+
+
+## Xuhao Qiu (540254949)
+
+**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+
+**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+
+**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+
 
 ## Xiang Li (530216124)
 
@@ -174,16 +223,11 @@ No additional named assignments are asserted for this meeting. Client-requested 
 
 - Detailed out-tutorial notes were unavailable; the coordination summary is explicitly identified as reconstructed from the available project information.
 
-## Chengye Li (540016705)
 
-**Goals**
-- Keep maintaining the system to improve the overall usability and stability
-- Improve the UI interaction
-- Test for potential risks
+## Xieyu Huang (540313453)
 
-**Progress Made**
-- Collaborated with teammates to finish the progress report, responsible for Introduction and Conclusion sections.
-- Implemented browser caching to the system.
+**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
 
-**Blockers to Progress/Issues**
-- None
+**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+
+**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
