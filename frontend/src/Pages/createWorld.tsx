@@ -9,7 +9,6 @@ import {
   Image as ImageIcon,
   ShieldCheck,
   Dices,
-  RotateCcw,
   CheckCircle2,
   AlertCircle,
   Check,
@@ -38,7 +37,6 @@ import {
 } from "../Components/World/worldConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
-const DRAFT_STORAGE_KEY = "openworld_create_world_draft";
 
 export default function CreateWorldPage() {
   const navigate = useNavigate();
@@ -90,15 +88,6 @@ export default function CreateWorldPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [hasDraft, setHasDraft] = useState<boolean>(() => {
-    if (isEditMode) return false;
-    try {
-      return Boolean(localStorage.getItem(DRAFT_STORAGE_KEY));
-    } catch {
-      return false;
-    }
-  });
-  const [lastSaved, setLastSaved] = useState<string | null>(null);
 
   const creatorUsername = useMemo(() => {
     if (isEditMode && originalWorld?.creator_username) {
@@ -117,6 +106,7 @@ export default function CreateWorldPage() {
       try {
         const response = await fetch(`${API_URL}/worlds/${worldId}`, {
           credentials: "include",
+          cache: "no-store",
         });
 
         if (unmounted) return;
@@ -177,53 +167,7 @@ export default function CreateWorldPage() {
     };
   }, [isEditMode, worldId, API_URL, user?.user_id, navigate, showToast]);
 
-  // Auto-save draft changes after 1.5 seconds of inactivity (Create Mode only)
-  useEffect(() => {
-    if (isEditMode) return;
-    const timer = setTimeout(() => {
-      if (name.trim() || description.trim()) {
-        try {
-          const draftPayload = {
-            name,
-            category,
-            tags,
-            imageUrl,
-            description,
-            isPrivate,
-            timestamp: new Date().toISOString(),
-          };
-          localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftPayload));
-          setLastSaved(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-        } catch {
-          // ignore localStorage error
-        }
-      }
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, [isEditMode, name, category, tags, imageUrl, description, isPrivate]);
-
-  const handleRestoreDraft = () => {
-    try {
-      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (raw) {
-        const draft = JSON.parse(raw);
-        if (draft.name !== undefined) setName(draft.name);
-        if (draft.category !== undefined) setCategory(draft.category);
-        if (draft.tags !== undefined) setTags(draft.tags);
-        if (draft.imageUrl !== undefined) setImageUrl(draft.imageUrl);
-        if (draft.description !== undefined) setDescription(draft.description);
-        if (draft.isPrivate !== undefined) setIsPrivate(draft.isPrivate);
-        setSelectedFile(null);
-        showToast("Draft restored successfully!", "success");
-      }
-    } catch {
-      showToast("Failed to restore draft", "error");
-    }
-  };
-
-  const handleClearDraft = () => {
-    localStorage.removeItem(DRAFT_STORAGE_KEY);
+  const handleResetForm = () => {
     setName("");
     setCategory("Fantasy");
     setTags(["Fantasy", "Lore"]);
@@ -231,7 +175,6 @@ export default function CreateWorldPage() {
     setSelectedFile(null);
     setDescription(DEFAULT_LORE);
     setIsPrivate(false);
-    setHasDraft(false);
     setErrors({});
     showToast("Form reset to blank state", "info");
   };
@@ -485,7 +428,6 @@ export default function CreateWorldPage() {
       }
 
       showToast("World created successfully! Welcome to your new realm.", "success");
-      localStorage.removeItem(DRAFT_STORAGE_KEY);
 
       // Redirect directly to the newly created world page
       const createdWorldId = data?.world?.world_id;
@@ -604,12 +546,6 @@ export default function CreateWorldPage() {
             <span>{isEditMode ? "Back to Realm" : "Back to Explore"}</span>
           </Link>
 
-          {!isEditMode && lastSaved && (
-            <div className="flex items-center gap-2 text-xs text-[#767b8b]">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Draft auto-saved at {lastSaved}</span>
-            </div>
-          )}
 
           {isEditMode && (
             <div className="flex items-center gap-2 text-xs text-[#767b8b]">
@@ -651,28 +587,14 @@ export default function CreateWorldPage() {
                 View Realm
               </Button>
             ) : (
-              <>
-                {hasDraft && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleRestoreDraft}
-                    leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[#b6a0ff]" />}
-                  >
-                    Restore Saved Draft
-                  </Button>
-                )}
-
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleClearDraft}
+                  onClick={handleResetForm}
                 >
                   Reset Form
                 </Button>
-              </>
             )}
           </div>
         </div>

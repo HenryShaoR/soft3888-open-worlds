@@ -508,13 +508,13 @@ async def get_entity(request: Request):
     cache_k = entity_key(world_id, entity_id, requested_version, user_id)
     cached_result = get_cache(cache_k)
     if cached_result is not None:
-        # Authorisation is re-checked rather than trusted from the entry, so a
-        # viewer who has since lost access is refused straight away instead of
-        # when the entry happens to expire.
+        # Permission flags must also refresh when a collaborator's role changes.
         with database.get_db() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
-                    "SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id)
+                    "SELECT check_entity_access(%s, %s, 'view') AS allowed, "
+                    "check_entity_access(%s, %s, 'delete') AS can_delete;",
+                    (entity_id, user_id, entity_id, user_id),
                 )
                 permission = cursor.fetchone()
 
@@ -524,6 +524,11 @@ async def get_entity(request: Request):
                 content={"error": "You are not authorized to access this world"},
             )
 
+        cached_result["can_delete"] = bool(
+            requested_version is None
+            and cached_result["entity"].get("is_active")
+            and permission.get("can_delete")
+        )
         for image in cached_result["entity"]["images"]:
             if image.get("s3_key", None) is not None:
                 image["image_url"] = get_presigned_url(image["s3_key"])

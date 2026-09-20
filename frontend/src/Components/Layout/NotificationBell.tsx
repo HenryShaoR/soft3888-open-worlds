@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { Bell, Check, Clock, UserMinus, UserPlus, X } from "lucide-react";
 import { useToast } from "../../Context";
+import { apiMutate } from "../../utils/apiCache";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -48,31 +49,19 @@ export default function NotificationBell() {
   const [actioningId, setActioningId] = useState<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const readRevision = useRef(0);
   const { showToast } = useToast();
-
-  const fetchUnreadCount = useCallback(async () => {
-    try {
-      const res = await fetch(`${API_URL}/notifications/unread-count`, {
-        credentials: "include",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUnreadCount(Number(data.unread_count) || 0);
-      }
-    } catch {
-      // Quiet failure for polling
-    }
-  }, []);
 
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
+    const revision = readRevision.current;
     try {
       const res = await fetch(`${API_URL}/notifications`, {
         credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data.notifications || []);
+        if (revision === readRevision.current) setNotifications(data.notifications || []);
       }
     } catch {
       showToast("Failed to load notifications", "error");
@@ -81,27 +70,48 @@ export default function NotificationBell() {
     }
   }, [showToast]);
 
-  // Polling unread count every 30s when tab is visible
+  // Refresh promptly for invitations sent from another user's browser.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchUnreadCount();
+    const controller = new AbortController();
+    let pending = false;
 
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        fetchUnreadCount();
+    const refreshUnreadCount = async () => {
+      if (pending || document.visibilityState !== "visible") return;
+      pending = true;
+      const revision = readRevision.current;
+      try {
+        const res = await fetch(`${API_URL}/notifications/unread-count`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (!controller.signal.aborted && revision === readRevision.current) {
+            setUnreadCount(Number(data.count) || 0);
+          }
+        }
+      } catch {
+        // Keep the last count on transient failures and retry on the next poll.
+      } finally {
+        pending = false;
       }
-    }, 30000);
+    };
 
-    return () => clearInterval(interval);
-  }, [fetchUnreadCount]);
+    void refreshUnreadCount();
+    const interval = window.setInterval(refreshUnreadCount, 5000);
+    window.addEventListener("focus", refreshUnreadCount);
+    window.addEventListener("online", refreshUnreadCount);
+    document.addEventListener("visibilitychange", refreshUnreadCount);
 
-  // When dropdown opens, fetch full notification list
-  useEffect(() => {
-    if (isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchNotifications();
-    }
-  }, [isOpen, fetchNotifications]);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshUnreadCount);
+      window.removeEventListener("online", refreshUnreadCount);
+      document.removeEventListener("visibilitychange", refreshUnreadCount);
+    };
+  }, []);
 
   // Close on outside click
   useEffect(() => {
@@ -118,31 +128,39 @@ export default function NotificationBell() {
     };
   }, [isOpen]);
 
-  const handleToggle = () => {
-    setIsOpen((prev) => !prev);
-  };
-
   const handleMarkAllRead = async () => {
     try {
       const res = await fetch(`${API_URL}/notifications/read-all`, {
         method: "POST",
         credentials: "include",
+        signal: AbortSignal.timeout(5000),
       });
-      if (res.ok) {
-        setUnreadCount(0);
-        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-      }
+      if (!res.ok) throw new Error("Failed to mark notifications as read");
+      // Ignore polls started before this write so they cannot restore the dot.
+      readRevision.current += 1;
+      setUnreadCount(0);
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     } catch {
       showToast("Failed to mark notifications as read", "error");
     }
   };
 
+  const handleToggle = async () => {
+    const opening = !isOpen;
+    setIsOpen(opening);
+    if (opening) setIsLoading(true);
+    await handleMarkAllRead();
+    // Load after marking read so the list reflects the saved read status.
+    if (opening) await fetchNotifications();
+  };
+
   const handleMarkOneRead = async (notificationId: number) => {
     try {
-      await fetch(`${API_URL}/notifications/${notificationId}/read`, {
+      const res = await fetch(`${API_URL}/notifications/${notificationId}/read`, {
         method: "POST",
         credentials: "include",
       });
+      if (!res.ok) return;
       setNotifications((prev) =>
         prev.map((n) =>
           n.notification_id === notificationId ? { ...n, is_read: true } : n
@@ -157,7 +175,7 @@ export default function NotificationBell() {
   const handleAccept = async (notification: NotificationItem) => {
     setActioningId(notification.notification_id);
     try {
-      const res = await fetch(
+      const res = await apiMutate(
         `${API_URL}/notifications/${notification.notification_id}/accept`,
         {
           method: "POST",
@@ -180,6 +198,7 @@ export default function NotificationBell() {
         if (!notification.is_read) {
           setUnreadCount((c) => Math.max(0, c - 1));
         }
+        window.location.reload();
       } else {
         showToast(data.error || "Failed to accept invitation", "error");
       }
@@ -229,15 +248,16 @@ export default function NotificationBell() {
       <button
         type="button"
         onClick={handleToggle}
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
         aria-expanded={isOpen}
         className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-white/[0.08] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#8d74ff]/40"
       >
         <Bell className="h-4.5 w-4.5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-gradient-to-r from-[#ff4a75] to-[#ff2a55] px-1 text-[10px] font-extrabold text-white shadow-[0_0_12px_rgba(255,42,85,0.7)] animate-pulse">
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </span>
+          <span
+            aria-hidden="true"
+            className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[#10131d]"
+          />
         )}
       </button>
 

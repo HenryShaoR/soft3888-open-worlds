@@ -349,6 +349,17 @@ class TestRevertWorldVersion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(eb_inserts[1][1][0], 20)
         self.assertEqual(eb_inserts[1][1][2], "Loki Variant")
 
+        # Verify entities diff query uses valid view aliases and column names
+        entity_diff_queries = [
+            q for q, _ in result.cursor.queries
+            if "FROM latest_entities le" in q
+        ]
+        self.assertEqual(len(entity_diff_queries), 1)
+        self.assertNotIn("l_eb.", entity_diff_queries[0])
+        self.assertNotIn("SELECT e.entity_id", entity_diff_queries[0])
+        self.assertIn("SELECT le.entity_id", entity_diff_queries[0])
+        self.assertIn("le.blob_version AS l_blob_version", entity_diff_queries[0])
+
     async def test_revert_custom_name_conflict_returns_409(self):
         latest = {"version": 5, "version_name": "v2.0"}
         target = {"version": 2, "version_name": "v1.0", "notes": "Init", "version_number": 1}

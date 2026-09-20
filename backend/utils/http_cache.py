@@ -19,7 +19,8 @@ PRIVATE_MAX_AGE = (
     (re.compile(r"^/worlds/\d+/relations/\d+$"), 30),
     (re.compile(r"^/worlds/\d+/relations$"), 30),
     (re.compile(r"^/worlds/\d+/versions$"), 60),
-    (re.compile(r"^/worlds/\d+$"), 30),
+    # World details include current membership (can_edit/user_role). Always
+    # reach the endpoint so its database permission checks run, even on cache hits.
     (re.compile(r"^/worlds$"), 60),
     (re.compile(r"^/users/\d+$"), 120),
 )

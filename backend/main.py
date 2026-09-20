@@ -13,6 +13,7 @@ from endpoint.notifications import router as notifications_router
 from endpoint.images import router as images_router
 from ai.routes import router as ai_router
 from database import database, redis
+from utils.etag import ETagCacheMiddleware
 from utils.http_cache import cache_control_for
 from utils.logger import log_endpoint
 from utils.rate_limiter import enforce_ip_rate_limit
@@ -30,6 +31,7 @@ async def set_cache_control(request: Request, call_next):
     )
     return response
 
+app.add_middleware(ETagCacheMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -43,6 +45,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["ETag"],
 )
 
 app.include_router(auth_router)

@@ -177,28 +177,41 @@ export default function ViewWorldPage() {
   // Fetch world details and versions
   useEffect(() => {
     let ignore = false;
+    let pending = false;
+    const controller = new AbortController();
 
-    async function load() {
-      if (!worldId) return;
-      setIsLoading(true);
-      setErrorStatus(null);
-      setErrorMessage(null);
+    async function load(background = false) {
+      if (!worldId || pending) return;
+      pending = true;
+      if (!background) {
+        setIsLoading(true);
+        setErrorStatus(null);
+        setErrorMessage(null);
+      }
 
       try {
         const url = versionQuery
           ? `${API_URL}/worlds/${worldId}?version=${encodeURIComponent(versionQuery)}`
           : `${API_URL}/worlds/${worldId}`;
 
-        const data = await apiGet<{ world: ApiWorldDetails }>(url);
+        // Membership can change in another session while this page is open.
+        const data = await apiGet<{ world: ApiWorldDetails }>(url, {
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
         if (ignore) return;
         const loadedWorld: ApiWorldDetails = data.world;
         setWorld(loadedWorld);
+        setErrorStatus(null);
+        setErrorMessage(null);
         setLikeCount(Number(loadedWorld.likes));
         setIsLiked(Boolean(loadedWorld.is_liked));
       } catch (err) {
         if (ignore) return;
         console.error("Fetch world error:", err);
         const status = (err as { status?: number }).status;
+        if (background && status !== 403 && status !== 404) return;
+        setWorld(null);
         setErrorStatus(status ?? 500);
         setErrorMessage(
           status
@@ -206,6 +219,7 @@ export default function ViewWorldPage() {
             : "Could not connect to the realm server. Please check your connection.",
         );
       } finally {
+        pending = false;
         if (!ignore) {
           setIsLoading(false);
         }
@@ -233,10 +247,20 @@ export default function ViewWorldPage() {
 
     load();
     loadVersions();
+    const refreshAccess = () => {
+      if (document.visibilityState === "visible") void load(true);
+    };
+    const interval = window.setInterval(refreshAccess, 30000);
+    window.addEventListener("focus", refreshAccess);
+    document.addEventListener("visibilitychange", refreshAccess);
     return () => {
       ignore = true;
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshAccess);
+      document.removeEventListener("visibilitychange", refreshAccess);
     };
-  }, [API_URL, worldId, versionQuery, refreshTrigger]);
+  }, [API_URL, worldId, versionQuery, refreshTrigger, user?.user_id]);
 
   // Fetch the entities of whichever version is being viewed
   useEffect(() => {

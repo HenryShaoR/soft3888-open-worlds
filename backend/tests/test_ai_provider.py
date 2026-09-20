@@ -90,7 +90,7 @@ class AIProviderTest(unittest.TestCase):
         execute.assert_not_called()
 
     def test_call_limit_applies_to_any_provider(self):
-        calls = [{"name": "echo", "args": {"text": "Hi"}}] * 7
+        calls = [{"name": "echo", "args": {"text": "Hi"}}] * (AIProvider.MAX_FUNCTION_CALLS + 1)
         provider = FakeProvider([EchoTool()])
         with patch.object(provider, "generate", return_value=AIResponse(function_calls=calls)), self.assertRaises(AIError):
             provider.respond("Hi", {}, system_prompt="System", history=[])

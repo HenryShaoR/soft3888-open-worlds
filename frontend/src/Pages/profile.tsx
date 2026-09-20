@@ -159,7 +159,7 @@ export default function ProfilePage() {
   const [form, setForm] = useState<ProfileForm>(() => toForm(user));
   const [errors, setErrors] = useState<Partial<Record<keyof ProfileForm, string>>>({});
 
-  // The cached user in localStorage predates some fields, so pull a fresh copy.
+  // Pull fresh user details for profile editing.
   useEffect(() => {
     refreshUser();
   }, [refreshUser]);

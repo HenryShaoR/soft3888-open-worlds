@@ -523,17 +523,45 @@ export default function HomePage() {
   useEffect(() => {
     if (!user?.user_id) return;
 
-    apiGet<Record<string, unknown>>(`${API_URL}/worlds?editable=true&order_by=["updated_at"]`)
-      .then((data) => {
-        const worlds = (data["worlds"] as ApiWorldData[]) || [];
-        setMyWorlds(worlds.map(formatWorld));
-      })
-      .catch((err) => {
+    let disposed = false;
+    let controller: AbortController | null = null;
+
+    const refreshEditableWorlds = async () => {
+      // A later refresh supersedes any response started before an access change.
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      try {
+        const data = await apiGet<{ worlds?: ApiWorldData[] }>(
+          `${API_URL}/worlds?editable=true&order_by=["updated_at"]`,
+          { cache: "no-store", signal: request.signal },
+        );
+        if (disposed || request.signal.aborted) return;
+        setMyWorlds((data.worlds ?? []).map(formatWorld));
+      } catch (err) {
+        if (disposed || request.signal.aborted) return;
         console.error("Failed to load editable worlds:", err);
-      })
-      .finally(() => {
-        setIsLoadingMyWorlds(false);
-      });
+        setMyWorlds([]);
+      } finally {
+        if (!disposed && !request.signal.aborted) setIsLoadingMyWorlds(false);
+      }
+    };
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshEditableWorlds();
+    };
+    void refreshEditableWorlds();
+    const interval = window.setInterval(refreshWhenVisible, 30000);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      disposed = true;
+      controller?.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, [API_URL, user?.user_id]);
 
   const isMyWorldsLoading = isLoading || (!!user?.user_id && isLoadingMyWorlds);
