@@ -239,7 +239,7 @@ function EntityDetails() {
 
     Promise.all([
       apiGet<{ entity: ApiEntity; can_delete?: boolean }>(entityUrl),
-      apiGet<{ world: ApiWorldDetails }>(worldUrl).catch(() => null),
+      apiGet<{ world: ApiWorldDetails }>(worldUrl, { cache: "no-store" }).catch(() => null),
     ])
       .then(([entityData, worldData]) => {
         if (ignore) return;

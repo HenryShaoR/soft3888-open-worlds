@@ -194,7 +194,7 @@ export default function CreateEntityPage() {
     let ignore = false;
     if (!worldId) return;
 
-    fetch(`${API_URL}/worlds/${worldId}`, { credentials: "include" })
+    fetch(`${API_URL}/worlds/${worldId}`, { credentials: "include", cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => {
         if (ignore) return;

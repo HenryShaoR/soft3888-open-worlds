@@ -117,6 +117,7 @@ export default function CreateWorldPage() {
       try {
         const response = await fetch(`${API_URL}/worlds/${worldId}`, {
           credentials: "include",
+          cache: "no-store",
         });
 
         if (unmounted) return;

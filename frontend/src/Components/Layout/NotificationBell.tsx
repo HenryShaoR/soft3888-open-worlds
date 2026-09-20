@@ -49,17 +49,19 @@ export default function NotificationBell() {
   const [actioningId, setActioningId] = useState<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const readRevision = useRef(0);
   const { showToast } = useToast();
 
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
+    const revision = readRevision.current;
     try {
       const res = await fetch(`${API_URL}/notifications`, {
         credentials: "include",
       });
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data.notifications || []);
+        if (revision === readRevision.current) setNotifications(data.notifications || []);
       }
     } catch {
       showToast("Failed to load notifications", "error");
@@ -76,6 +78,7 @@ export default function NotificationBell() {
     const refreshUnreadCount = async () => {
       if (pending || document.visibilityState !== "visible") return;
       pending = true;
+      const revision = readRevision.current;
       try {
         const res = await fetch(`${API_URL}/notifications/unread-count`, {
           credentials: "include",
@@ -84,7 +87,9 @@ export default function NotificationBell() {
         });
         if (res.ok) {
           const data = await res.json();
-          if (!controller.signal.aborted) setUnreadCount(Number(data.count) || 0);
+          if (!controller.signal.aborted && revision === readRevision.current) {
+            setUnreadCount(Number(data.count) || 0);
+          }
         }
       } catch {
         // Keep the last count on transient failures and retry on the next poll.
@@ -108,14 +113,6 @@ export default function NotificationBell() {
     };
   }, []);
 
-  // When dropdown opens, fetch full notification list
-  useEffect(() => {
-    if (isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchNotifications();
-    }
-  }, [isOpen, fetchNotifications]);
-
   // Close on outside click
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -131,23 +128,30 @@ export default function NotificationBell() {
     };
   }, [isOpen]);
 
-  const handleToggle = () => {
-    setIsOpen((prev) => !prev);
-  };
-
   const handleMarkAllRead = async () => {
     try {
       const res = await fetch(`${API_URL}/notifications/read-all`, {
         method: "POST",
         credentials: "include",
+        signal: AbortSignal.timeout(5000),
       });
-      if (res.ok) {
-        setUnreadCount(0);
-        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-      }
+      if (!res.ok) throw new Error("Failed to mark notifications as read");
+      // Ignore polls started before this write so they cannot restore the dot.
+      readRevision.current += 1;
+      setUnreadCount(0);
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     } catch {
       showToast("Failed to mark notifications as read", "error");
     }
+  };
+
+  const handleToggle = async () => {
+    const opening = !isOpen;
+    setIsOpen(opening);
+    if (opening) setIsLoading(true);
+    await handleMarkAllRead();
+    // Load after marking read so the list reflects the saved read status.
+    if (opening) await fetchNotifications();
   };
 
   const handleMarkOneRead = async (notificationId: number) => {

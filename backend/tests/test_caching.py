@@ -1,5 +1,6 @@
 import datetime
 import decimal
+import importlib.util
 import os
 import sys
 import unittest
@@ -21,6 +22,20 @@ from util import auth_dependency_fakes
 with auth_dependency_fakes():
     from endpoint import users, worlds, entities, notifications
     from utils import cache
+
+http_cache_spec = importlib.util.spec_from_file_location(
+    "http_cache_under_test", os.path.join(TESTS_DIR, "..", "utils", "http_cache.py")
+)
+http_cache = importlib.util.module_from_spec(http_cache_spec)
+http_cache_spec.loader.exec_module(http_cache)
+
+
+class PermissionHttpCacheTest(unittest.TestCase):
+    def test_world_permissions_cannot_be_reused_without_checking_membership(self):
+        self.assertEqual(http_cache.cache_control_for("GET", 200, "/worlds/42"), "no-store")
+
+    def test_version_lists_keep_their_cache_policy(self):
+        self.assertEqual(http_cache.cache_control_for("GET", 200, "/worlds/42/versions"), "private, max-age=60")
 
 
 class FakeRequest:

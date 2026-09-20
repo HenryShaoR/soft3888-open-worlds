@@ -75,3 +75,20 @@ test("ordinary reads retain cache reuse", async (t) => {
   assert.deepEqual(await apiGet(url), first);
   assert.equal(globalThis.fetch.mock.callCount(), 1);
 });
+
+test("world permission reads reflect collaborator grants and revocations despite cached viewer data", async (t) => {
+  const values = environment(t);
+  const url = "http://test/worlds/42";
+  const viewer = { world: { world_id: 42, can_edit: false, user_role: "viewer" } };
+  values.set(`openworld:api:${url}`, JSON.stringify({ expiresAt: Date.now() + 60000, body: viewer }));
+  let current = { world: { world_id: 42, can_edit: true, user_role: "collaborator" } };
+  globalThis.fetch.mock.mockImplementation(async (_url, init) => {
+    assert.equal(init.cache, "no-store");
+    return response(current);
+  });
+
+  assert.deepEqual(await apiGet(url, { cache: "no-store" }), current);
+  current = viewer;
+  assert.deepEqual(await apiGet(url, { cache: "no-store" }), viewer);
+  assert.equal(globalThis.fetch.mock.callCount(), 2);
+});
