@@ -105,11 +105,15 @@ export function invalidateApiCache(urlPrefix?: string) {
 }
 
 export async function apiGet<T>(url: string, init?: RequestInit): Promise<T> {
-  const cached = read(url);
-  if (cached !== undefined) return cached as T;
+  const noStore = init?.cache === "no-store";
+  if (!noStore) {
+    const cached = read(url);
+    if (cached !== undefined) return cached as T;
+  }
 
-  const abortable = Boolean(init?.signal);
-  if (!abortable) {
+  // Permission-sensitive reads must not reuse an older in-flight response either.
+  const deduplicate = !init?.signal && !noStore;
+  if (deduplicate) {
     const pending = inFlight.get(url);
     if (pending) return pending as Promise<T>;
   }
@@ -125,14 +129,14 @@ export async function apiGet<T>(url: string, init?: RequestInit): Promise<T> {
       }
 
       const body = await response.json();
-      write(url, body, maxAgeFrom(response.headers.get("Cache-Control")));
+      if (!noStore) write(url, body, maxAgeFrom(response.headers.get("Cache-Control")));
       return body;
     })
     .finally(() => {
-      if (!abortable) inFlight.delete(url);
+      if (deduplicate) inFlight.delete(url);
     });
 
-  if (!abortable) inFlight.set(url, request);
+  if (deduplicate) inFlight.set(url, request);
   return request as Promise<T>;
 }
 
