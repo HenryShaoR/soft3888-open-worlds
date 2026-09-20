@@ -91,13 +91,9 @@ class GeminiTest(unittest.TestCase):
         self.assertEqual(request.headers["x-goog-api-key"], "fake-test-key")
         self.assertNotIn("fake-test-key", str(request.url))
         self.assertNotIn(b"fake-test-key", request.content)
-<<<<<<< Updated upstream
-        self.assertEqual(set(request.extensions["timeout"].values()), {60.0})
-=======
         for timeout in request.extensions["timeout"].values():
             self.assertGreater(timeout, 0)
             self.assertLessEqual(timeout, self.provider.REQUEST_TIMEOUT_SECONDS)
->>>>>>> Stashed changes
         body = json.loads(request.content)
         self.assertEqual(body["toolConfig"], {"functionCallingConfig": {"mode": "AUTO"}})
         body_tools = body["tools"][0]["functionDeclarations"]
@@ -132,13 +128,9 @@ class GeminiTest(unittest.TestCase):
 
     def test_server_deadline_meets_gemini_minimum_with_client_timeout(self):
         def respond(request, **kwargs):
-<<<<<<< Updated upstream
-            self.assertEqual(set(request.extensions["timeout"].values()), {60.0})
-=======
             for timeout in request.extensions["timeout"].values():
                 self.assertGreater(timeout, 0)
                 self.assertLessEqual(timeout, 5)
->>>>>>> Stashed changes
             if int(request.headers["x-server-timeout"]) < 10:
                 return httpx.Response(400, json={"error": {
                     "code": 400, "status": "INVALID_ARGUMENT",
@@ -265,18 +257,11 @@ class GeminiTest(unittest.TestCase):
                 self.mock_response(data)
                 self.assert_provider_error(self.generate, 502)
 
-<<<<<<< Updated upstream
     def test_max_calls_allowed_but_exceeded_rejected(self):
         part = {"functionCall": {"name": "update_world", "args": {"genre": "Fantasy"}}}
         max_calls = self.provider.MAX_FUNCTION_CALLS
         self.assertEqual(len(self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * max_calls))).function_calls), max_calls)
         self.assert_provider_error(lambda: self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * (max_calls + 1)))), 502)
-=======
-    def test_configured_call_limit_is_enforced(self):
-        part = {"functionCall": {"name": "update_world", "args": {"genre": "Fantasy"}}}
-        self.assertEqual(len(self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * self.provider.MAX_FUNCTION_CALLS))).function_calls), self.provider.MAX_FUNCTION_CALLS)
-        self.assert_provider_error(lambda: self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * (self.provider.MAX_FUNCTION_CALLS + 1)))), 502)
->>>>>>> Stashed changes
 
     def test_sdk_automatic_execution_is_disabled_while_model_tool_selection_is_auto(self):
         self.mock_response(response_with([{"functionCall": {"name": "update_world", "args": {"genre": "Fantasy"}}}]))
