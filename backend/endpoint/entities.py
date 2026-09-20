@@ -887,30 +887,19 @@ async def delete_entity(request: Request):
                 INSERT INTO entities_relations_blobs (
                     relation_id, version, relation_type, directed, color, is_active
                 )
-                SELECT er.relation_id,
+                SELECT lr.relation_id,
                        %s,
-                       current.relation_type,
-                       current.directed,
-                       current.color,
+                       lr.relation_type,
+                       lr.directed,
+                       lr.color,
                        FALSE
-                FROM entities_relations er
-                JOIN LATERAL (
-                    SELECT rb.relation_type,
-                           rb.directed,
-                           rb.color,
-                           rb.is_active
-                    FROM entities_relations_blobs rb
-                    WHERE rb.relation_id = er.relation_id
-                      AND rb.version <= %s
-                    ORDER BY rb.version DESC
-                    LIMIT 1
-                ) current ON TRUE
-                WHERE er.world_id = %s
-                  AND (er.entity_1 = %s OR er.entity_2 = %s)
-                  AND current.is_active
+                FROM latest_relations lr
+                WHERE lr.world_id = %s
+                  AND (lr.entity_1 = %s OR lr.entity_2 = %s)
+                  AND lr.is_active
                 ON CONFLICT (relation_id, version) DO UPDATE SET is_active = FALSE;
                 """,
-                (version, version, world_id, entity_id, entity_id),
+                (version, world_id, entity_id, entity_id),
             )
             cursor.execute(
                 """

@@ -322,6 +322,40 @@ INNER JOIN LATERAL (
 ) eb ON TRUE;
 
 
+-- Materialises the "head version" of every relation in a single reusable relation.
+CREATE OR REPLACE VIEW latest_relations AS
+SELECT er.relation_id,
+       er.world_id,
+       er.entity_1,
+       er.entity_2,
+       er.created_at,
+       er.updated_at,
+       erb.version   AS blob_version,
+       erb.relation_type,
+       erb.directed,
+       erb.color,
+       erb.is_active
+FROM entities_relations er
+INNER JOIN LATERAL (
+    SELECT v.version
+    FROM versions v
+    WHERE v.world_id = er.world_id
+    ORDER BY v.version DESC
+    LIMIT 1
+) v ON TRUE
+INNER JOIN LATERAL (
+    SELECT erb.version, erb.relation_type, erb.directed, erb.color, erb.is_active
+    FROM entities_relations_blobs erb
+    WHERE erb.relation_id = er.relation_id
+      AND erb.version <= v.version
+    ORDER BY erb.version DESC
+    LIMIT 1
+) erb ON TRUE;
+
+CREATE OR REPLACE VIEW latest_entities_relations AS
+SELECT * FROM latest_relations;
+
+
 -- ============================================================================
 -- ACCESS CONTROL FUNCTIONS
 -- ============================================================================
