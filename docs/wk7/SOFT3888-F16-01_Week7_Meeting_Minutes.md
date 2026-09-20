@@ -158,19 +158,34 @@ No additional named assignments are asserted for this meeting. Client-requested 
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+AI functionalities
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+- Refactored Database functions and add views of latest worlds/entities to remove redundant codes.
+- Refactored AI functionalities to improve readability and maintainability
+- Replaced Markdown editor and viewer
+
+**Blockers to Progress/Issues** 
+
+NA
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+AI functionalities
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+- Implemented AI functionality with Gemini 3.1 Flash Lite.
+- Prompt engineering
+
+**Blockers to Progress/Issues** 
+
+AI response is too slow especially when context size grows.
 
 ## Fudong Chen (540237920)
 
