@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { apiGet, apiMutate } from "../utils/apiCache";
 import {
   ArrowLeft,
   Edit3,
@@ -237,30 +238,20 @@ function EntityDetails() {
       : `${API_URL}/worlds/${worldId}`;
 
     Promise.all([
-      fetch(entityUrl, { credentials: "include" }),
-      fetch(worldUrl, { credentials: "include" }),
+      apiGet<{ entity: ApiEntity; can_delete?: boolean }>(entityUrl),
+      apiGet<{ world: ApiWorldDetails }>(worldUrl).catch(() => null),
     ])
-      .then(async ([entityRes, worldRes]) => {
+      .then(([entityData, worldData]) => {
         if (ignore) return;
 
-        const entityData = await entityRes.json().catch(() => ({}));
-
-        if (!entityRes.ok) {
-          setEntity(null);
-          setCanDelete(false);
-          setErrorMessage(entityData.error || "Unable to load this codex entry");
-          return;
-        }
-
-        const loadedEntity = entityData.entity as ApiEntity;
+        const loadedEntity = entityData.entity;
         setEntity(loadedEntity);
         setCanDelete(Boolean(entityData.can_delete) && !versionQuery);
         setActiveImageIndex(0);
         setErrorMessage(null);
 
-        if (worldRes.ok) {
-          const worldData = await worldRes.json().catch(() => ({}));
-          const loadedWorld = worldData.world as ApiWorldDetails;
+        if (worldData) {
+          const loadedWorld = worldData.world;
           setWorld(loadedWorld);
           setIsLiked(Boolean(loadedWorld?.is_liked));
           setLikeCount(Number(loadedWorld?.likes || 0));
@@ -272,7 +263,11 @@ function EntityDetails() {
         console.error("Failed to load entity details:", err);
         setEntity(null);
         setCanDelete(false);
-        setErrorMessage("Network error while connecting to codex server");
+        setErrorMessage(
+          (err as { status?: number }).status
+            ? "Unable to load this codex entry"
+            : "Network error while connecting to codex server",
+        );
       })
       .finally(() => {
         if (!ignore) setLoadedFor(requestKey);
@@ -291,16 +286,12 @@ function EntityDetails() {
     async function loadEntityVersions() {
       setIsLoadingVersions(true);
       try {
-        const res = await fetch(
+        const data = await apiGet<{ versions?: ApiEntityVersion[]; total_world_versions?: number }>(
           `${API_URL}/worlds/${worldId}/entities/${entityId}/versions`,
-          { credentials: "include" }
         );
         if (ignore) return;
-        if (res.ok) {
-          const data = await res.json();
-          setEntityVersions(data.versions || []);
-          setTotalWorldVersions(data.total_world_versions || 0);
-        }
+        setEntityVersions(data.versions || []);
+        setTotalWorldVersions(data.total_world_versions || 0);
       } catch (err) {
         if (ignore) return;
         console.error("Fetch entity versions error:", err);
@@ -330,15 +321,8 @@ function EntityDetails() {
       setRelationsError(null);
 
       try {
-        const response = await fetch(relationsUrl, { credentials: "include" });
-        const data = await response.json().catch(() => ({}));
+        const data = await apiGet<{ relations?: ApiEntityRelation[] }>(relationsUrl);
         if (ignore) return;
-
-        if (!response.ok) {
-          setRelations([]);
-          setRelationsError(data.error || "Unable to load relations");
-          return;
-        }
 
         setRelations(data.relations || []);
         setRelationsFor(requestKey);
@@ -387,7 +371,7 @@ function EntityDetails() {
 
     setIsDeleting(true);
     try {
-      const response = await fetch(
+      const response = await apiMutate(
         `${API_URL}/worlds/${worldId}/entities/${entityId}`,
         {
           method: "DELETE",

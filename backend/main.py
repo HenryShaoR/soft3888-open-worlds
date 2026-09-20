@@ -13,6 +13,7 @@ from endpoint.notifications import router as notifications_router
 from endpoint.images import router as images_router
 from ai.routes import router as ai_router
 from database import database, redis
+from utils.http_cache import cache_control_for
 from utils.logger import log_endpoint
 from utils.rate_limiter import enforce_ip_rate_limit
 
@@ -20,6 +21,15 @@ from utils.rate_limiter import enforce_ip_rate_limit
 app = FastAPI(
     dependencies=[Depends(enforce_ip_rate_limit)]
 )
+
+@app.middleware("http")
+async def set_cache_control(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = cache_control_for(
+        request.method, response.status_code, request.url.path
+    )
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,

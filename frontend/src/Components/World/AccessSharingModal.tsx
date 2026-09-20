@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, type FormEvent } from "react";
+import { apiMutate } from "../../utils/apiCache";
 import { Clock, Shield, Trash2, User, UserPlus, Users, X } from "lucide-react";
 import { Modal } from "../UI/Modal";
 import { useToast } from "../../Context";
@@ -90,7 +91,7 @@ export default function AccessSharingModal({
     setIsSharing(true);
 
     try {
-      const res = await fetch(`${API_URL}/worlds/${worldId}/access`, {
+      const res = await apiMutate(`${API_URL}/worlds/${worldId}/access`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -122,7 +123,7 @@ export default function AccessSharingModal({
   const handleRevoke = async (member: AccessMember) => {
     setRevokingUserId(member.user_id);
     try {
-      const res = await fetch(`${API_URL}/worlds/${worldId}/access/${member.user_id}`, {
+      const res = await apiMutate(`${API_URL}/worlds/${worldId}/access/${member.user_id}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -144,7 +145,7 @@ export default function AccessSharingModal({
   const handleCancelPending = async (item: AccessPending) => {
     setRevokingUserId(item.user_id);
     try {
-      const res = await fetch(`${API_URL}/worlds/${worldId}/access/${item.user_id}`, {
+      const res = await apiMutate(`${API_URL}/worlds/${worldId}/access/${item.user_id}`, {
         method: "DELETE",
         credentials: "include",
       });

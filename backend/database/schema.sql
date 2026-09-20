@@ -249,145 +249,234 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id, i
 
 
 -- ============================================================================
+-- VIEWS
+-- ============================================================================
+
+-- Materialises the "head version" of every world in a single reusable relation.
+CREATE OR REPLACE VIEW latest_worlds AS
+SELECT w.world_id,
+       w.creator_id,
+       w.views,
+       w.created_at,
+       w.updated_at,
+       v.version,
+       v.version_name,
+       v.notes       AS version_notes,
+       v.edited_at   AS version_edited_at,
+       v.edited_by   AS version_edited_by,
+       wb.name,
+       wb.image_hash,
+       wb.description,
+       wb.genre,
+       wb.tags,
+       wb.is_private
+FROM worlds w
+INNER JOIN LATERAL (
+    SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
+    FROM versions v
+    WHERE v.world_id = w.world_id
+    ORDER BY v.version DESC
+    LIMIT 1
+) v ON TRUE
+INNER JOIN LATERAL (
+    SELECT wb.name, wb.image_hash, wb.description, wb.genre, wb.tags, wb.is_private
+    FROM worlds_blobs wb
+    WHERE wb.world_id = w.world_id
+      AND wb.version <= v.version
+    ORDER BY wb.version DESC
+    LIMIT 1
+) wb ON TRUE;
+
+
+-- Materialises the "head version" of every entity in a single reusable relation.
+CREATE OR REPLACE VIEW latest_entities AS
+SELECT e.entity_id,
+       e.world_id,
+       e.creator_id,
+       e.created_at,
+       e.updated_at,
+       eb.version   AS blob_version,
+       eb.name,
+       eb.description,
+       eb.tags,
+       eb.entity_type,
+       eb.glyph_shape,
+       eb.glyph_color,
+       eb.is_active
+FROM entities e
+INNER JOIN LATERAL (
+    SELECT v.version
+    FROM versions v
+    WHERE v.world_id = e.world_id
+    ORDER BY v.version DESC
+    LIMIT 1
+) v ON TRUE
+INNER JOIN LATERAL (
+    SELECT eb.version, eb.name, eb.description, eb.tags, eb.entity_type,
+           eb.glyph_shape, eb.glyph_color, eb.is_active
+    FROM entities_blobs eb
+    WHERE eb.entity_id = e.entity_id
+      AND eb.version <= v.version
+    ORDER BY eb.version DESC
+    LIMIT 1
+) eb ON TRUE;
+
+
+-- Materialises the "head version" of every relation in a single reusable relation.
+CREATE OR REPLACE VIEW latest_relations AS
+SELECT er.relation_id,
+       er.world_id,
+       er.entity_1,
+       er.entity_2,
+       er.created_at,
+       er.updated_at,
+       erb.version   AS blob_version,
+       erb.relation_type,
+       erb.directed,
+       erb.color,
+       erb.is_active
+FROM entities_relations er
+INNER JOIN LATERAL (
+    SELECT v.version
+    FROM versions v
+    WHERE v.world_id = er.world_id
+    ORDER BY v.version DESC
+    LIMIT 1
+) v ON TRUE
+INNER JOIN LATERAL (
+    SELECT erb.version, erb.relation_type, erb.directed, erb.color, erb.is_active
+    FROM entities_relations_blobs erb
+    WHERE erb.relation_id = er.relation_id
+      AND erb.version <= v.version
+    ORDER BY erb.version DESC
+    LIMIT 1
+) erb ON TRUE;
+
+CREATE OR REPLACE VIEW latest_entities_relations AS
+SELECT * FROM latest_relations;
+
+
+-- ============================================================================
 -- ACCESS CONTROL FUNCTIONS
 -- ============================================================================
 
--- World Access Control Functions
-
-CREATE OR REPLACE FUNCTION can_view_world(p_world_id BIGINT, p_user_id BIGINT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM worlds w
-        LEFT JOIN LATERAL (
-            SELECT wb.is_private
-            FROM worlds_blobs wb
-            WHERE wb.world_id = w.world_id
-            ORDER BY wb.version DESC
-            LIMIT 1
-        ) wb ON TRUE
-        WHERE w.world_id = p_world_id
-          AND (
-              COALESCE(wb.is_private, FALSE) = FALSE
-              OR (
-                  p_user_id IS NOT NULL AND (
+-- Unified world access control: p_action IN ('view', 'edit', 'delete')
+CREATE OR REPLACE FUNCTION check_world_access(
+    p_world_id BIGINT,
+    p_user_id  BIGINT,
+    p_action   TEXT
+) RETURNS BOOLEAN
+LANGUAGE sql STABLE AS $$
+    SELECT CASE p_action
+        WHEN 'delete' THEN
+            EXISTS (
+                SELECT 1 FROM worlds w
+                WHERE w.world_id = p_world_id
+                  AND p_user_id IS NOT NULL
+                  AND w.creator_id = p_user_id
+            )
+        WHEN 'edit' THEN
+            EXISTS (
+                SELECT 1 FROM worlds w
+                WHERE w.world_id = p_world_id
+                  AND p_user_id IS NOT NULL
+                  AND (
                       w.creator_id = p_user_id
                       OR EXISTS (
                           SELECT 1 FROM worlds_collaborators wc
                           WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
                       )
-                      OR EXISTS (
-                          SELECT 1 FROM worlds_viewers wv
-                          WHERE wv.world_id = w.world_id AND wv.user_id = p_user_id
-                      )
                   )
-              )
-          )
-    );
-$$;
-
-CREATE OR REPLACE FUNCTION can_edit_world(p_world_id BIGINT, p_user_id BIGINT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM worlds w
-        WHERE w.world_id = p_world_id
-          AND p_user_id IS NOT NULL
-          AND (
-              w.creator_id = p_user_id
-              OR EXISTS (
-                  SELECT 1 FROM worlds_collaborators wc
-                  WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
-              )
-          )
-    );
-$$;
-
-CREATE OR REPLACE FUNCTION can_delete_world(p_world_id BIGINT, p_user_id BIGINT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM worlds w
-        WHERE w.world_id = p_world_id
-          AND p_user_id IS NOT NULL
-          AND w.creator_id = p_user_id
-    );
-$$;
-
--- Entity Access Control Functions
-
-CREATE OR REPLACE FUNCTION can_view_entity(p_entity_id BIGINT, p_user_id BIGINT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM entities e
-        WHERE e.entity_id = p_entity_id
-          AND can_view_world(e.world_id, p_user_id)
-    );
-$$;
-
-CREATE OR REPLACE FUNCTION can_edit_entity(p_entity_id BIGINT, p_user_id BIGINT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM entities e
-        WHERE e.entity_id = p_entity_id
-          AND can_edit_world(e.world_id, p_user_id)
-    );
-$$;
-
-CREATE OR REPLACE FUNCTION can_delete_entity(p_entity_id BIGINT, p_user_id BIGINT)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM entities e
-        JOIN worlds w ON w.world_id = e.world_id
-        WHERE e.entity_id = p_entity_id
-          AND p_user_id IS NOT NULL
-          AND (
-              -- World creator
-              w.creator_id = p_user_id
-              OR (
-                  -- Entity creator (only if they are still a contributor)
-                  EXISTS (
-                      SELECT 1
-                      FROM worlds_collaborators wc
-                      WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
-                  )
+            )
+        WHEN 'view' THEN
+            EXISTS (
+                SELECT 1
+                FROM worlds w
+                LEFT JOIN LATERAL (
+                    SELECT wb.is_private
+                    FROM worlds_blobs wb
+                    WHERE wb.world_id = w.world_id
+                    ORDER BY wb.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                WHERE w.world_id = p_world_id
                   AND (
-                      e.creator_id = p_user_id
+                      COALESCE(wb.is_private, FALSE) = FALSE
                       OR (
-                          e.creator_id IS NULL AND p_user_id = (
-                              SELECT v.edited_by
-                              FROM entities_blobs eb
-                              JOIN versions v ON v.version = eb.version
-                              WHERE eb.entity_id = e.entity_id
-                              ORDER BY eb.version ASC
-                              LIMIT 1
+                          p_user_id IS NOT NULL AND (
+                              w.creator_id = p_user_id
+                              OR EXISTS (
+                                  SELECT 1 FROM worlds_collaborators wc
+                                  WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
+                              )
+                              OR EXISTS (
+                                  SELECT 1 FROM worlds_viewers wv
+                                  WHERE wv.world_id = w.world_id AND wv.user_id = p_user_id
+                              )
                           )
                       )
                   )
-              )
-          )
-    );
+            )
+        ELSE FALSE
+    END;
+$$;
+
+
+-- Unified entity access control: p_action IN ('view', 'edit', 'delete')
+CREATE OR REPLACE FUNCTION check_entity_access(
+    p_entity_id BIGINT,
+    p_user_id   BIGINT,
+    p_action    TEXT
+) RETURNS BOOLEAN
+LANGUAGE sql STABLE AS $$
+    SELECT CASE p_action
+        WHEN 'view' THEN
+            EXISTS (
+                SELECT 1 FROM entities e
+                WHERE e.entity_id = p_entity_id
+                  AND check_world_access(e.world_id, p_user_id, 'view')
+            )
+        WHEN 'edit' THEN
+            EXISTS (
+                SELECT 1 FROM entities e
+                WHERE e.entity_id = p_entity_id
+                  AND check_world_access(e.world_id, p_user_id, 'edit')
+            )
+        WHEN 'delete' THEN
+            EXISTS (
+                SELECT 1
+                FROM entities e
+                JOIN worlds w ON w.world_id = e.world_id
+                WHERE e.entity_id = p_entity_id
+                  AND p_user_id IS NOT NULL
+                  AND (
+                      -- World creator
+                      w.creator_id = p_user_id
+                      OR (
+                          -- Entity creator (only if they are still a contributor)
+                          EXISTS (
+                              SELECT 1
+                              FROM worlds_collaborators wc
+                              WHERE wc.world_id = w.world_id AND wc.user_id = p_user_id
+                          )
+                          AND (
+                              e.creator_id = p_user_id
+                              OR (
+                                  e.creator_id IS NULL AND p_user_id = (
+                                      SELECT v.edited_by
+                                      FROM entities_blobs eb
+                                      JOIN versions v ON v.version = eb.version
+                                      WHERE eb.entity_id = e.entity_id
+                                      ORDER BY eb.version ASC
+                                      LIMIT 1
+                                  )
+                              )
+                          )
+                      )
+                  )
+            )
+        ELSE FALSE
+    END;
 $$;
 
 
@@ -422,16 +511,14 @@ LANGUAGE sql
 STABLE
 AS $$
     SELECT COALESCE((
-        SELECT (CASE WHEN p_genre <> '' AND wb.genre = p_genre THEN 2 ELSE 0 END)
+        SELECT (CASE WHEN p_genre <> '' AND lw.genre = p_genre THEN 2 ELSE 0 END)
              + (
                  SELECT COUNT(*)
-                 FROM jsonb_array_elements_text(COALESCE(wb.tags, '[]'::JSONB)) AS t(tag)
+                 FROM jsonb_array_elements_text(COALESCE(lw.tags, '[]'::JSONB)) AS t(tag)
                  WHERE t.tag IN (SELECT jsonb_array_elements_text(COALESCE(p_tags, '[]'::JSONB)))
                )
-        FROM worlds_blobs wb
-        WHERE wb.world_id = p_world_id
-        ORDER BY wb.version DESC
-        LIMIT 1
+        FROM latest_worlds lw
+        WHERE lw.world_id = p_world_id
     ), 0)::INTEGER;
 $$;
 
@@ -446,30 +533,19 @@ AS $$
     WITH viewer_tags AS (
         SELECT vt.tag, COUNT(*)::DOUBLE PRECISION AS weight
         FROM worlds_view_history vh
-        LEFT JOIN LATERAL (
-            SELECT b.tags
-            FROM worlds_blobs b
-            WHERE b.world_id = vh.world_id
-            ORDER BY b.version DESC
-            LIMIT 1
-        ) vb ON TRUE
+        LEFT JOIN latest_worlds lw ON lw.world_id = vh.world_id
         CROSS JOIN LATERAL jsonb_array_elements_text(
-            COALESCE(vb.tags, '[]'::JSONB)) AS vt(tag)
+            COALESCE(lw.tags, '[]'::JSONB)) AS vt(tag)
         WHERE vh.user_id = p_user_id
         GROUP BY vt.tag
     )
     SELECT COALESCE((
         SELECT SUM(vtg.weight)
-        FROM (
-            SELECT wb.tags
-            FROM worlds_blobs wb
-            WHERE wb.world_id = p_world_id
-            ORDER BY wb.version DESC
-            LIMIT 1
-        ) latest
+        FROM latest_worlds lw2
         CROSS JOIN LATERAL jsonb_array_elements_text(
-            COALESCE(latest.tags, '[]'::JSONB)) AS t(tag)
+            COALESCE(lw2.tags, '[]'::JSONB)) AS t(tag)
         INNER JOIN viewer_tags vtg ON vtg.tag = t.tag
+        WHERE lw2.world_id = p_world_id
     ), 0);
 $$;
 

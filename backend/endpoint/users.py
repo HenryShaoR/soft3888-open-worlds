@@ -360,7 +360,7 @@ async def get_public_profile(request: Request):
                        MAX(w.updated_at) AS last_active_at
                 FROM worlds w
                 WHERE w.creator_id = %s
-                  AND can_view_world(w.world_id, %s);
+                  AND check_world_access(w.world_id, %s, 'view');
                 """,
                 (user_id, viewer_id),
             )
@@ -383,7 +383,7 @@ async def get_public_profile(request: Request):
                 ) wb ON TRUE
                 INNER JOIN images img ON img.image_hash = wb.image_hash
                 WHERE w.creator_id = %s
-                  AND can_view_world(w.world_id, %s)
+                  AND check_world_access(w.world_id, %s, 'view')
                 ORDER BY (
                              SELECT COUNT(*)
                              FROM worlds_likes wl

@@ -418,7 +418,7 @@ class PublicProfileTest(unittest.IsolatedAsyncioTestCase):
         stats_query, parameters = cursor.queries[1]
         self.assertIn("FROM worlds w", stats_query)
         self.assertIn("w.creator_id = %s", stats_query)
-        self.assertIn("can_view_world(w.world_id, %s)", stats_query)
+        self.assertIn("check_world_access(w.world_id, %s, 'view')", stats_query)
         # The creator being looked at, then the viewer doing the looking.
         self.assertEqual(parameters, (7, 1))
 
@@ -426,7 +426,7 @@ class PublicProfileTest(unittest.IsolatedAsyncioTestCase):
         _, cursor = await self.get([self.stored_creator(), self.stats(), None])
 
         cover_query, parameters = cursor.queries[2]
-        self.assertIn("can_view_world(w.world_id, %s)", cover_query)
+        self.assertIn("check_world_access(w.world_id, %s, 'view')", cover_query)
         self.assertIn("INNER JOIN images img", cover_query)
         # Most-liked first, then views, then recency.
         self.assertIn("FROM worlds_likes wl WHERE wl.world_id = w.world_id ) DESC", cover_query)

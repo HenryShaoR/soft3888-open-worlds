@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { apiGet } from "../utils/apiCache";
 import {
   Clock3,
   Compass,
@@ -127,17 +128,9 @@ export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMod
       params.set("recent", "true");
     }
 
-    fetch(`${API_URL}/worlds?${params.toString()}`, {
-      credentials: "include",
+    apiGet<Record<string, unknown>>(`${API_URL}/worlds?${params.toString()}`, {
       signal: controller.signal,
     })
-      .then(async (response) => {
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(data.error || `Your ${mode} worlds could not be loaded.`);
-        }
-        return data;
-      })
       .then((data) => {
         if (controller.signal.aborted) return;
         const loaded = Array.isArray(data.worlds) ? data.worlds : [];

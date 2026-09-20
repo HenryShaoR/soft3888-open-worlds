@@ -515,7 +515,7 @@ class CreateRelationTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result.response.status_code, 403)
         self.assertEqual(len(result.cursor.queries), 1)
-        self.assertIn("can_edit_world", result.cursor.queries[0][0])
+        self.assertIn("check_world_access", result.cursor.queries[0][0])
 
     async def test_world_without_version_is_conflict(self):
         result = await self._call(results=[ALLOWED, None])

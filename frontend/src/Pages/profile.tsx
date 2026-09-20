@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { apiMutate } from "../utils/apiCache";
 import { Link } from "react-router-dom";
 import {
   AtSign,
@@ -250,7 +251,7 @@ export default function ProfilePage() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/users/me`, {
+      const response = await apiMutate(`${API_URL}/users/me`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

@@ -34,6 +34,7 @@ import { Modal } from "../Components/UI/Modal";
 import { ActionMenu } from "../Components/UI/ActionMenu";
 import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
+import { apiGet, invalidateApiCache } from "../utils/apiCache";
 import { WorldKnowledgeGraph } from "../Components/World/WorldKnowledgeGraph";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
 import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
@@ -188,20 +189,7 @@ export default function ViewWorldPage() {
           ? `${API_URL}/worlds/${worldId}?version=${encodeURIComponent(versionQuery)}`
           : `${API_URL}/worlds/${worldId}`;
 
-        const response = await fetch(url, {
-          credentials: "include",
-        });
-
-        if (ignore) return;
-
-        if (!response.ok) {
-          setErrorStatus(response.status);
-          const data = await response.json().catch(() => ({}));
-          setErrorMessage(data.error || `Failed to fetch world (Status ${response.status})`);
-          return;
-        }
-
-        const data = await response.json();
+        const data = await apiGet<{ world: ApiWorldDetails }>(url);
         if (ignore) return;
         const loadedWorld: ApiWorldDetails = data.world;
         setWorld(loadedWorld);
@@ -210,8 +198,13 @@ export default function ViewWorldPage() {
       } catch (err) {
         if (ignore) return;
         console.error("Fetch world error:", err);
-        setErrorStatus(500);
-        setErrorMessage("Could not connect to the realm server. Please check your connection.");
+        const status = (err as { status?: number }).status;
+        setErrorStatus(status ?? 500);
+        setErrorMessage(
+          status
+            ? `Failed to fetch world (Status ${status})`
+            : "Could not connect to the realm server. Please check your connection.",
+        );
       } finally {
         if (!ignore) {
           setIsLoading(false);
@@ -223,14 +216,11 @@ export default function ViewWorldPage() {
       if (!worldId) return;
       setIsLoadingVersions(true);
       try {
-        const res = await fetch(`${API_URL}/worlds/${worldId}/versions`, {
-          credentials: "include",
-        });
+        const data = await apiGet<{ versions?: ApiWorldVersion[] }>(
+          `${API_URL}/worlds/${worldId}/versions`,
+        );
         if (ignore) return;
-        if (res.ok) {
-          const data = await res.json();
-          setVersionsList(data.versions || []);
-        }
+        setVersionsList(data.versions || []);
       } catch (err) {
         if (ignore) return;
         console.error("Fetch versions error:", err);
@@ -289,13 +279,12 @@ export default function ViewWorldPage() {
 
     if (!worldId) return;
 
-    fetch(`${API_URL}/worlds?similar_to=${encodeURIComponent(worldId)}&max_results=6`, {
-      credentials: "include",
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+    apiGet<{ worlds?: ApiSimilarWorld[] }>(
+      `${API_URL}/worlds?similar_to=${encodeURIComponent(worldId)}&max_results=6`,
+    )
       .then((data) => {
         if (ignore) return;
-        setSimilarWorlds((data.worlds as ApiSimilarWorld[]) ?? []);
+        setSimilarWorlds(data.worlds ?? []);
       })
       .catch((err) => {
         if (ignore) return;
@@ -409,6 +398,7 @@ export default function ViewWorldPage() {
       }
 
       const data = await response.json();
+      invalidateApiCache(`${API_URL}/worlds`);
       setIsLiked(Boolean(data.liked));
       setLikeCount(Number(data.likes));
     } catch (err) {
@@ -482,6 +472,7 @@ export default function ViewWorldPage() {
         return;
       }
 
+      invalidateApiCache(`${API_URL}/worlds`);
       showToast(`Realm "${world.name}" deleted`, "info");
       navigate("/home");
     } catch (err) {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { apiGet } from "../../utils/apiCache";
 import {
   ArrowRight,
   Check,
   ChevronDown,
   GitBranch,
-  Maximize2,
   Minus,
   Network,
   Plus,
@@ -379,16 +379,13 @@ export function KnowledgeGraph({
 
     const fetches: Promise<unknown>[] = [];
     if (needsRelations) {
-      fetches.push(
-        fetch(`${API_URL}/worlds/${worldId}/relations${suffix}`, { credentials: "include" })
-          .then((res) => (res.ok ? res.json() : Promise.reject(res.status))),
-      );
+      fetches.push(apiGet(`${API_URL}/worlds/${worldId}/relations${suffix}`));
     }
     if (!initialEntities) {
       fetches.push(
-        fetch(`${API_URL}/worlds/${worldId}/entities?limit=200${suffix ? `&${suffix.slice(1)}` : ""}`, {
-          credentials: "include",
-        }).then((res) => (res.ok ? res.json() : Promise.reject(res.status))),
+        apiGet(
+          `${API_URL}/worlds/${worldId}/entities?limit=200${suffix ? `&${suffix.slice(1)}` : ""}`,
+        ),
       );
     }
 
@@ -1047,11 +1044,10 @@ export function KnowledgeGraph({
                     <button
                       type="button"
                       onClick={() => setView(IDENTITY)}
-                      aria-label="Reset view"
-                      title="Reset view"
-                      className="rounded-md p-1.5 text-[#a6aaba] transition hover:bg-white/[0.07] hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold text-[#a6aaba] transition hover:bg-white/[0.07] hover:text-white"
                     >
-                      <Maximize2 className="h-3.5 w-3.5" />
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset
                     </button>
                   </>
                 )}

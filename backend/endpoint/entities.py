@@ -228,7 +228,7 @@ async def create_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit_world(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -390,7 +390,7 @@ async def list_entities(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view_world(%s, %s) AS allowed;", (world_id, user_id))
+            cursor.execute("SELECT check_world_access(%s, %s, 'view') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -514,7 +514,7 @@ async def get_entity(request: Request):
         with database.get_db() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
-                    "SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id)
+                    "SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id)
                 )
                 permission = cursor.fetchone()
 
@@ -532,7 +532,7 @@ async def get_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
+            cursor.execute("SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -554,7 +554,7 @@ async def get_entity(request: Request):
             can_delete = False
             if entity and entity["is_active"] and requested_version is None:
                 cursor.execute(
-                    "SELECT can_delete_entity(%s, %s) AS allowed;",
+                    "SELECT check_entity_access(%s, %s, 'delete') AS allowed;",
                     (entity_id, user_id),
                 )
                 delete_permission = cursor.fetchone()
@@ -590,7 +590,7 @@ async def list_entity_versions(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_view_entity(%s, %s) AS allowed;", (entity_id, user_id))
+            cursor.execute("SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -685,7 +685,7 @@ async def update_entity(request: Request):
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT can_edit_entity(%s, %s) AS allowed;", (entity_id, user_id))
+            cursor.execute("SELECT check_entity_access(%s, %s, 'edit') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
             if not permission or not permission["allowed"]:
                 return JSONResponse(
@@ -840,7 +840,7 @@ async def delete_entity(request: Request):
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT can_delete_entity(%s, %s) AS allowed;",
+                "SELECT check_entity_access(%s, %s, 'delete') AS allowed;",
                 (entity_id, user_id),
             )
             permission = cursor.fetchone()
@@ -887,30 +887,19 @@ async def delete_entity(request: Request):
                 INSERT INTO entities_relations_blobs (
                     relation_id, version, relation_type, directed, color, is_active
                 )
-                SELECT er.relation_id,
+                SELECT lr.relation_id,
                        %s,
-                       current.relation_type,
-                       current.directed,
-                       current.color,
+                       lr.relation_type,
+                       lr.directed,
+                       lr.color,
                        FALSE
-                FROM entities_relations er
-                JOIN LATERAL (
-                    SELECT rb.relation_type,
-                           rb.directed,
-                           rb.color,
-                           rb.is_active
-                    FROM entities_relations_blobs rb
-                    WHERE rb.relation_id = er.relation_id
-                      AND rb.version <= %s
-                    ORDER BY rb.version DESC
-                    LIMIT 1
-                ) current ON TRUE
-                WHERE er.world_id = %s
-                  AND (er.entity_1 = %s OR er.entity_2 = %s)
-                  AND current.is_active
+                FROM latest_relations lr
+                WHERE lr.world_id = %s
+                  AND (lr.entity_1 = %s OR lr.entity_2 = %s)
+                  AND lr.is_active
                 ON CONFLICT (relation_id, version) DO UPDATE SET is_active = FALSE;
                 """,
-                (version, version, world_id, entity_id, entity_id),
+                (version, world_id, entity_id, entity_id),
             )
             cursor.execute(
                 """

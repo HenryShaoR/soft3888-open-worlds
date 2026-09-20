@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { apiMutate } from "../../utils/apiCache";
 import { Globe, Lock, Sparkles, Heart, Eye } from "lucide-react";
 import { Badge } from "../UI/Badge";
 import { useAuth, useToast } from "../../Context";
@@ -107,7 +108,7 @@ export function WorldCard({
       }
 
       try {
-        const response = await fetch(`${API_URL}/worlds/${id}/like`, {
+        const response = await apiMutate(`${API_URL}/worlds/${id}/like`, {
           method: "POST",
           credentials: "include",
         });

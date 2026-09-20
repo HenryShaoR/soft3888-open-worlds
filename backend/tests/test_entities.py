@@ -232,13 +232,13 @@ class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result.response.status_code, 403)
         self.assertEqual(len(result.cursor.queries), 1)
-        self.assertIn("can_edit", result.cursor.queries[0][0])
+        self.assertIn("check_world_access", result.cursor.queries[0][0])
 
     async def test_uses_can_edit_not_can_view(self):
         result = await self._call()
 
         query, params = result.cursor.queries[0]
-        self.assertIn("can_edit_world(%s, %s)", query)
+        self.assertIn("check_world_access(%s, %s, 'edit')", query)
         self.assertNotIn("can_view", query)
         self.assertEqual(params, (1, 1))
 
@@ -337,7 +337,7 @@ class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
         result = await self._call()
 
         query, params = result.cursor.queries[0]
-        self.assertIn("can_view_world(%s, %s)", query)
+        self.assertIn("check_world_access(%s, %s, 'view')", query)
         self.assertEqual(params, (1, 1))
 
     async def test_an_unauthorised_reader_gets_403(self):
@@ -456,13 +456,13 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.response["can_delete"])
 
         delete_permission_query = result.cursor.queries[-1]
-        self.assertIn("can_delete_entity(%s, %s)", delete_permission_query[0])
+        self.assertIn("check_entity_access(%s, %s, 'delete')", delete_permission_query[0])
         self.assertEqual(delete_permission_query[1], (42, 1))
 
     async def test_reading_only_needs_view_rights(self):
         result = await self._call(results=[ALLOWED, VERSION_3, EXISTING_ENTITY, []])
 
-        self.assertIn("can_view_entity", result.cursor.queries[0][0])
+        self.assertIn("check_entity_access", result.cursor.queries[0][0])
 
     async def test_an_unauthorised_reader_gets_403(self):
         result = await self._call(results=[DENIED])
@@ -507,7 +507,7 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.response["version"], 2)
         self.assertFalse(result.response["can_delete"])
         self.assertFalse(
-            any("can_delete_entity" in query for query, _ in result.cursor.queries)
+            any("'delete'" in query for query, _ in result.cursor.queries)
         )
 
     async def test_invalid_ids_are_rejected(self):
@@ -544,7 +544,7 @@ class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result.response.status_code, 403)
         self.assertEqual(len(result.cursor.queries), 1)
-        self.assertIn("can_edit_entity(%s, %s)", result.cursor.queries[0][0])
+        self.assertIn("check_entity_access(%s, %s, 'edit')", result.cursor.queries[0][0])
 
     async def test_permission_ignores_who_created_the_entity(self):
         """A former collaborator is refused even on an entity they authored:
@@ -729,7 +729,7 @@ class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.connection.commit_count, 1)
 
         permission_query, permission_params = result.cursor.queries[0]
-        self.assertIn("can_delete_entity(%s, %s)", permission_query)
+        self.assertIn("check_entity_access(%s, %s, 'delete')", permission_query)
         self.assertEqual(permission_params, (42, 1))
 
         insert = next(
