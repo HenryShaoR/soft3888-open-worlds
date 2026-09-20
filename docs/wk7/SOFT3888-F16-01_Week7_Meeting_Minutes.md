@@ -173,3 +173,17 @@ No additional named assignments are asserted for this meeting. Client-requested 
 **Blockers to Progress/Issues**
 
 - Detailed out-tutorial notes were unavailable; the coordination summary is explicitly identified as reconstructed from the available project information.
+
+## Chengye Li (540016705)
+
+**Goals**
+- Keep maintaining the system to improve the overall usability and stability
+- Improve the UI interaction
+- Test for potential risks
+
+**Progress Made**
+- Collaborated with teammates to finish the progress report, responsible for Introduction and Conclusion sections.
+- Implemented browser caching to the system.
+
+**Blockers to Progress/Issues**
+- None
