@@ -44,9 +44,18 @@ Request parsing intentionally stays inside the authenticated route's timeout,
 rather than letting FastAPI read the body before invoking the route. Pydantic
 performs all structural validation; invalid payloads retain the existing HTTP 400
 `{"error": "..."}` contract. Invalid model arguments return 502; unavailable or
-ambiguous document targets return 422. Timeout responses remain 504, with a
-five-second browser/backend deadline and five-second SDK network timeout. Gemini's
-separate server deadline remains at least ten seconds to avoid its deadline rejection.
+ambiguous document targets return 422. Patch tools accept either a unique Markdown
+heading (resolved to its entire section and subsections) or an original passage.
+Whitespace-only copying differences are tolerated; duplicate or changed passages
+are rejected. Proposals always contain the exact original editor text so the
+frontend can still reject stale edits when accepting or appending a change.
+
+Timeout responses remain 504, with the configured 60-second browser/backend
+deadline. Gemini 500/502/503 responses are retried once after a short delay, using
+only the remaining network time budget. Authentication, quota, invalid-input and
+timeout errors are not retried. Server logs include the provider HTTP status,
+without credentials or prompt content. Gemini's separate server deadline remains
+at least ten seconds to avoid its deadline rejection.
 
 From the repository root:
 

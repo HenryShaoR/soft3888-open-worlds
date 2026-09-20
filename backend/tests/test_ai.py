@@ -219,7 +219,10 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
             finally:
                 cancelled.set()
 
+<<<<<<< Updated upstream
         self.assertEqual(ai.ai_strategy.REQUEST_TIMEOUT_SECONDS, 60)
+=======
+>>>>>>> Stashed changes
         with patch.object(ai.ai_strategy, "REQUEST_TIMEOUT_SECONDS", 0.01), \
                 patch.object(ai.asyncio, "to_thread", side_effect=slow_service):
             result = await ai.chat(request=request_for(self.payload))

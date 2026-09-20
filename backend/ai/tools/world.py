@@ -23,7 +23,7 @@ class CreateWorldTool(WorldTool):
 class PatchWorldTool(PatchDocumentTool, WorldTool):
     name = "patch_world"
     description_type = WorldDescription
-    description = "Replace exactly one section of the current world's description. Copy section verbatim; return only the updated section as replacement_section."
+    description = "Replace one section of the current world's description. Set section to its exact unique Markdown heading or an exact original passage; return only that section's replacement."
     system_prompt_guidance = PatchDocumentTool.system_prompt_guidance + "\nFor patch_world, do not repeat the world introduction, metadata or existing setting outside the requested section."
 
 

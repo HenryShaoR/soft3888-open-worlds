@@ -55,7 +55,7 @@ On /home, explain that the user needs to create a world first."""
 class PatchEntityTool(PatchDocumentTool, EntityTool):
     name = "patch_entity"
     description_type = EntityDescription
-    description = "Replace exactly one section of the current entity description. Copy section verbatim and return only replacement_section."
+    description = "Replace one section of the current entity description. Set section to its exact unique Markdown heading or an exact original passage; return only that section's replacement."
 
 
 class UpdateEntityTool(EntityTool):

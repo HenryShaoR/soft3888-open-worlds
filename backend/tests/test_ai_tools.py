@@ -231,6 +231,57 @@ class AIToolsTest(unittest.TestCase):
                 "section": "a", "replacement_section": "ab",
             }, context))
 
+    def test_heading_patch_resolves_full_section_including_subsections(self):
+        for target in ("world", "entity"):
+            description = "## History\nOld story.\n\n### Origins\nFirst settlers.\n\n## Culture\nKeep this."
+            self.context[target]["description"] = description
+            result = self.tools[f"patch_{target}"].build_proposal({
+                "section": "## History", "replacement_section": "## History\nNew story.",
+            }, self.context)
+            section = "## History\nOld story.\n\n### Origins\nFirst settlers."
+            self.assertEqual(result["arguments"]["section"], section)
+            self.assertEqual(description.replace(section, result["content"], 1),
+                             "## History\nNew story.\n\n## Culture\nKeep this.")
+            self.assertEqual(self.context[target]["description"], description)
+
+    def test_patch_resolves_whitespace_differences_to_exact_editor_text(self):
+        self.world["description"] = "## History\r\n\r\nOld  story.\r\n\r\n## Culture\r\nKeep this."
+        result = self.tools["patch_world"].build_proposal({
+            "section": "## History\nOld story.", "replacement_section": "## History\nNew story.",
+        }, self.context)
+        self.assertEqual(result["arguments"]["section"], "## History\r\n\r\nOld  story.")
+
+    def test_heading_patch_ignores_fenced_headings(self):
+        for fence in ("```", "~~~"):
+            with self.subTest(fence=fence):
+                section = f"## History\nStory.\n{fence}md\n## Culture\nExample.\n{fence}"
+                self.world["description"] = f"{section}\n\n## Culture\nKeep this."
+                result = self.tools["patch_world"].build_proposal({
+                    "section": "## History", "replacement_section": "## History\nNew story.",
+                }, self.context)
+                self.assertEqual(result["arguments"]["section"], section)
+
+    def test_patch_does_not_guess_duplicate_headings_or_paraphrased_passages(self):
+        for description, section in (
+            ("## History\nFirst.\n## History\nSecond.", "## History"),
+            ("## History\nOld story.", "## History\nDifferent story."),
+            ("Old  story.\nOld\nstory.", "Old story."),
+            ("aaa", "aa"),
+            ("```md\n## History\n```", "## History"),
+        ):
+            with self.subTest(description=description, section=section):
+                self.world["description"] = description
+                self.assert_ai_error(lambda: self.tools["patch_world"].build_proposal({
+                    "section": section, "replacement_section": "New lore",
+                }, self.context), 422)
+
+    def test_full_passage_can_disambiguate_repeated_headings(self):
+        self.world["description"] = "## History\nFirst.\n\n## History\nSecond."
+        result = self.tools["patch_world"].build_proposal({
+            "section": "## History\nSecond.", "replacement_section": "## History\nRevised.",
+        }, self.context)
+        self.assertEqual(result["arguments"]["section"], "## History\nSecond.")
+
     def test_all_tools_map_non_object_arguments_to_ai_errors(self):
         for tool in self.tools.values():
             for arguments in (None, [], "invalid", 42):

@@ -91,7 +91,13 @@ class GeminiTest(unittest.TestCase):
         self.assertEqual(request.headers["x-goog-api-key"], "fake-test-key")
         self.assertNotIn("fake-test-key", str(request.url))
         self.assertNotIn(b"fake-test-key", request.content)
+<<<<<<< Updated upstream
         self.assertEqual(set(request.extensions["timeout"].values()), {60.0})
+=======
+        for timeout in request.extensions["timeout"].values():
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, self.provider.REQUEST_TIMEOUT_SECONDS)
+>>>>>>> Stashed changes
         body = json.loads(request.content)
         self.assertEqual(body["toolConfig"], {"functionCallingConfig": {"mode": "AUTO"}})
         body_tools = body["tools"][0]["functionDeclarations"]
@@ -126,7 +132,13 @@ class GeminiTest(unittest.TestCase):
 
     def test_server_deadline_meets_gemini_minimum_with_client_timeout(self):
         def respond(request, **kwargs):
+<<<<<<< Updated upstream
             self.assertEqual(set(request.extensions["timeout"].values()), {60.0})
+=======
+            for timeout in request.extensions["timeout"].values():
+                self.assertGreater(timeout, 0)
+                self.assertLessEqual(timeout, 5)
+>>>>>>> Stashed changes
             if int(request.headers["x-server-timeout"]) < 10:
                 return httpx.Response(400, json={"error": {
                     "code": 400, "status": "INVALID_ARGUMENT",
@@ -135,7 +147,8 @@ class GeminiTest(unittest.TestCase):
             return httpx.Response(200, json=response_with([{"text": "Hello"}]))
 
         self.send.side_effect = respond
-        self.assertEqual(self.generate(), AIResponse(text="Hello"))
+        with patch.object(self.provider, "REQUEST_TIMEOUT_SECONDS", 5):
+            self.assertEqual(self.generate(), AIResponse(text="Hello"))
         self.assertEqual(self.send.call_count, 1)
 
     def test_default_model_and_trimmed_environment_values(self):
@@ -152,14 +165,17 @@ class GeminiTest(unittest.TestCase):
             self.assert_provider_error(self.generate, 502)
         self.send.assert_not_called()
 
-    def test_sdk_api_errors_hide_provider_details_without_retrying(self):
-        for code, status in ((400, 502), (401, 503), (403, 503), (404, 503), (408, 504), (429, 429), (500, 502), (504, 504)):
+    def test_sdk_api_errors_hide_provider_details_and_only_retry_transient_failures(self):
+        for code, status in ((400, 502), (401, 503), (403, 503), (404, 503), (408, 504), (429, 429), (500, 503), (502, 503), (503, 503), (504, 504)):
             with self.subTest(code=code):
                 self.send.reset_mock()
                 self.send.side_effect = None
                 self.send.return_value = httpx.Response(code, json={"error": {"code": code, "message": "fake-test-key"}})
-                error = self.assert_provider_error(self.generate, status)
-                self.assertEqual(self.send.call_count, 1)
+                with patch("ai.gemini.sleep"), self.assertLogs("ai.gemini", level="WARNING") as logs:
+                    error = self.assert_provider_error(self.generate, status)
+                self.assertNotIn("fake-test-key", " ".join(logs.output))
+                self.assertIn(f"HTTP {code}", " ".join(logs.output))
+                self.assertEqual(self.send.call_count, 2 if code in (500, 502, 503) else 1)
                 if status == 504:
                     self.assertEqual(str(error), self.provider.TIMEOUT_MESSAGE)
 
@@ -171,6 +187,43 @@ class GeminiTest(unittest.TestCase):
             with self.subTest(failure=type(failure).__name__):
                 self.send.side_effect = failure
                 self.assert_provider_error(self.generate, status)
+
+    def test_transient_server_error_recovers_without_changing_request(self):
+        for code in (500, 502, 503):
+            with self.subTest(code=code):
+                self.send.reset_mock()
+                self.send.side_effect = [
+                    httpx.Response(code, json={"error": {"code": code, "message": "Unavailable"}}),
+                    httpx.Response(200, json=response_with([{"text": "Recovered"}])),
+                ]
+                with patch("ai.gemini.sleep"):
+                    self.assertEqual(self.generate(), AIResponse(text="Recovered"))
+                self.assertEqual(self.send.call_count, 2)
+                first, second = [call.args[0] for call in self.send.call_args_list]
+                self.assertEqual(first.content, second.content)
+
+    def test_retry_uses_remaining_deadline(self):
+        self.send.side_effect = [
+            httpx.Response(503, json={"error": {"code": 503}}),
+            httpx.Response(200, json=response_with([{"text": "Recovered"}])),
+        ]
+        with patch.object(self.provider, "REQUEST_TIMEOUT_SECONDS", 5), \
+                patch("ai.gemini.monotonic", side_effect=[100, 100, 103, 103.25]), \
+                patch("ai.gemini.sleep"):
+            self.assertEqual(self.generate(), AIResponse(text="Recovered"))
+        first, second = [call.args[0] for call in self.send.call_args_list]
+        self.assertEqual(set(first.extensions["timeout"].values()), {5})
+        self.assertEqual(set(second.extensions["timeout"].values()), {1.75})
+
+    def test_retry_is_not_started_after_deadline(self):
+        self.send.side_effect = None
+        self.send.return_value = httpx.Response(503, json={"error": {"code": 503}})
+        with patch.object(self.provider, "REQUEST_TIMEOUT_SECONDS", 5), \
+                patch("ai.gemini.monotonic", side_effect=[100, 100, 105]), \
+                patch("ai.gemini.sleep") as sleep:
+            self.assert_provider_error(self.generate, 504)
+        self.assertEqual(self.send.call_count, 1)
+        sleep.assert_not_called()
 
     def test_malformed_json_or_unexpected_response_shape_is_rejected(self):
         for raw in (b"not JSON fake-test-key", b"[]", b"null", b"{}"):
@@ -212,11 +265,18 @@ class GeminiTest(unittest.TestCase):
                 self.mock_response(data)
                 self.assert_provider_error(self.generate, 502)
 
+<<<<<<< Updated upstream
     def test_max_calls_allowed_but_exceeded_rejected(self):
         part = {"functionCall": {"name": "update_world", "args": {"genre": "Fantasy"}}}
         max_calls = self.provider.MAX_FUNCTION_CALLS
         self.assertEqual(len(self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * max_calls))).function_calls), max_calls)
         self.assert_provider_error(lambda: self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * (max_calls + 1)))), 502)
+=======
+    def test_configured_call_limit_is_enforced(self):
+        part = {"functionCall": {"name": "update_world", "args": {"genre": "Fantasy"}}}
+        self.assertEqual(len(self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * self.provider.MAX_FUNCTION_CALLS))).function_calls), self.provider.MAX_FUNCTION_CALLS)
+        self.assert_provider_error(lambda: self.provider.extract_response(types.GenerateContentResponse.model_validate(response_with([part] * (self.provider.MAX_FUNCTION_CALLS + 1)))), 502)
+>>>>>>> Stashed changes
 
     def test_sdk_automatic_execution_is_disabled_while_model_tool_selection_is_auto(self):
         self.mock_response(response_with([{"functionCall": {"name": "update_world", "args": {"genre": "Fantasy"}}}]))

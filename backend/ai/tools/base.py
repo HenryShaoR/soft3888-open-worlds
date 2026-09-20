@@ -1,6 +1,7 @@
 """Tool commands validate arguments once, then prepare reviewable proposals."""
 
 from abc import ABC, abstractmethod
+import re
 from typing import ClassVar, Generic, TypeVar
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -87,9 +88,13 @@ class PatchDocumentTool(DocumentTool[PatchFields]):
     arguments_model = PatchFields
     description_type: ClassVar[type]
     argument_error = "AI returned an invalid section change."
-    system_prompt_guidance = """For patches, copy section verbatim from the current description,
-including its heading and content. It must occur exactly once; ask for clarification
-if missing or ambiguous. Return only replacement_section, preserving meaningful
+    system_prompt_guidance = """For patches, set section to the exact Markdown heading of the
+requested section (including its # markers) when that heading is unique. The server
+resolves it to the complete section, including subsections. For a paragraph or a
+repeated heading, copy the exact original passage including enough context to match
+once. Never paraphrase section or copy it from old chat history. If the target is
+missing or ambiguous, ask for clarification in a normal text response instead of
+calling a patch function. Return only the requested content in replacement_section, preserving meaningful
 headings unless asked to rename them. Replace placeholder or unexplained invented
 headings with descriptive headings in replacement_section, retaining their Markdown
 levels; never alter the original section argument. Do not recap the setting or
@@ -97,11 +102,55 @@ repeat other sections."""
 
     def execute(self, arguments: PatchFields, context: AIContext) -> dict:
         base = getattr(context, self.target)
-        if base is None or base.description.count(arguments.section) != 1:
-            raise AIError(422, "The requested section could not be uniquely matched. Specify the section to update.")
-        updated = base.description.replace(arguments.section, arguments.replacement_section, 1)
+        if base is None:
+            raise AIError(422, "Open the document you want to update first.")
+        section = self.resolve_section(base.description, arguments.section)
+        updated = base.description.replace(section, arguments.replacement_section, 1)
         try:
             TypeAdapter(self.description_type).validate_python(updated, strict=True)
         except ValidationError:
             raise AIError(502, "AI returned an invalid section change that exceeds size limits.") from None
-        return self.proposal(arguments.model_dump(), context, arguments.replacement_section)
+        # Send the exact editor text so Accept/Append retain their stale-edit checks.
+        return self.proposal({**arguments.model_dump(), "section": section}, context, arguments.replacement_section)
+
+    @staticmethod
+    def resolve_section(description: str, requested: str) -> str:
+        original = requested
+        requested = requested.strip()
+        if requested and "\n" not in requested and re.match(r"^#{1,6}\s+\S", requested):
+            headings = []
+            offset = 0
+            fence = None
+            for line in description.splitlines(keepends=True):
+                stripped = line.strip()
+                marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+                if marker:
+                    token = marker.group(1)
+                    if fence is None:
+                        fence = token
+                    elif token[0] == fence[0] and len(token) >= len(fence) and stripped == token:
+                        fence = None
+                elif fence is None:
+                    heading = re.match(r"^ {0,3}(#{1,6})[ \t]+\S", line)
+                    if heading:
+                        headings.append((offset, len(heading.group(1)), stripped))
+                offset += len(line)
+            matches = [i for i, (_, _, title) in enumerate(headings) if title == requested]
+            if len(matches) == 1:
+                index = matches[0]
+                start, level, _ = headings[index]
+                end = next((pos for pos, depth, _ in headings[index + 1:] if depth <= level), len(description))
+                section = description[start:end].rstrip("\r\n")
+                if description.find(section) == description.rfind(section):
+                    return section
+        elif requested:
+            start = description.find(original)
+            if start >= 0 and start == description.rfind(original):
+                return original
+            if start < 0:
+                # Tolerate copied whitespace, never changed words or fuzzy guesses.
+                pattern = re.compile(r"\s+".join(re.escape(word) for word in requested.split()))
+                match = pattern.search(description)
+                if match and not pattern.search(description, match.start() + 1):
+                    return match.group()
+        raise AIError(422, "The section to update is missing or ambiguous. Include its exact heading or a unique passage from the current description.")

@@ -74,7 +74,7 @@ class UpdateEntityFields(PartialUpdate):
 
 
 class PatchFields(AISchema):
-    section: str = Field(min_length=1, max_length=200000, description="Exact original Markdown section copied verbatim from the current description, including its heading and content. Must occur exactly once.")
+    section: str = Field(min_length=1, max_length=200000, description="Exact unique Markdown heading (including # markers) to replace its entire section, or an exact original passage copied from the current description. Must identify one section unambiguously.")
     replacement_section: str = Field(min_length=1, max_length=200000, description="Complete replacement Markdown for that section only, including its heading. Do not repeat other sections.")
 
 
