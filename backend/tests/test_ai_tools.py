@@ -1,0 +1,241 @@
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+# Support discovery from the repository root as well as backend/.
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from ai.exceptions import AIError
+from ai.tools.world import CreateWorldTool, PatchWorldTool, UpdateWorldTool
+from ai.tools.entity import CreateEntityTool, PatchEntityTool, UpdateEntityTool
+from ai.tools.relation import RelationCreationTool, RelationUpdateTool
+
+
+class AIToolsTest(unittest.TestCase):
+    def setUp(self):
+        self.world = {"title": "Moonsea", "genre": "Fantasy", "tags": ["Magic"],
+                      "description": "# Moonsea\n\n## History\nOld story.\n\n## Culture\nMemory bells."}
+        self.entity = {"name": "Keeper", "entity_type": "character", "tags": ["Guide"],
+                       "description": "## History\nOld keeper.\n\n## Role\nProtects books."}
+        self.context = {"world": self.world, "entity": self.entity}
+
+        self.tools = {
+            "create_world": CreateWorldTool(),
+            "patch_world": PatchWorldTool(),
+            "update_world": UpdateWorldTool(),
+            "create_entity": CreateEntityTool(),
+            "patch_entity": PatchEntityTool(),
+            "update_entity": UpdateEntityTool(),
+            "relation_creation": RelationCreationTool(),
+            "relation_update": RelationUpdateTool()
+        }
+
+    def relation_context(self):
+        return {"world": {**self.world, "id": "1"}, "entity": {**self.entity, "id": "10"}, "relation": {
+            "world_id": "1", "entity_id": "10",
+            "entities": [{"id": 20, "name": "Moon Archive", "entity_type": "location"},
+                         {"id": 30, "name": "Rival", "entity_type": "character"}],
+            "relations": [{"key": "existing-5", "relation_id": 5, "other_entity_id": 20,
+                           "relation_type": "guards", "directed": True, "direction": "incoming", "color": "#123abc"}],
+        }}
+
+    def assert_ai_error(self, operation, status=502):
+        with self.assertRaises(AIError) as caught:
+            operation()
+        self.assertEqual(caught.exception.status_code, status)
+        self.assertTrue(str(caught.exception))
+
+    def test_relation_creation_uses_current_entity_and_defaults_without_mutating_context(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        proposal = self.tools["relation_creation"].build_proposal({
+            "other_entity_id": 30, "relation_type": "ally",
+        }, context)
+        self.assertEqual(proposal["target"], "relation")
+        self.assertEqual(proposal["operation"], "create")
+        self.assertEqual(proposal["arguments"], {"other_entity_id": 30, "relation_type": "ally", "directed": False,
+                                                   "direction": "outgoing", "color": "#8d74ff"})
+        self.assertEqual(proposal["base"], {"world_id": "1", "entity_id": "10", "relation": None})
+        self.assertIn("Keeper ↔ Rival", proposal["content"])
+        self.assertEqual(context, before)
+
+    def test_relation_creation_supports_unsaved_entities_and_incoming_direction(self):
+        context = self.relation_context()
+        del context["entity"]["id"]
+        del context["relation"]["entity_id"]
+        context["relation"]["relations"] = []
+        result = self.tools["relation_creation"].build_proposal({
+            "other_entity_id": 20, "relation_type": "home", "directed": True, "direction": "incoming", "color": "#ABCDEF"
+        }, context)
+        self.assertIn("Moon Archive → Keeper", result["content"])
+        self.assertNotIn("entity_id", result["base"])
+
+    def test_relation_creation_rejects_missing_self_unknown_cross_world_and_duplicate_targets(self):
+        context = self.relation_context()
+        for other, status in ((10, 422), (999, 422), (-1, 502), (None, 502), ([], 502),
+                              (9007199254740992, 502), (True, 502), ("30", 502)):
+            with self.subTest(other=other):
+                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": other, "relation_type": "ally"}, context), status)
+        context["relation"]["relations"][0]["relation_type"] = "guard"
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 20, "relation_type": "guard",
+            "directed": True, "direction": "incoming", "color": "#123abc"}, context), 422)
+        
+        # Reject mismatched world context even when the target ID is available.
+        context["relation"]["world_id"] = "2"
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 30, "relation_type": "ally"}, context), 422)
+        
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({}, self.context), 502)
+
+    def test_relation_update_preserves_endpoints_direction_and_omitted_fields(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        result = self.tools["relation_update"].build_proposal({
+            "relation_key": "existing-5", "relation_type": "hosts",
+        }, context)
+        self.assertEqual(result["arguments"], {"relation_key": "existing-5", "relation_type": "hosts"})
+        self.assertEqual(result["base"]["relation"], context["relation"]["relations"][0])
+        self.assertIn("Moon Archive → Keeper", result["content"])
+        self.assertIn("hosts", result["content"])
+        self.assertIn("#123abc", result["content"])
+        self.assertEqual(context, before)
+        result["base"]["relation"]["relation_type"] = "changed externally"
+        self.assertEqual(context, before)
+
+    def test_relation_update_can_revise_an_unsaved_relationship(self):
+        context = self.relation_context()
+        relation = context["relation"]["relations"][0]
+        del relation["relation_id"]
+        relation["key"] = "draft-uuid"
+        result = self.tools["relation_update"].build_proposal({"relation_key": "draft-uuid", "directed": False, "color": "#000000"}, context)
+        self.assertIn("↔", result["content"])
+        self.assertEqual(result["base"]["relation"]["key"], "draft-uuid")
+
+    def test_relation_update_rejects_unknown_removed_and_incomplete_relationships(self):
+        context = self.relation_context()
+        self.assert_ai_error(lambda: self.tools["relation_update"].build_proposal({"relation_key": "missing", "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0]["other_entity_id"] = None
+        self.assert_ai_error(lambda: self.tools["relation_update"].build_proposal({"relation_key": "existing-5", "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0]["other_entity_id"] = 999
+        self.assert_ai_error(lambda: self.tools["relation_update"].build_proposal({"relation_key": "existing-5", "relation_type": "ally"}, context), 422)
+        context["relation"]["relations"][0].update(other_entity_id=20, relation_type="")
+        self.assert_ai_error(lambda: self.tools["relation_update"].build_proposal({"relation_key": "existing-5", "directed": False}, context), 422)
+
+    def test_relation_tools_reject_malformed_arguments(self):
+        context = self.relation_context()
+        for fields in ({"relation_type": ""}, {"relation_type": "x" * 81}, {"relation_type": "two\nlines"},
+                       {"relation_type": 3}, {"color": "red"}, {"color": 123}):
+            for tool, identifier in ((self.tools["relation_creation"], {"other_entity_id": 30, "relation_type": "ally"}),
+                                     (self.tools["relation_update"], {"relation_key": "existing-5"})):
+                with self.subTest(fields=fields, tool=tool.name):
+                    self.assert_ai_error(lambda: tool.build_proposal({**identifier, **fields}, context), 502)
+        for args in ({}, {"relation_key": "existing-5"}, {"relation_key": [], "directed": False}):
+            with self.subTest(args=args):
+                self.assert_ai_error(lambda: self.tools["relation_update"].build_proposal(args, context), 502)
+
+    def test_relation_count_limit_allows_updates_but_not_creation(self):
+        context = self.relation_context()
+        template = context["relation"]["relations"][0]
+        context["relation"]["relations"] = [{**template, "key": f"existing-{i}", "relation_id": i} for i in range(1, 51)]
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 30, "relation_type": "ally"}, context), 422)
+        self.tools["relation_update"].build_proposal({"relation_key": "existing-5", "relation_type": "x" * 5}, context)
+
+    def test_create_entity_bundles_relationships_on_new_entity_not_current_saved_entity(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        result = self.tools["create_entity"].build_proposal({**self.entity, "name": "Newcomer", "relations": [
+            {"other_entity_id": 20, "relation_type": "owns", "directed": True},
+            {"other_entity_id": 10, "relation_type": "ally"},
+        ]}, context)
+        self.assertNotIn("relations", result["arguments"])
+        self.assertEqual(len(result["relationships"]), 2)
+        self.assertIn("Newcomer → Moon Archive", result["content"])
+        self.assertIn("Newcomer ↔ Keeper", result["content"])
+        for child in result["relationships"]:
+            self.assertEqual(child["base"], {"world_id": "1", "relation": None})
+        self.assertEqual(context, before)
+
+    def test_create_entity_requires_relationships_if_targets_exist_but_allows_empty_world(self):
+        context = self.relation_context()
+        for fields in (self.entity, {**self.entity, "relations": []}):
+            self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal(fields, context), 502)
+        
+        context["relation"]["entities"] = []
+        context["relation"]["relations"] = []
+        del context["entity"]["id"]
+        del context["relation"]["entity_id"]
+        
+        result = self.tools["create_entity"].build_proposal({**self.entity, "relations": []}, context)
+        self.assertNotIn("relationships", result)
+
+    def test_create_entity_rejects_invalid_duplicate_or_unavailable_bundled_relationships(self):
+        context = self.relation_context()
+        for relations, status in ((None, 502), ({}, 502), ([{}] * 51, 502),
+            ([{"other_entity_id": 999, "relation_type": "ally"}], 422)):
+            with self.subTest(relations=relations):
+                self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal({**self.entity, "relations": relations}, context), status)
+
+    def test_creation_without_context_is_a_proposal_for_a_new_document(self):
+        for target in ("world", "entity"):
+            args = self.context[target]
+            if target == "entity":
+                args = {**args, "relations": []}
+            result = self.tools[f"create_{target}"].build_proposal(args, {})
+            self.assertIsNone(result["base"])
+            self.assertEqual(result["operation"], "create")
+
+    def test_updates_propose_only_supplied_fields_and_require_current_document(self):
+        before = copy.deepcopy(self.context)
+        for target in ("world", "entity"):
+            result = self.tools[f"update_{target}"].build_proposal({"tags": ["New"]}, self.context)
+            self.assertEqual(result["arguments"], {"tags": ["New"]})
+            self.assertEqual(result["content"], "**Tags:**\nNew")
+            self.assert_ai_error(lambda: self.tools[f"update_{target}"].build_proposal({"tags": ["New"]}, {}), 422)
+        self.assertEqual(self.context, before)
+
+    def test_patches_return_only_replacement_and_leave_original_content_untouched(self):
+        before = copy.deepcopy(self.context)
+        for target, section in (("world", "## History\nOld story."), ("entity", "## History\nOld keeper.")):
+            replacement = "## History\n\n### 起源\n- **Moonstones**\n\n| Date | Event |\n| --- | --- |\n| 1 | Dawn |"
+            result = self.tools[f"patch_{target}"].build_proposal({
+                "section": section, "replacement_section": replacement,
+            }, self.context)
+            self.assertEqual(result["content"], replacement)
+            self.assertEqual(result["base"]["description"], before[target]["description"])
+        self.assertEqual(self.context, before)
+
+    def test_patch_rejects_missing_duplicate_and_empty_sections(self):
+        for target in ("world", "entity"):
+            for section, status in (("does not exist", 422), ("o", 422), ("", 502), (" \n", 422)):
+                with self.subTest(target=target, section=section):
+                    self.assert_ai_error(lambda: self.tools[f"patch_{target}"].build_proposal({"section": section, "replacement_section": "New lore"}, self.context), status)
+
+    def test_patch_can_edit_lore_while_unrelated_form_names_are_blank(self):
+        for target, name in (("world", "title"), ("entity", "name")):
+            context = copy.deepcopy(self.context)
+            context[target][name] = ""
+            context[target]["description"] = "## History\nOld."
+            result = self.tools[f"patch_{target}"].build_proposal({
+                "section": "## History\nOld.", "replacement_section": "## History\nNew.",
+            }, context)
+            self.assertEqual(result["content"], "## History\nNew.")
+            self.assertEqual(result["base"][name], "")
+
+    def test_patch_checks_combined_description_size(self):
+        for target, limit in (("world", 200000), ("entity", 4000)):
+            context = copy.deepcopy(self.context)
+            context[target]["description"] = "a" + "x" * (limit - 1)
+            self.assert_ai_error(lambda: self.tools[f"patch_{target}"].build_proposal({
+                "section": "a", "replacement_section": "ab",
+            }, context))
+
+    def test_all_tools_map_non_object_arguments_to_ai_errors(self):
+        for tool in self.tools.values():
+            for arguments in (None, [], "invalid", 42):
+                with self.subTest(tool=tool.name, arguments=arguments):
+                    self.assert_ai_error(lambda: tool.build_proposal(arguments, self.relation_context()))
+
+if __name__ == '__main__':
+    unittest.main()

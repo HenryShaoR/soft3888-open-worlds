@@ -1,7 +1,10 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, useToast } from "../../Context";
 import NotificationBell from "./NotificationBell";
+import { ChatbotButton, type ChatbotButtonProps } from "../UI/ChatbotButton";
+import { ChatbotContext } from "../../Context/Chatbot";
+import type { AIProposal, ApplyMode } from "../../utils/aiChanges";
 import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
 import { parseSearchParams } from "../../utils/worldSearch";
 import Logo from "../../assets/react.svg";
@@ -38,6 +41,16 @@ export default function MainLayout({
   onCreateWorld,
 }: MainLayoutProps) {
   const location = useLocation();
+  const [chatbot, setChatbot] = useState<{
+    routeKey: string;
+    configuration: ChatbotButtonProps;
+  } | null>(null);
+  const configureChatbot = useCallback((configuration: ChatbotButtonProps | null) => {
+    setChatbot(configuration ? { routeKey: location.key, configuration } : null);
+  }, [location.key]);
+  const chatbotProps: ChatbotButtonProps = chatbot?.routeKey === location.key
+    ? chatbot.configuration
+    : {};
   const searchesCurrentPage = isSearchablePath(location.pathname);
   const locationKey = `${location.pathname}${location.search}`;
   const routeSearchTerm =
@@ -70,6 +83,28 @@ export default function MainLayout({
         : null;
   const isGuest = authUser?.is_guest === true;
   const isAuthenticatedUser = Boolean(user?.userId) && !isGuest;
+
+  const openAIChange = (proposal: AIProposal, mode: ApplyMode) => {
+    if (!isAuthenticatedUser) throw new Error("Log in to apply AI changes.");
+    const context = chatbotProps.context ?? {};
+    const worldId = context.world?.id;
+    const destinations = {
+      create_world: "/worlds/new",
+      create_entity: worldId ? `/worlds/${worldId}/entities/new` : null,
+      patch_world: worldId ? `/worlds/${worldId}/edit` : null,
+      update_world: worldId ? `/worlds/${worldId}/edit` : null,
+      patch_entity: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
+      update_entity: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
+      relation_creation: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
+      relation_update: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
+    };
+    const destination = destinations[proposal.function as keyof typeof destinations];
+    if (!destination) throw new Error("Open or save the relevant world or entity first, then apply this change.");
+    navigate(destination, { state: { aiChange: {
+      proposal: proposal.target !== "relation" && proposal.operation === "create" ? { ...proposal, base: null } : proposal,
+      mode,
+    } } });
+  };
 
   const executeSearch = (queryText: string) => {
     const query = queryText.trim();
@@ -442,8 +477,11 @@ export default function MainLayout({
 
       {/* Main Page Content Body */}
       <main className="w-full">
-        {children ?? <Outlet context={{ user, userId: user?.userId, username: user?.username }} />}
+        <ChatbotContext.Provider value={configureChatbot}>
+          {children ?? <Outlet context={{ user, userId: user?.userId, username: user?.username }} />}
+        </ChatbotContext.Provider>
       </main>
+      <ChatbotButton key={location.key} {...chatbotProps} context={{ ...chatbotProps.context, page: location.pathname }} onApply={openAIChange} />
     </div>
   );
 }

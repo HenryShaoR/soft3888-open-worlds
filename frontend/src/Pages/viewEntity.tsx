@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiMutate } from "../utils/apiCache";
 import {
@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 
 import { useToast } from "../Context";
+import { ChatbotContext } from "../Context/Chatbot";
+import { relationDraftFromApi } from "../utils/aiChanges";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
@@ -39,6 +41,7 @@ import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
 import { WorldCard } from "../Components/World/WorldCard";
 import {
   entityTypeLabel,
+  fetchWorldEntities,
   entityTypeBadgeVariant,
   type ApiEntity,
   type ApiEntityRelation,
@@ -108,6 +111,7 @@ function EntityDetails() {
   // Data states
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
+  const configureChatbot = useContext(ChatbotContext);
   const [canEdit, setCanEdit] = useState(false);
   const [canDelete, setCanDelete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -127,6 +131,9 @@ function EntityDetails() {
   const [relations, setRelations] = useState<ApiEntityRelation[]>([]);
   const [isLoadingRelations, setIsLoadingRelations] = useState(false);
   const [relationsError, setRelationsError] = useState<string | null>(null);
+  const [relationEntities, setRelationEntities] = useState<ApiEntity[]>([]);
+  const [choicesFor, setChoicesFor] = useState<string | null>(null);
+  const [relationsFor, setRelationsFor] = useState<string | null>(null);
 
   // UI Interactive States
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -174,6 +181,35 @@ function EntityDetails() {
 
   const requestKey = `${worldId}/${entityId}/${versionQuery ?? ""}/${refreshTrigger}`;
   const isLoading = loadedFor !== requestKey;
+  useEffect(() => {
+    if (!world || !entity || isLoading || String(world.world_id) !== worldId) return;
+    configureChatbot({ context: {
+      world: { id: String(world.world_id), title: world.name, genre: world.genre,
+        tags: world.tags ?? [], description: world.description ?? "" },
+      entity: { id: String(entity.entity_id), name: entity.name, entity_type: entity.entity_type,
+        tags: entity.tags ?? [], description: entity.description ?? "" },
+      ...(choicesFor === requestKey && relationsFor === requestKey && !relationsError ? { relation: {
+        world_id: String(world.world_id), entity_id: String(entity.entity_id),
+        entities: relationEntities.filter((item) => item.entity_id !== entity.entity_id)
+          .map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })),
+        relations: relations.map((item) => relationDraftFromApi(item, String(entity.entity_id))),
+      } } : {}),
+    } });
+    return () => configureChatbot(null);
+  }, [configureChatbot, world, worldId, entity, isLoading, choicesFor, relationsFor, requestKey, relationsError, relationEntities, relations]);
+
+  useEffect(() => {
+    if (!worldId) return;
+    const controller = new AbortController();
+    fetchWorldEntities(API_URL, worldId, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), versionQuery ?? undefined)
+      .then((entities) => {
+        if (controller.signal.aborted) return;
+        setRelationEntities(entities);
+        setChoicesFor(requestKey);
+      })
+      .catch(() => { /* Document chat remains available if relationship choices cannot load. */ });
+    return () => controller.abort();
+  }, [API_URL, worldId, versionQuery, requestKey]);
   const encodedVersion = versionQuery ? encodeURIComponent(versionQuery) : null;
   const worldVersionPath = encodedVersion
     ? `/worlds/${worldId}?version=${encodedVersion}`
@@ -289,6 +325,7 @@ function EntityDetails() {
         if (ignore) return;
 
         setRelations(data.relations || []);
+        setRelationsFor(requestKey);
       } catch (error) {
         if (ignore) return;
         console.error("Fetch entity relations error:", error);
@@ -304,7 +341,7 @@ function EntityDetails() {
     return () => {
       ignore = true;
     };
-  }, [API_URL, worldId, entityId, versionQuery, refreshTrigger]);
+  }, [API_URL, worldId, entityId, versionQuery, refreshTrigger, requestKey]);
 
   // Share action
   const handleShare = async () => {

@@ -3,7 +3,9 @@ python-dotenv
 redis
 uvicorn[standard]
 psycopg[binary]
-psycopg_pool
+psycopg_pool>=3.2
 Pillow
 python-multipart
 boto3
+google-genai>=1.75,<2
+httpx>=0.28.1,<1

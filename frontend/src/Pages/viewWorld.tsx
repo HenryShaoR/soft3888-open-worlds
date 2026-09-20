@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useContext, useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
+import { ChatbotContext } from "../Context/Chatbot";
 import { Badge } from "../Components/UI/Badge";
 import { Button } from "../Components/UI/Button";
 import { Modal } from "../Components/UI/Modal";
@@ -42,6 +43,7 @@ import { VersionTabHeader } from "../Components/World/VersionTabHeader";
 import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
 import {
   ENTITY_TYPES,
+  fetchWorldEntities,
   entityTypeLabel,
   type ApiEntity,
 } from "../Components/World/entityConstants";
@@ -161,6 +163,7 @@ export default function ViewWorldPage() {
   const [entities, setEntities] = useState<ApiEntity[]>([]);
   const [isLoadingEntities, setIsLoadingEntities] = useState(false);
   const [entitiesError, setEntitiesError] = useState<string | null>(null);
+  const [entityChoicesFor, setEntityChoicesFor] = useState<string | null>(null);
   const [entitySearch, setEntitySearch] = useState("");
   const [selectedEntityType, setSelectedEntityType] = useState<string>("All");
 
@@ -238,6 +241,7 @@ export default function ViewWorldPage() {
   // Fetch the entities of whichever version is being viewed
   useEffect(() => {
     let ignore = false;
+    const controller = new AbortController();
 
     async function loadEntities() {
       if (!worldId) return;
@@ -246,14 +250,11 @@ export default function ViewWorldPage() {
       setEntitiesError(null);
 
       try {
-        const url = versionQuery
-          ? `${API_URL}/worlds/${worldId}/entities?version=${encodeURIComponent(versionQuery)}`
-          : `${API_URL}/worlds/${worldId}/entities`;
-
-        const data = await apiGet<{ entities?: ApiEntity[] }>(url);
+        const choices = await fetchWorldEntities(API_URL, worldId,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), versionQuery ?? undefined);
         if (ignore) return;
-
-        setEntities(data.entities ?? []);
+        setEntities(choices);
+        setEntityChoicesFor(`${worldId}/${versionQuery ?? ""}/${refreshTrigger}`);
       } catch (err) {
         if (ignore) return;
         console.error("Fetch entities error:", err);
@@ -268,6 +269,7 @@ export default function ViewWorldPage() {
 
     return () => {
       ignore = true;
+      controller.abort();
     };
   }, [API_URL, worldId, versionQuery, refreshTrigger]);
 
@@ -307,6 +309,18 @@ export default function ViewWorldPage() {
   // Comes from can_edit on the API, so collaborators get the same controls the
   // creator does, and a removed collaborator loses them.
   const canEditWorld = Boolean(world?.can_edit);
+  const configureChatbot = useContext(ChatbotContext);
+  useEffect(() => {
+    if (!world || String(world.world_id) !== worldId) return;
+    configureChatbot({ context: { world: {
+      id: String(world.world_id), title: world.name, genre: world.genre,
+      tags: world.tags ?? [], description: world.description ?? "",
+    }, ...(entityChoicesFor === `${worldId}/${versionQuery ?? ""}/${refreshTrigger}` && !isLoadingEntities && !entitiesError ? { relation: {
+      world_id: String(world.world_id), entities: entities.map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })), relations: [],
+    } } : {}) } });
+    return () => configureChatbot(null);
+  }, [configureChatbot, world, worldId, entityChoicesFor, versionQuery, refreshTrigger, isLoadingEntities, entitiesError, entities]);
+
 
   // Creator display name
   const creatorDisplayName = useMemo(() => {

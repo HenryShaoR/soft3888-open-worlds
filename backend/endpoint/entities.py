@@ -523,7 +523,7 @@ async def get_entity(request: Request):
                 status_code=403,
                 content={"error": "You are not authorized to access this world"},
             )
-        
+
         for image in cached_result["entity"]["images"]:
             if image.get("s3_key", None) is not None:
                 image["image_url"] = get_presigned_url(image["s3_key"])

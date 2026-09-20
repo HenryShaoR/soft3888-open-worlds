@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { apiMutate } from "../utils/apiCache";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 
 import { useToast, useAuth } from "../Context";
+import { useAIEditor } from "../Context/Chatbot";
+import type { AIDocument } from "../utils/aiChanges";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { FormField } from "../Components/Form/FormField";
@@ -69,6 +71,16 @@ export default function CreateWorldPage() {
   const [s3Key, setS3Key] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [description, setDescription] = useState(DEFAULT_LORE);
+  const aiDocument = useMemo<AIDocument>(() => ({
+    ...(worldId ? { id: worldId } : {}), title: name, genre: category, tags, description,
+  }), [worldId, name, category, tags, description]);
+  const applyAIDocument = useCallback((document: AIDocument) => {
+    setName(document.title ?? "");
+    setCategory(document.genre ?? "");
+    setTags(document.tags);
+    setDescription(document.description);
+  }, []);
+  useAIEditor("world", aiDocument, applyAIDocument, !isLoadingWorld);
   const [isPrivate, setIsPrivate] = useState(false);
   const [newVersionName, setNewVersionName] = useState("");
   const [versionNotes, setVersionNotes] = useState("");
@@ -93,7 +105,7 @@ export default function CreateWorldPage() {
       return originalWorld.creator_username;
     }
     return user?.username ?? (user?.user_id ? `User #${user.user_id}` : "You");
-  }, [isEditMode, originalWorld?.creator_username, user]);
+  }, [isEditMode, originalWorld, user]);
 
   // Load existing world details in Edit Mode
   useEffect(() => {
@@ -727,6 +739,9 @@ export default function CreateWorldPage() {
                         onChange={(e) => setCategory(e.target.value)}
                         className="w-full rounded-xl border border-white/[0.1] bg-[#111520] px-4 py-3.5 text-sm text-[#efedf4] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:ring-2 focus:ring-[#8d74ff]/20 cursor-pointer"
                       >
+                        {!CATEGORIES.includes(category) && (
+                          <option value={category}>{category || "No genre"}</option>
+                        )}
                         {CATEGORIES.map((cat) => (
                           <option key={cat} value={cat} className="bg-[#121620]">
                             {cat}
@@ -756,10 +771,63 @@ export default function CreateWorldPage() {
                 </div>
               </Card>
 
-              {/* Section 2: Cover Art */}
+              {/* Section 2: Guided Rich Markdown Codex */}
+              <Card
+                id="description"
+                title="2. World Lore & Codex"
+                subtitle="Craft rich descriptions using the visual editor below with built-in styling buttons, tables, and lore templates."
+                icon={<BookOpen className="h-5 w-5" />}
+              >
+                <FormField
+                  id="description"
+                  label="Codex Overview & Story Lore"
+                  required
+                  error={errors.description}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setIsTemplateModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 py-1 text-xs font-semibold text-[#cfc2ff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
+                      title="Insert a lore template"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                      <span>Insert Template</span>
+                    </button>
+                  }
+                >
+                  <MarkdownEditor
+                    value={description}
+                    onChange={(newMd) => {
+                      setDescription(newMd);
+                      if (errors.description) {
+                        setErrors((prev) => ({ ...prev, description: "" }));
+                      }
+                    }}
+                    placeholder="Describe the creation myth, key factions, geography, magic rules, or technological tiers..."
+                    minHeight="320px"
+                    className="max-h-screen"
+                  />
+                </FormField>
+
+                <TemplateSelectorModal
+                  isOpen={isTemplateModalOpen}
+                  onClose={() => setIsTemplateModalOpen(false)}
+                  onSelectTemplate={(templateContent, mode) => {
+                    if (mode === "replace") {
+                      setDescription(templateContent);
+                    } else {
+                      setDescription((prev) =>
+                        prev.trim() ? `${prev}\n\n${templateContent}` : templateContent
+                      );
+                    }
+                  }}
+                />
+              </Card>
+
+              {/* Section 3: Cover Art */}
               <Card
                 id="cover"
-                title="2. Cover Banner & Visual Aesthetic"
+                title="3. Cover Banner & Visual Aesthetic"
                 subtitle="Upload your custom cover image with drag and drop, or pick a curated atmospheric theme banner."
                 icon={<ImageIcon className="h-5 w-5" />}
               >
@@ -834,57 +902,6 @@ export default function CreateWorldPage() {
                 </div>
               </Card>
 
-              {/* Section 3: Guided Rich Markdown Codex */}
-              <Card
-                id="description"
-                title="3. World Lore & Codex"
-                subtitle="Craft rich descriptions using the visual editor below with built-in styling buttons, tables, and lore templates."
-                icon={<BookOpen className="h-5 w-5" />}
-              >
-                <FormField
-                  id="description"
-                  label="Codex Overview & Story Lore"
-                  required
-                  error={errors.description}
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => setIsTemplateModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 py-1 text-xs font-semibold text-[#cfc2ff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
-                      title="Insert a lore template"
-                    >
-                      <BookOpen className="h-3.5 w-3.5 text-[#b6a0ff]" />
-                      <span>Insert Template</span>
-                    </button>
-                  }
-                >
-                  <MarkdownEditor
-                    value={description}
-                    onChange={(newMd) => {
-                      setDescription(newMd);
-                      if (errors.description) {
-                        setErrors((prev) => ({ ...prev, description: "" }));
-                      }
-                    }}
-                    placeholder="Describe the creation myth, key factions, geography, magic rules, or technological tiers..."
-                    minHeight="320px"
-                  />
-                </FormField>
-
-                <TemplateSelectorModal
-                  isOpen={isTemplateModalOpen}
-                  onClose={() => setIsTemplateModalOpen(false)}
-                  onSelectTemplate={(templateContent, mode) => {
-                    if (mode === "replace") {
-                      setDescription(templateContent);
-                    } else {
-                      setDescription((prev) =>
-                        prev.trim() ? `${prev}\n\n${templateContent}` : templateContent
-                      );
-                    }
-                  }}
-                />
-              </Card>
 
               {/* Section 4: Privacy & Permissions */}
               <Card

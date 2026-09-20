@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { apiMutate } from "../utils/apiCache";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 
 import { useToast } from "../Context";
+import { useAIEditor } from "../Context/Chatbot";
+import { relationDraftFromApi, type AIDocument, type AIRelationContext, type AIRelationDraft } from "../utils/aiChanges";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { ColorPicker } from "../Components/World/ColorPicker";
@@ -33,6 +35,7 @@ import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionControlCard } from "../Components/World/VersionControlCard";
 import {
   ENTITY_TYPES,
+  fetchWorldEntities,
   MAX_ENTITY_IMAGES,
   MAX_ENTITY_TYPE_LENGTH,
   entityTypeLabel,
@@ -95,15 +98,7 @@ const RELATION_TYPE_TEMPLATES: Record<string, string[]> = {
   "concept:concept": ["related to", "opposes", "contains", "evolved from", "balances"],
 };
 
-interface RelationDraft {
-  key: string;
-  relation_id?: number;
-  other_entity_id: number | null;
-  relation_type: string;
-  directed: boolean;
-  direction: "outgoing" | "incoming";
-  color: string;
-}
+type RelationDraft = AIRelationDraft;
 
 function relationDraftKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `relation-${Date.now()}-${Math.random()}`;
@@ -137,6 +132,7 @@ export default function CreateEntityPage() {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [worldTypes, setWorldTypes] = useState<string[]>([]);
   const [availableEntities, setAvailableEntities] = useState<ApiEntity[]>([]);
+  const [choicesLoadedFor, setChoicesLoadedFor] = useState<string | null>(null);
   const [relations, setRelations] = useState<RelationDraft[]>([]);
   const [originalRelations, setOriginalRelations] = useState<RelationDraft[]>([]);
   const [openRelationTemplates, setOpenRelationTemplates] = useState<string | null>(null);
@@ -163,6 +159,35 @@ export default function CreateEntityPage() {
     isEditMode &&
     (loadedEntityId !== (entityId ?? null) ||
       loadedRelationsEntityId !== (entityId ?? null));
+
+  const aiDocument = useMemo<AIDocument>(() => ({
+    ...(entityId ? { id: entityId } : {}), name,
+    entity_type: isCustomOpen ? customType : entityType, tags, description,
+  }), [entityId, name, isCustomOpen, customType, entityType, tags, description]);
+  const aiWorld = useMemo<AIDocument | undefined>(() => world ? ({
+    id: String(world.world_id), title: world.name, genre: world.genre,
+    tags: world.tags ?? [], description: world.description ?? "",
+  }) : undefined, [world]);
+  const applyAIDocument = useCallback((document: AIDocument) => {
+    setName(document.name ?? "");
+    const type = normaliseEntityType(document.entity_type ?? "character");
+    if (PRESET_ENTITY_TYPE_SET.has(type)) {
+      setEntityType(type);
+      setIsCustomOpen(false);
+    } else {
+      setCustomType(document.entity_type ?? "");
+      setIsCustomOpen(true);
+    }
+    setTags(document.tags);
+    setDescription(document.description);
+  }, []);
+  const aiRelations = useMemo<AIRelationContext | undefined>(() => worldId && choicesLoadedFor === worldId && !isLoadingEntity ? ({
+    world_id: worldId, ...(entityId ? { entity_id: entityId } : {}),
+    entities: availableEntities.filter((item) => String(item.entity_id) !== entityId)
+      .map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })),
+    relations,
+  }) : undefined, [worldId, entityId, choicesLoadedFor, isLoadingEntity, availableEntities, relations]);
+  useAIEditor("entity", aiDocument, applyAIDocument, Boolean(world?.can_edit) && !isLoadingEntity && !isSaving, aiWorld, aiRelations, setRelations);
 
   // Fetch host world info to display realm context and current version
   useEffect(() => {
@@ -194,13 +219,13 @@ export default function CreateEntityPage() {
   useEffect(() => {
     let ignore = false;
     if (!worldId) return;
+    const controller = new AbortController();
 
-    fetch(`${API_URL}/worlds/${worldId}/entities?limit=200`, { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data) => {
+    fetchWorldEntities(API_URL, worldId, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]))
+      .then((entities) => {
         if (ignore) return;
-        const entities = (data.entities as ApiEntity[]) ?? [];
         setAvailableEntities(entities);
+        setChoicesLoadedFor(worldId);
         const used = entities.map((e) => e.entity_type);
         setWorldTypes(
           Array.from(new Set(used)).filter(
@@ -209,13 +234,14 @@ export default function CreateEntityPage() {
         );
       })
       .catch(() => {
-        // quiet failure
+        if (!ignore) showToast("Could not load relationship choices. Reload the page to try again.", "error");
       });
 
     return () => {
       ignore = true;
+      controller.abort();
     };
-  }, [API_URL, worldId]);
+  }, [API_URL, worldId, showToast]);
 
   const typeOptions = useMemo(
     () => [...ENTITY_TYPES, ...worldTypes] as string[],
@@ -291,19 +317,7 @@ export default function CreateEntityPage() {
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => {
         if (ignore) return;
-        const drafts = ((data.relations as ApiEntityRelation[]) ?? []).map((relation) => ({
-          key: `existing-${relation.relation_id}`,
-          relation_id: relation.relation_id,
-          other_entity_id:
-            relation.entity_1 === Number(entityId) ? relation.entity_2 : relation.entity_1,
-          relation_type: relation.relation_type,
-          directed: relation.directed,
-          direction:
-            relation.entity_1 === Number(entityId)
-              ? ("outgoing" as const)
-              : ("incoming" as const),
-          color: `#${relation.color.toString(16).padStart(6, "0")}`,
-        }));
+        const drafts = ((data.relations as ApiEntityRelation[]) ?? []).map((relation) => relationDraftFromApi(relation, entityId));
         setRelations(drafts);
         setOriginalRelations(drafts);
       })
@@ -956,11 +970,41 @@ export default function CreateEntityPage() {
               </Card>
 
               {/* ------------------------------------------------------------- */}
-              {/* SECTION 2: Visual Imagery & Gallery                           */}
+              {/* SECTION 2: Codex Lore & Detailed Narrative                    */}
+              {/* ------------------------------------------------------------- */}
+              <Card
+                id="lore"
+                title="2. Codex Lore & Narrative"
+                subtitle="Write background history, stats, physical features, or secrets using rich markdown."
+                icon={<Sparkles className="h-5 w-5" />}
+              >
+                <FormField
+                  id="description"
+                  label="Description & Narrative Lore"
+                  counter={{ current: description.length, max: DESCRIPTION_MAX }}
+                  error={errors.description}
+                >
+                  <MarkdownEditor
+                    value={description}
+                    onChange={(newMd) => {
+                      setDescription(newMd);
+                      if (errors.description) {
+                        setErrors((prev) => ({ ...prev, description: "" }));
+                      }
+                    }}
+                    placeholder="Describe origins, powers, location features, faction alignments, or key lore moments..."
+                    minHeight="320px"
+                    className="max-h-screen"
+                  />
+                </FormField>
+              </Card>
+
+              {/* ------------------------------------------------------------- */}
+              {/* SECTION 3: Visual Imagery & Gallery                           */}
               {/* ------------------------------------------------------------- */}
               <Card
                 id="imagery"
-                title="2. Visual Imagery & Gallery"
+                title="3. Visual Imagery & Gallery"
                 subtitle={`Attach concept art, portraits, maps, or sketches (up to ${MAX_ENTITY_IMAGES}).`}
                 icon={<ImageIcon className="h-5 w-5" />}
                 action={
@@ -1106,35 +1150,7 @@ export default function CreateEntityPage() {
               </Card>
 
               {/* ------------------------------------------------------------- */}
-              {/* SECTION 3: Codex Lore & Detailed Narrative                    */}
-              {/* ------------------------------------------------------------- */}
-              <Card
-                id="lore"
-                title="3. Codex Lore & Narrative"
-                subtitle="Write background history, stats, physical features, or secrets using rich markdown."
-                icon={<Sparkles className="h-5 w-5" />}
-              >
-                <FormField
-                  id="description"
-                  label="Description & Narrative Lore"
-                  counter={{ current: description.length, max: DESCRIPTION_MAX }}
-                  error={errors.description}
-                >
-                  <MarkdownEditor
-                    value={description}
-                    onChange={(newMd) => {
-                      setDescription(newMd);
-                      if (errors.description) {
-                        setErrors((prev) => ({ ...prev, description: "" }));
-                      }
-                    }}
-                    placeholder="Describe origins, powers, location features, faction alignments, or key lore moments..."
-                    minHeight="320px"
-                  />
-                </FormField>
-              </Card>
 
-              {/* ------------------------------------------------------------- */}
               {/* SECTION 4: Entity Relations                                  */}
               {/* ------------------------------------------------------------- */}
               <Card
