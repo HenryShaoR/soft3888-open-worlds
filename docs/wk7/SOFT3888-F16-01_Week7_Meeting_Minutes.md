@@ -232,11 +232,11 @@ NA
 
 - Prepared the Week 7 meeting record using the previous minutes' structure and the confirmed meeting information.
 - Consolidated the 15 September client feedback and added GitHub PR/Issue references, distinguishing merged features from work awaiting review or further development.
-- Left other members' individual progress reports for them to complete.
+
 
 **Blockers to Progress/Issues**
 
-- Detailed out-tutorial notes were unavailable; the coordination summary is explicitly identified as reconstructed from the available project information.
+
 
 
 ## Xieyu Huang (540313453)
