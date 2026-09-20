@@ -237,18 +237,18 @@ NA
 
 
 
-Xieyu Huang (540313453)
+## Xieyu Huang (540313453)
 
-Goals
+**Goals**
 
 - Maintain and improve the features I previously worked on.
 - Help prepare for the project presentation.
 
-Progress Made
+**Progress Made**
 
 - Performed routine maintenance and minor fixes on existing features.
 - Checked and prepared the presentation content.
 
-Blockers to Progress/Issues
+**Blockers to Progress/Issues**
 
 - No major blockers this week.
