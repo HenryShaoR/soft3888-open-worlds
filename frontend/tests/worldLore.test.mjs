@@ -10,12 +10,12 @@ test("recognizes the untouched template despite editor-added blank lines", () =>
 
 test("protects edited template content and Markdown structure", () => {
   for (const edited of [
-    DEFAULT_LORE.replace("Twin suns", "Three moons"),
-    DEFAULT_LORE.replace("## Overview", "## History"),
-    DEFAULT_LORE.replace("- **Dominant Power**", "  - **Dominant Power**"),
-    DEFAULT_LORE.replace("## Overview", "## Overview "),
+    DEFAULT_LORE.replace("twin moons", "three suns"),
+    DEFAULT_LORE.replace("## Overview & Concept", "## History"),
+    DEFAULT_LORE.replace("* **The Core Lands**", "  * **The Core Lands**"),
+    DEFAULT_LORE.replace("## Overview & Concept", "## Overview & Concept "),
     DEFAULT_LORE + "\nMy new lore.",
-    DEFAULT_LORE.replace("## Overview\n", ""),
+    DEFAULT_LORE.replace("## Overview & Concept\n", ""),
   ]) {
     assert.equal(isDefaultLore(edited), false);
   }

@@ -21,6 +21,4 @@ export interface AuthContextType {
   refreshUser: () => Promise<User | null>;
 }
 
-export const USER_STORAGE_KEY = "openworld_user";
-
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

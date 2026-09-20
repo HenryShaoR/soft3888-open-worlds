@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from "react";
 import { invalidateApiCache } from "../../utils/apiCache";
 import {
   AuthContext,
-  USER_STORAGE_KEY,
   type User,
 } from "./authContextInstance";
 
@@ -11,36 +10,17 @@ export type { User, AuthContextType } from "./authContextInstance";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Synchronous initialization from localStorage for instant rendering without UI flicker
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const saved = localStorage.getItem(USER_STORAGE_KEY);
-      return saved ? (JSON.parse(saved) as User) : null;
-    } catch {
-      return null;
-    }
-  });
-
+  const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const setUserSession = useCallback((userData: User) => {
     invalidateApiCache();
     setUser(userData);
-    try {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
-    } catch (e) {
-      console.error("Failed to write user to localStorage:", e);
-    }
   }, []);
 
   const clearUserSession = useCallback(() => {
     invalidateApiCache();
     setUser(null);
-    try {
-      localStorage.removeItem(USER_STORAGE_KEY);
-    } catch (e) {
-      console.error("Failed to remove user from localStorage:", e);
-    }
   }, []);
 
   const refreshUser = useCallback(async (): Promise<User | null> => {
@@ -111,26 +91,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     checkSession();
 
-    // Sync auth state across browser tabs in real time
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === USER_STORAGE_KEY) {
-        if (e.newValue) {
-          try {
-            setUser(JSON.parse(e.newValue));
-          } catch {
-            setUser(null);
-          }
-        } else {
-          setUser(null);
-        }
-      }
-    };
-
-    window.addEventListener("storage", handleStorageChange);
-
     return () => {
       isMounted = false;
-      window.removeEventListener("storage", handleStorageChange);
     };
   }, [setUserSession, clearUserSession]);
 
