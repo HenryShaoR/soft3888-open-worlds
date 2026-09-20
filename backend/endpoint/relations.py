@@ -529,39 +529,62 @@ async def list_relations(request: Request):
             if version is None:
                 return {"relations": [], "version": None}
 
-            cursor.execute(
-                """
-                SELECT er.relation_id,
-                       er.world_id,
-                       er.entity_1,
-                       er.entity_2,
-                       er.created_at,
-                       er.updated_at,
-                       erb.version AS blob_version,
-                       erb.relation_type,
-                       erb.directed,
-                       erb.color,
-                       erb.is_active
-                FROM entities_relations er
-                JOIN LATERAL (
-                    SELECT rb.version,
-                           rb.relation_type,
-                           rb.directed,
-                           rb.color,
-                           rb.is_active
-                    FROM entities_relations_blobs rb
-                    WHERE rb.relation_id = er.relation_id
-                      AND rb.version <= %s
-                    ORDER BY rb.version DESC
-                    LIMIT 1
-                ) erb ON TRUE
-                WHERE er.world_id = %s
-                  AND (%s::BIGINT IS NULL OR er.entity_1 = %s OR er.entity_2 = %s)
-                  AND erb.is_active
-                ORDER BY er.relation_id;
-                """,
-                (version, world_id, entity_id, entity_id, entity_id),
-            )
+            if requested_version is None:
+                cursor.execute(
+                    """
+                    SELECT lr.relation_id,
+                           lr.world_id,
+                           lr.entity_1,
+                           lr.entity_2,
+                           lr.created_at,
+                           lr.updated_at,
+                           lr.blob_version,
+                           lr.relation_type,
+                           lr.directed,
+                           lr.color,
+                           lr.is_active
+                    FROM latest_relations lr
+                    WHERE lr.world_id = %s
+                      AND (%s::BIGINT IS NULL OR lr.entity_1 = %s OR lr.entity_2 = %s)
+                      AND lr.is_active
+                    ORDER BY lr.relation_id;
+                    """,
+                    (world_id, entity_id, entity_id, entity_id),
+                )
+            else:
+                cursor.execute(
+                    """
+                    SELECT er.relation_id,
+                           er.world_id,
+                           er.entity_1,
+                           er.entity_2,
+                           er.created_at,
+                           er.updated_at,
+                           erb.version AS blob_version,
+                           erb.relation_type,
+                           erb.directed,
+                           erb.color,
+                           erb.is_active
+                    FROM entities_relations er
+                    JOIN LATERAL (
+                        SELECT rb.version,
+                               rb.relation_type,
+                               rb.directed,
+                               rb.color,
+                               rb.is_active
+                        FROM entities_relations_blobs rb
+                        WHERE rb.relation_id = er.relation_id
+                          AND rb.version <= %s
+                        ORDER BY rb.version DESC
+                        LIMIT 1
+                    ) erb ON TRUE
+                    WHERE er.world_id = %s
+                      AND (%s::BIGINT IS NULL OR er.entity_1 = %s OR er.entity_2 = %s)
+                      AND erb.is_active
+                    ORDER BY er.relation_id;
+                    """,
+                    (version, world_id, entity_id, entity_id, entity_id),
+                )
             relation_rows = cursor.fetchall()
 
     return {"relations": relation_rows, "version": version}
@@ -868,21 +891,12 @@ async def create_relation(request: Request):
             cursor.execute(
                 """
                 SELECT COUNT(*) AS active_count
-                FROM entities e
-                JOIN LATERAL (
-                    SELECT eb.is_active
-                    FROM entities_blobs eb
-                    WHERE eb.entity_id = e.entity_id
-                      AND eb.version <= %s
-                    ORDER BY eb.version DESC
-                    LIMIT 1
-                ) latest ON TRUE
-                WHERE e.world_id = %s
-                  AND e.entity_id IN (%s, %s)
-                  AND latest.is_active;
+                FROM latest_entities le
+                WHERE le.world_id = %s
+                  AND le.entity_id IN (%s, %s)
+                  AND le.is_active;
                 """,
                 (
-                    version,
                     world_id,
                     relation["entity_1"],
                     relation["entity_2"],

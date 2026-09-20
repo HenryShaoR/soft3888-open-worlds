@@ -23,6 +23,9 @@ class AccessControlSchemaTest(unittest.TestCase):
     def test_latest_entities_view_defined(self):
         self.assertIn("VIEW latest_entities", self.schema_sql)
 
+    def test_latest_relations_view_defined(self):
+        self.assertIn("VIEW latest_relations", self.schema_sql)
+
     # ------------------------------------------------------------------
     # Unified access-control functions
     # ------------------------------------------------------------------

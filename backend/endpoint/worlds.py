@@ -1657,28 +1657,19 @@ async def revert_world_version(request: Request):
                        l_eb.is_active AS l_is_active,
                        l_eb.version AS l_blob_version
 
-                FROM entities e
+                FROM latest_entities le
                 LEFT JOIN LATERAL (
                     SELECT eb.name, eb.description, eb.tags, eb.entity_type,
                            eb.glyph_shape, eb.glyph_color, eb.is_active, eb.version
                     FROM entities_blobs eb
-                    WHERE eb.entity_id = e.entity_id
+                    WHERE eb.entity_id = le.entity_id
                       AND eb.version <= %s
                     ORDER BY eb.version DESC
                     LIMIT 1
                 ) h_eb ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT eb.name, eb.description, eb.tags, eb.entity_type,
-                           eb.glyph_shape, eb.glyph_color, eb.is_active, eb.version
-                    FROM entities_blobs eb
-                    WHERE eb.entity_id = e.entity_id
-                      AND eb.version <= %s
-                    ORDER BY eb.version DESC
-                    LIMIT 1
-                ) l_eb ON TRUE
-                WHERE e.world_id = %s;
+                WHERE le.world_id = %s;
                 """,
-                (target_ver_id, latest_version_row["version"], world_id),
+                (target_ver_id, world_id),
             )
             entities_diff = cursor.fetchall() or []
 
@@ -1760,38 +1751,30 @@ async def revert_world_version(request: Request):
             # 3. Relations Diff & Reversion
             cursor.execute(
                 """
-                SELECT er.relation_id,
+                SELECT lr.relation_id,
                        h_rb.relation_type AS h_relation_type,
                        h_rb.directed AS h_directed,
                        h_rb.color AS h_color,
                        h_rb.is_active AS h_is_active,
                        h_rb.version AS h_version,
 
-                       l_rb.relation_type AS l_relation_type,
-                       l_rb.directed AS l_directed,
-                       l_rb.color AS l_color,
-                       l_rb.is_active AS l_is_active,
-                       l_rb.version AS l_version
-                FROM entities_relations er
+                       lr.relation_type AS l_relation_type,
+                       lr.directed AS l_directed,
+                       lr.color AS l_color,
+                       lr.is_active AS l_is_active,
+                       lr.blob_version AS l_version
+                FROM latest_relations lr
                 LEFT JOIN LATERAL (
                     SELECT rb.relation_type, rb.directed, rb.color, rb.is_active, rb.version
                     FROM entities_relations_blobs rb
-                    WHERE rb.relation_id = er.relation_id
+                    WHERE rb.relation_id = lr.relation_id
                       AND rb.version <= %s
                     ORDER BY rb.version DESC
                     LIMIT 1
                 ) h_rb ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT rb.relation_type, rb.directed, rb.color, rb.is_active, rb.version
-                    FROM entities_relations_blobs rb
-                    WHERE rb.relation_id = er.relation_id
-                      AND rb.version <= %s
-                    ORDER BY rb.version DESC
-                    LIMIT 1
-                ) l_rb ON TRUE
-                WHERE er.world_id = %s;
+                WHERE lr.world_id = %s;
                 """,
-                (target_ver_id, latest_version_row["version"], world_id),
+                (target_ver_id, world_id),
             )
             relations_diff = cursor.fetchall() or []
 
