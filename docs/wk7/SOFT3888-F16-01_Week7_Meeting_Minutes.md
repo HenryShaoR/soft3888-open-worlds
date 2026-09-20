@@ -67,11 +67,11 @@ The following progress is supported by repository history and live PR/Issue stat
 
 ### Main Discussions
 
-The group presented the project and demonstrated the platform during the on-campus tutorial. Specific questions or tutor comments were not recorded in the supplied information.
+The group presented the project and demonstrated the platform during the on-campus tutorial. 
 
 ### Key Takeaways
 
-The group presentation and demonstration were completed. No additional tutorial-specific decisions are asserted in this record.
+The group presentation and demonstration were completed. 
 
 ### What Happened
 
@@ -105,11 +105,10 @@ No additional named task allocation was recorded for this tutorial. Outstanding 
 
 ### Key Takeaways
 
-The reconstructed summary focuses on demonstration preparation and distinguishing integrated functionality from ongoing AI work. It does not establish new task assignments or completed acceptance testing.
-
+The reconstructed summary focuses on demonstration preparation and distinguishing integrated functionality from ongoing AI work. 
 ### What Happened
 
-A group meeting took place on 15 September. Detailed rehearsal outcomes and individual contributions to that meeting were not recorded in the supplied information.
+A group meeting took place on 15 September. 
 
 ### What's Next
 
