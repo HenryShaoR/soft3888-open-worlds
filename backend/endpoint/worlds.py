@@ -1642,7 +1642,7 @@ async def revert_world_version(request: Request):
             # 2. Entities Diff & Reversion
             cursor.execute(
                 """
-                SELECT e.entity_id,
+                SELECT le.entity_id,
                        h_eb.name AS h_name,
                        h_eb.description AS h_description,
                        h_eb.tags AS h_tags,
@@ -1652,14 +1652,14 @@ async def revert_world_version(request: Request):
                        h_eb.is_active AS h_is_active,
                        h_eb.version AS h_blob_version,
 
-                       l_eb.name AS l_name,
-                       l_eb.description AS l_description,
-                       l_eb.tags AS l_tags,
-                       l_eb.entity_type AS l_entity_type,
-                       l_eb.glyph_shape AS l_glyph_shape,
-                       l_eb.glyph_color AS l_glyph_color,
-                       l_eb.is_active AS l_is_active,
-                       l_eb.version AS l_blob_version
+                       le.name AS l_name,
+                       le.description AS l_description,
+                       le.tags AS l_tags,
+                       le.entity_type AS l_entity_type,
+                       le.glyph_shape AS l_glyph_shape,
+                       le.glyph_color AS l_glyph_color,
+                       le.is_active AS l_is_active,
+                       le.blob_version AS l_blob_version
 
                 FROM latest_entities le
                 LEFT JOIN LATERAL (
