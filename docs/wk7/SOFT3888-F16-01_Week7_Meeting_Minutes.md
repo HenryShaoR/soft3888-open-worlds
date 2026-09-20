@@ -49,7 +49,6 @@ The following progress is supported by repository history and live PR/Issue stat
 - **Progress:** three feature PRs were merged during Week 7, and the group completed the presentation and demonstration on 18 September. The client expressed satisfaction at the 15 September meeting; this does not establish formal acceptance of every requirement.
 - **Integration blockers:** PR #153 has conflicts in `createEntity.tsx`, `createWorld.tsx` and `viewWorld.tsx`, alongside a change-requested review. PR #161 is awaiting approval.
 - **Client follow-up:** Frank requested one or two original AI-generated public worlds for a subsequent demo. A named delivery owner was not recorded. Completion of those specific examples is not established by confirmation that the group presentation/demo took place. Image generation remains an optional extension.
-- **Documentation reminder:** other members will add their own individual updates. This record contains only Xiang Li's individual section.
 
 ## In-Tutorial Meeting
 
