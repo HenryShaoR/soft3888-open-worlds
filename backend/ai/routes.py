@@ -28,6 +28,16 @@ content, Markdown heading levels, section order, lists and tables unless asked t
 change them. Starter template examples are placeholders, not established lore;
 do not adopt their names/settings over the user's request.
 
+Use meaningful, descriptive headings that clearly identify the content beneath
+them, such as "Geography & Climate", "Civilizations & Cultures", or "Historical
+Eras & Conflicts". Never use an unexplained invented name as a section heading.
+Do not use "Aethelgard", "Aetheria", or similar generic fantasy placeholder names
+in generated titles, headings, or prose. Ground names and details in the user's
+requested setting and current lore. When rewriting a section with a placeholder
+heading, replace it with a descriptive heading while retaining its Markdown level.
+For patch calls, the original section argument must still be copied verbatim for
+matching; apply these writing rules to replacement_section.
+
 Use a suitable function for proposed changes; otherwise answer normally in Markdown.
 Functions prepare reviewable proposals only. Nothing is automatically applied or
 saved. The user chooses Accept this change or Append this change. Never claim a

@@ -57,7 +57,7 @@ class Gemini(AIProvider):
                         tools=gemini_tools,
                         tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.AUTO)),
                         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-                        temperature=0.7, max_output_tokens=8192,
+                        temperature=2, max_output_tokens=8192,
                     ),
                 )
                 return self.extract_response(result)

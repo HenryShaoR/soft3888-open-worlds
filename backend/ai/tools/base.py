@@ -89,8 +89,11 @@ class PatchDocumentTool(DocumentTool[PatchFields]):
     argument_error = "AI returned an invalid section change."
     system_prompt_guidance = """For patches, copy section verbatim from the current description,
 including its heading and content. It must occur exactly once; ask for clarification
-if missing or ambiguous. Return only replacement_section, preserving the heading
-unless asked to rename it. Do not recap the setting or repeat other sections."""
+if missing or ambiguous. Return only replacement_section, preserving meaningful
+headings unless asked to rename them. Replace placeholder or unexplained invented
+headings with descriptive headings in replacement_section, retaining their Markdown
+levels; never alter the original section argument. Do not recap the setting or
+repeat other sections."""
 
     def execute(self, arguments: PatchFields, context: AIContext) -> dict:
         base = getattr(context, self.target)
