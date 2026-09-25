@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import unittest
+from unittest.mock import patch
 from PIL import Image
 
 TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -18,6 +19,40 @@ from utils.images import (
 
 
 class ImageProcessingTestCase(unittest.TestCase):
+    def test_raw_base64_is_recognized_and_decoded_without_a_data_url(self):
+        raw = self._create_sample_image(10, 10)
+        encoded = base64.b64encode(raw).decode("ascii")
+        self.assertTrue(is_base64_image(encoded))
+        self.assertEqual(decode_image_bytes("  " + encoded + "  "), raw)
+        self.assertFalse(is_base64_image("not base64!"))
+        self.assertFalse(is_base64_image(""))
+
+    def test_invalid_base64_and_unsupported_input_types_fail_clearly(self):
+        with self.assertRaisesRegex(ValueError, "decode base64"):
+            decode_image_bytes("a")
+        for value in (None, 42, []):
+            with self.subTest(value=value), self.assertRaises(TypeError):
+                decode_image_bytes(value)
+
+    def test_size_limit_is_checked_before_decoding_an_image(self):
+        with patch.dict(process_and_compress_image.__globals__, MAX_FILE_SIZE_BYTES=4), \
+                self.assertRaisesRegex(ValueError, "maximum size"):
+            process_and_compress_image(b"12345")
+
+    def test_transparency_is_preserved_in_webp(self):
+        for mode in ("RGBA", "LA", "P"):
+            with self.subTest(mode=mode):
+                image = Image.new(mode, (10, 10), 0)
+                if mode == "P":
+                    image.info["transparency"] = 0
+                source = io.BytesIO()
+                image.save(source, format="PNG")
+                compressed, width, height = process_and_compress_image(source.getvalue())
+                with Image.open(io.BytesIO(compressed)) as result:
+                    self.assertEqual(result.format, "WEBP")
+                    self.assertEqual(result.getpixel((0, 0))[3], 0)
+                self.assertEqual((width, height), (10, 10))
+
     def _create_sample_image(self, width=800, height=600, color="blue", format="JPEG"):
         img = Image.new("RGB", (width, height), color=color)
         buf = io.BytesIO()

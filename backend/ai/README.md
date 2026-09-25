@@ -4,6 +4,13 @@
 `response` or reviewable `proposals`. Tools never save changes. The existing
 Accept/Append workflow and function names remain unchanged.
 
+`relation_creation` accepts a `relations` array, allowing multiple relationships
+in a single function call. Each entry becomes a separate reviewable proposal with
+its own Accept/Append actions. Older single-relationship arguments remain valid.
+The batch must contain unique relationships using valid same-world targets and fit within the entity's
+50-relationship limit; labels remain limited to five letters. New entity drafts
+continue to bundle multiple relationships in `create_entity.relations`.
+
 ## Responsibilities
 
 - `schemas.py`: strict Pydantic models for requests, nested world/entity/relationship

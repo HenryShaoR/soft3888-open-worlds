@@ -1,6 +1,6 @@
-.PHONY: all frontend backend redis logs test test-backend lint build clean
+.PHONY: all frontend backend redis logs test test-backend test-report lint build clean
 
-BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
+BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*' ! -path 'backend/tests/reports/*')
 
 all: backend frontend
 
@@ -35,6 +35,13 @@ test-backend:
 	fi
 
 test: lint build test-backend
+
+test-report:
+	@if [ -f "./backend/.venv/bin/python" ]; then \
+		./backend/.venv/bin/python backend/tests/generate_report.py; \
+	else \
+		python3 backend/tests/generate_report.py; \
+	fi
 
 clean:
 	rm -f .npm-installed .backend-built

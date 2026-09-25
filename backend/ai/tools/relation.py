@@ -2,7 +2,7 @@
 
 from .base import AITool
 from ..exceptions import AIError
-from ..schemas import AIContext, RelationCreationArguments, RelationUpdateArguments
+from ..schemas import AIContext, RelationCreationBatchArguments, RelationUpdateArguments
 
 
 def relationship_proposal(name: str, operation: str, arguments: dict, context: AIContext,
@@ -30,7 +30,12 @@ class RelationTool(AITool):
     system_prompt_guidance = """Use the latest context.relation choices and saved/unsaved relationships.
 Never invent IDs or connect entities across worlds. New or changed relationship
 labels must be one word of at most 5 letters. Preserve existing endpoints and
-direction on updates. Ask for clarification when the relationship is ambiguous."""
+direction on updates. For relation_creation, put all requested relationships in its
+relations array; include multiple relevant connections when asked to develop the
+entity's relationships. Honor an explicit requested count when enough valid targets
+exist. Do not invent targets to fill a count. For several existing relationship
+updates, issue a relation_update call for each. Ask for clarification when the
+relationship is ambiguous."""
 
     def check_context(self, context: AIContext) -> None:
         if context.entity is None:
@@ -43,22 +48,25 @@ direction on updates. Ask for clarification when the relationship is ambiguous."
 
 class RelationCreationTool(RelationTool):
     name = "relation_creation"
-    arguments_model = RelationCreationArguments
-    description = "Propose a relationship from the current entity to another existing entity in context.relation.entities, in the same world. Never invent IDs."
+    arguments_model = RelationCreationBatchArguments
+    description = "Propose one or more relationships from the current entity in a single call. Put every requested connection in relations, using existing IDs from context.relation.entities in the same world. Never invent IDs."
 
-    def execute(self, arguments: RelationCreationArguments, context: AIContext) -> dict:
+    def execute(self, arguments: RelationCreationBatchArguments, context: AIContext) -> dict | list[dict]:
         self.require_relationship_context(context)
-        if len(context.relation.relations) >= 50:
+        if len(context.relation.relations) + len(arguments.relations) > 50:
             raise AIError(422, "An entity can have at most 50 relationships.")
-        for item in context.relation.relations:
-            if (item.other_entity_id == arguments.other_entity_id
-                    and item.relation_type == arguments.relation_type
-                    and item.color.lower() == arguments.color.lower()
-                    and item.directed == arguments.directed
-                    and (not arguments.directed or item.direction == arguments.direction)):
-                raise AIError(422, "This relationship already exists. Ask to update it instead.")
-        fields = arguments.model_dump()
-        return relationship_proposal(self.name, "create", fields, context, fields)
+        proposals = []
+        for relation in arguments.relations:
+            for item in context.relation.relations:
+                if (item.other_entity_id == relation.other_entity_id
+                        and item.relation_type == relation.relation_type
+                        and item.color.lower() == relation.color.lower()
+                        and item.directed == relation.directed
+                        and (not relation.directed or item.direction == relation.direction)):
+                    raise AIError(422, "This relationship already exists. Ask to update it instead.")
+            fields = relation.model_dump()
+            proposals.append(relationship_proposal(self.name, "create", fields, context, fields))
+        return proposals[0] if len(proposals) == 1 else proposals
 
 
 class RelationUpdateTool(RelationTool):

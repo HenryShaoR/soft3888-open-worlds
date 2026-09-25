@@ -29,7 +29,7 @@ class AITool(ABC, Generic[Arguments]):
     def check_context(self, context: AIContext) -> None:
         """Override for prerequisites that should be reported before argument errors."""
 
-    def build_proposal(self, arguments: dict, context: dict | AIContext) -> dict:
+    def build_proposal(self, arguments: dict, context: dict | AIContext) -> dict | list[dict]:
         try:
             current = AIContext.model_validate(context)
         except ValidationError:
@@ -42,8 +42,8 @@ class AITool(ABC, Generic[Arguments]):
         return self.execute(draft, current)
 
     @abstractmethod
-    def execute(self, arguments: Arguments, context: AIContext) -> dict:
-        """Return a proposal; never persist or apply a change."""
+    def execute(self, arguments: Arguments, context: AIContext) -> dict | list[dict]:
+        """Return one or more proposals; never persist or apply changes."""
 
 
 class DocumentTool(AITool[Arguments]):

@@ -120,6 +120,41 @@ class FakeConnection:
 
 
 class TestCacheUtilities(unittest.TestCase):
+    def test_malformed_cached_values_fail_open(self):
+        for value in ("{not json", b"\xff"):
+            with self.subTest(value=value), patch.object(cache, "get_redis") as get_redis:
+                get_redis.return_value.get.return_value = value
+                self.assertIsNone(cache.get_cache("broken"))
+
+    def test_string_responses_and_custom_serialized_objects_round_trip(self):
+        class Label:
+            def __str__(self):
+                return "custom label"
+        with patch.object(cache, "get_redis") as get_redis:
+            client = get_redis.return_value
+            cache.set_cache("key", {"label": Label()}, ttl=15)
+            serialized = client.set.call_args.args[1]
+            client.get.return_value = serialized
+            self.assertEqual(cache.get_cache("key"), {"label": "custom label"})
+            self.assertEqual(client.set.call_args.kwargs, {"ex": 15})
+
+    def test_delete_without_keys_does_not_contact_redis(self):
+        with patch.object(cache, "get_redis") as get_redis:
+            self.assertEqual(cache.delete_cache(), 0)
+        get_redis.assert_not_called()
+
+    def test_pattern_deletion_supports_legacy_clients_and_empty_results(self):
+        for keys in ([b"cache:world:1", "cache:world:2"], [], None):
+            client = MagicMock(spec=["keys", "delete"])
+            client.keys.return_value = keys
+            client.delete.return_value = 2
+            with self.subTest(keys=keys), patch.object(cache, "get_redis", return_value=client):
+                self.assertEqual(cache.delete_cache_pattern("cache:world:*"), 2 if keys else 0)
+            if keys:
+                client.delete.assert_called_once_with("cache:world:1", "cache:world:2")
+            else:
+                client.delete.assert_not_called()
+
     def setUp(self):
         self._ctx = auth_dependency_fakes()
         self._ctx.__enter__()

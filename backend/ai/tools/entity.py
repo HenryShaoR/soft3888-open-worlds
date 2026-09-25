@@ -26,6 +26,8 @@ For create_entity, include relationships when same-world choices exist, using
 context.relation.entities (and the current saved entity if available). Use [] when
 there are no choices. Bundle them in relations so they are reviewed with the new
 entity; do not also call relation_creation. Labels must be at most 5 letters.
+Include multiple relevant relationships when the context supports them, and honor
+the user's requested number when possible. Do not stop after the first connection.
 On /home, explain that the user needs to create a world first."""
 
     def validate_calls(self, calls: list[FunctionCall]) -> None:

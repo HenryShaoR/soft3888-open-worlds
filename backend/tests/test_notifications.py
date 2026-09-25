@@ -92,6 +92,84 @@ class FakeConnection:
 
 
 class NotificationsEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_unauthenticated_requests_never_access_notification_storage(self):
+        for endpoint in (notifications.get_notifications, notifications.accept_notification,
+                         notifications.decline_notification, notifications.mark_notification_read,
+                         notifications.mark_all_notifications_read):
+            with self.subTest(endpoint=endpoint.__name__), patch.object(notifications.database, "get_db") as db:
+                response = await endpoint(request=FakeRequest(user_id=None))
+                self.assertEqual(response.status_code, 401)
+                db.assert_not_called()
+
+    async def test_invalid_notification_ids_are_rejected_before_database_access(self):
+        for endpoint in (notifications.accept_notification, notifications.decline_notification,
+                         notifications.mark_notification_read):
+            for path in ({}, {"notification_id": "bad"}, {"notification_id": None}):
+                with self.subTest(endpoint=endpoint.__name__, path=path), patch.object(notifications.database, "get_db") as db:
+                    response = await endpoint(request=FakeRequest(path_params=path))
+                    self.assertEqual(response.status_code, 400)
+                    db.assert_not_called()
+
+    async def test_invalid_pagination_does_not_query_database(self):
+        for params in ({"offset": "bad"}, {"limit": "bad"}):
+            with self.subTest(params=params), patch.object(notifications.database, "get_db") as db:
+                response = await notifications.get_notifications(request=FakeRequest(query_params=params))
+                self.assertEqual(response.status_code, 400)
+                db.assert_not_called()
+
+    async def test_pagination_caps_limit_and_scopes_results_to_current_user(self):
+        cursor = FakeCursor(fetch_results=[[]])
+        with patch.object(notifications.database, "get_db", return_value=FakeConnection(cursor)):
+            response = await notifications.get_notifications(request=FakeRequest(
+                user_id=7, query_params={"offset": "20", "limit": "1000"}))
+        self.assertEqual(response, {"notifications": []})
+        self.assertEqual(cursor.queries[0][1], (7, 50, 20))
+
+    async def test_missing_invitation_cannot_be_accepted_or_declined(self):
+        for endpoint in (notifications.accept_notification, notifications.decline_notification):
+            cursor = FakeCursor(fetch_results=[None])
+            conn = FakeConnection(cursor)
+            with self.subTest(endpoint=endpoint.__name__), patch.object(notifications.database, "get_db", return_value=conn):
+                response = await endpoint(request=FakeRequest(user_id=7, path_params={"notification_id": "10"}))
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(cursor.queries[0][1], (10, 7))
+            self.assertEqual(conn.commit_count, 0)
+
+    async def test_invalid_invitation_payload_cannot_grant_access(self):
+        for payload in ({"role": "collaborator"}, {"world_id": 42, "role": "owner"}):
+            cursor = FakeCursor(fetch_results=[{"type": "share_invite", "is_actioned": False, "payload": payload}])
+            conn = FakeConnection(cursor)
+            with self.subTest(payload=payload), patch.object(notifications.database, "get_db", return_value=conn), \
+                    patch.object(notifications, "invalidate_world_access") as invalidate:
+                response = await notifications.accept_notification(request=FakeRequest(path_params={"notification_id": "10"}))
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(len(cursor.queries), 1)
+            self.assertEqual(conn.commit_count, 0)
+            invalidate.assert_not_called()
+
+    async def test_serialized_invitation_payload_is_accepted(self):
+        cursor = FakeCursor(fetch_results=[{"type": "share_invite", "is_actioned": False,
+            "payload": json.dumps({"world_id": 42, "role": "collaborator"})}, {"world_id": 42}])
+        conn = FakeConnection(cursor)
+        with patch.object(notifications.database, "get_db", return_value=conn), \
+                patch.object(notifications, "invalidate_world_access") as invalidate:
+            response = await notifications.accept_notification(request=FakeRequest(user_id=7, path_params={"notification_id": "10"}))
+        self.assertEqual(response, {"accepted": True, "world_id": 42, "role": "collaborator"})
+        self.assertEqual(conn.commit_count, 1)
+        invalidate.assert_called_once_with(42, 7)
+
+    async def test_mark_read_operations_are_scoped_to_current_user(self):
+        for endpoint, expected in ((notifications.mark_notification_read, (10, 7)),
+                                   (notifications.mark_all_notifications_read, (7,))):
+            cursor = FakeCursor()
+            conn = FakeConnection(cursor)
+            with self.subTest(endpoint=endpoint.__name__), patch.object(notifications.database, "get_db", return_value=conn):
+                response = await endpoint(request=FakeRequest(user_id=7, path_params={"notification_id": "10"}))
+            self.assertEqual(response, {"success": True})
+            self.assertIn("user_id = %s", cursor.queries[0][0])
+            self.assertEqual(cursor.queries[0][1], expected)
+            self.assertEqual(conn.commit_count, 1)
+
     async def test_get_unread_count_success(self):
         cursor = FakeCursor(fetch_results=[{"count": 3}])
         connection = FakeConnection(cursor)

@@ -73,6 +73,54 @@ class AIToolsTest(unittest.TestCase):
         self.assertIn("Moon Archive → Keeper", result["content"])
         self.assertNotIn("entity_id", result["base"])
 
+    def test_relationship_batch_returns_independent_proposals_without_mutating_context(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        proposals = self.tools["relation_creation"].build_proposal({"relations": [
+            {"other_entity_id": 20, "relation_type": "home", "directed": True, "direction": "incoming"},
+            {"other_entity_id": 30, "relation_type": "rival"},
+        ]}, context)
+        self.assertEqual(len(proposals), 2)
+        self.assertIn("Moon Archive → Keeper", proposals[0]["content"])
+        self.assertIn("Keeper ↔ Rival", proposals[1]["content"])
+        self.assertEqual([p["arguments"]["other_entity_id"] for p in proposals], [20, 30])
+        for proposal in proposals:
+            self.assertEqual(proposal["base"], {"world_id": "1", "entity_id": "10", "relation": None})
+        self.assertEqual(context, before)
+
+    def test_relationship_batch_validates_all_items_before_returning(self):
+        context = self.relation_context()
+        first = {"other_entity_id": 20, "relation_type": "ally"}
+        for invalid, status in (({"other_entity_id": 999, "relation_type": "ally"}, 422),
+                                ({"other_entity_id": 30, "relation_type": "toolong"}, 502),
+                                ({"other_entity_id": 10, "relation_type": "ally"}, 422)):
+            with self.subTest(invalid=invalid):
+                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal(
+                    {"relations": [first, invalid]}, context), status)
+
+    def test_relationship_batch_rejects_empty_duplicate_and_oversized_lists(self):
+        row = {"other_entity_id": 30, "relation_type": "ally"}
+        for rows in ([], [row, row], [row] * 51):
+            with self.subTest(count=len(rows)):
+                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal(
+                    {"relations": rows}, self.relation_context()))
+
+    def test_relationship_batch_respects_remaining_capacity(self):
+        context = self.relation_context()
+        existing = context["relation"]["relations"][0]
+        context["relation"]["relations"] = [{**existing, "key": f"saved-{i}"} for i in range(49)]
+        rows = [{"other_entity_id": 20, "relation_type": "home"}, {"other_entity_id": 30, "relation_type": "rival"}]
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"relations": rows}, context), 422)
+        result = self.tools["relation_creation"].build_proposal({"relations": rows[:1]}, context)
+        self.assertEqual(result["arguments"]["relation_type"], "home")
+
+    def test_batch_schema_exposes_an_array_of_relationships_to_ai(self):
+        schema = self.tools["relation_creation"].parameters_schema
+        self.assertEqual(schema["required"], ["relations"])
+        self.assertEqual(schema["properties"]["relations"]["minItems"], 1)
+        self.assertEqual(schema["properties"]["relations"]["maxItems"], 50)
+        self.assertEqual(schema["$defs"]["RelationCreationArguments"]["properties"]["relation_type"]["maxLength"], 5)
+
     def test_relation_creation_rejects_missing_self_unknown_cross_world_and_duplicate_targets(self):
         context = self.relation_context()
         for other, status in ((10, 422), (999, 422), (-1, 502), (None, 502), ([], 502),
