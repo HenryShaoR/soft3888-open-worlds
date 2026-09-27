@@ -157,11 +157,19 @@ Team should discuss on how to implement the client request functionality in the 
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+NA
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+Tested and fixed cache issues.
+
+Discussed the client-proposed "pull request-like" collaboration workflow with the team.
+
+**Blockers to Progress/Issues** 
+
+NA
 
 ## Yuchen Liu (540761263)
 
