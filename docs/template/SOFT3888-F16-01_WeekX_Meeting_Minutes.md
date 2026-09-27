@@ -13,7 +13,7 @@
 | No.  | Student Name  | Student ID  | Student Unikey  | XP-Roles |
 | :---: | :---: | :---: | :---: | :---: |
 | **1**  | Ruiheng Shao | 540760716 | rsha0187 |  |
-| **2**  | Yuchen Liu | 540671263 | yliu0603 |  |
+| **2**  | Yuchen Liu | 540761263 | yliu0603 |  |
 | **3**  | Fudong Chen | 540237920 | fche0907 |  |
 | **4**  | Chengye Li | 540016705 | chli0861 |  |
 | **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
