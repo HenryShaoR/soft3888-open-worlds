@@ -176,11 +176,14 @@ Team should discuss on how to implement the client request functionality in the 
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** *
+research about the collaborative editing
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** *
+- purpose some idea about that
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** *
+- the requirement is bit unclear, need to check with the client
 
 
 ## Chengye Li (540016705)
