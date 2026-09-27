@@ -203,11 +203,14 @@ Team should discuss on how to implement the client request functionality in the 
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Understand the updated client requirements and clarify my responsibilities for the next development stage.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+- Attended the client demonstration and feedback meeting on 22 September and the tutorial meeting on 24 September.
+- Participated in discussions about world commenting, owner moderation and the proposed approval workflow for collaborators' changes.
 
 
 ## Xieyu Huang (540313453)
