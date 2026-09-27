@@ -185,11 +185,15 @@ Team should discuss on how to implement the client request functionality in the 
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Keep maintaining the system to improve the overall usability
+- Test potential issues
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- Routine maintenance applied
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- NA
 
 
 ## Xuhao Qiu (540254949)
