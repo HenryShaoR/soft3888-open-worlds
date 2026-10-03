@@ -48,11 +48,31 @@ export function useComments(worldId: number) {
     if (!response.ok) throw new Error(data.error || "Could not save comment");
     if (!active.current) return;
     if (method === "DELETE") setComments((items) => items.filter((item) => item.comment_id !== id));
-    else setComments((items) => applyComment(items, data.comment));
+    else setComments((items) => {
+      const current = items.find((item) => item.comment_id === data.comment.comment_id);
+      if (method === "PATCH" && !current) return items;
+      return applyComment(items, current ? { ...data.comment, like_count: current.like_count,
+        liked_by_current_user: current.liked_by_current_user } : data.comment);
+    });
   }, [worldId]);
 
+  const pendingLikes = useRef(new Set<number>());
+  const setLike = useCallback(async (id: number, liked: boolean) => {
+    if (pendingLikes.current.has(id)) return;
+    pendingLikes.current.add(id);
+    try {
+      const response = await apiMutate(`${API_URL}/comments/${id}/like`, { method: liked ? "POST" : "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update like");
+      if (active.current) setComments((items) => items.map((item) => item.comment_id === id
+        ? { ...item, like_count: data.like_count, liked_by_current_user: data.liked_by_current_user } : item));
+    } finally {
+      pendingLikes.current.delete(id);
+    }
+  }, []);
+
   return {
-    comments, loading, error, reload,
+    comments, loading, error, reload, setLike,
     create: (content: string) => mutate("POST", undefined, content),
     edit: (id: number, content: string) => mutate("PATCH", id, content),
     remove: (id: number) => mutate("DELETE", id),

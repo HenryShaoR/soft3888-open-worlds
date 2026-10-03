@@ -15,7 +15,7 @@ export function CommentsSection({ worldId, ownerId }: { worldId: number; ownerId
 
 function WorldComments({ worldId, ownerId }: { worldId: number; ownerId: number }) {
   const { user } = useAuth();
-  const { comments, loading, error, reload, create, edit, remove } = useComments(worldId);
+  const { comments, loading, error, reload, create, edit, remove, setLike } = useComments(worldId);
   const signedIn = !!user?.user_id && !user.is_guest;
   return (
     <section aria-label="World comments" className="space-y-5 max-w-4xl">
@@ -28,11 +28,11 @@ function WorldComments({ worldId, ownerId }: { worldId: number; ownerId: number 
       </div> : error ? <div role="alert" className="space-y-3 text-sm text-rose-300">
         <p>{error}</p><Button variant="secondary" size="sm" onClick={reload}>Retry</Button>
       </div> : <>
-        {comments.length === 0 && <p className="rounded-xl border border-dashed border-white/10 p-6 text-sm text-[#8c909f]">
+        {comments.length === 0 && <p className="py-3 text-sm text-[#8c909f]">
           No comments yet. Be the first to comment.
         </p>}
         {comments.map((comment) => <CommentItem key={comment.comment_id} comment={comment}
-          userId={signedIn ? user.user_id : null} ownerId={ownerId} onEdit={edit} onDelete={remove} />)}
+          userId={signedIn ? user.user_id : null} ownerId={ownerId} onEdit={edit} onDelete={remove} onLike={setLike} />)}
         {signedIn ? <CommentForm onSubmit={create} /> : <p className="text-sm text-[#8c909f]">
           <Link to="/login" className="text-[#cbb8ff] hover:underline">Sign in</Link> to add a comment.
         </p>}

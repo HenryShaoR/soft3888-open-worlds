@@ -186,6 +186,14 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS comments_likes (
+    comment_id      BIGINT NOT NULL REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (comment_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_comments_likes_user_id ON comments_likes(user_id);
+
 -- Apply the constraint to both new and existing installations of this schema.
 DO $$
 BEGIN

@@ -3,7 +3,9 @@
 Set OPENWORLD_TEST_DATABASE_URL to a disposable/local test database. These tests
 create and drop a unique schema; they never use the application's DATABASE_URL.
 """
+import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import unittest
 import uuid
@@ -79,6 +81,44 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         await comments.delete_comment(self.request(comment_id=first))
         response = await comments.get_world_comments(self.request())
         self.assertEqual([c["comment_id"] for c in response["comments"]], [second])
+
+    async def test_likes_are_unique_personal_and_cascade_on_deletion(self):
+        comment_id = await self.create()
+        for _ in range(2):
+            result = await comments.like_comment(self.request(self.author, comment_id))
+            self.assertEqual(result, {"like_count": 1, "liked_by_current_user": True})
+        result = await comments.like_comment(self.request(self.other, comment_id))
+        self.assertEqual(result["like_count"], 2)
+        for user, liked in ((self.author, True), (self.owner, False)):
+            feed = await comments.get_world_comments(self.request(user))
+            self.assertEqual(feed["comments"][0]["like_count"], 2)
+            self.assertEqual(feed["comments"][0]["liked_by_current_user"], liked)
+        for _ in range(2):
+            result = await comments.unlike_comment(self.request(self.author, comment_id))
+            self.assertEqual(result, {"like_count": 1, "liked_by_current_user": False})
+        self.conn.execute("DELETE FROM users WHERE user_id = %s", (self.other,))
+        self.conn.commit()
+        self.assertEqual((await comments.like_comment(self.request(self.author, comment_id)))["like_count"], 1)
+        await comments.delete_comment(self.request(self.author, comment_id))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
+
+    async def test_concurrent_duplicate_likes_have_one_row_and_consistent_counts(self):
+        comment_id = await self.create()
+
+        @contextmanager
+        def independent_connection():
+            with psycopg.connect(os.environ["OPENWORLD_TEST_DATABASE_URL"], row_factory=dict_row) as conn:
+                conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
+                yield conn
+
+        def like():
+            return asyncio.run(comments.like_comment(self.request(self.author, comment_id)))
+
+        with patch.object(comments.database, "get_db", independent_connection):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(executor.map(lambda _: like(), range(2)))
+        self.assertEqual(results, [{"like_count": 1, "liked_by_current_user": True}] * 2)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 1)
 
     async def test_permissions_with_real_relationships(self):
         comment_id = await self.create()

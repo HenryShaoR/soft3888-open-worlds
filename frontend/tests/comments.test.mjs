@@ -31,14 +31,16 @@ const hooks = registerHooks({
 });
 const { CommentItem } = await import("../src/Components/World/CommentItem.tsx");
 const { CommentForm } = await import("../src/Components/World/CommentForm.tsx");
+const { UserAvatar } = await import("../src/Components/UI/UserAvatar.tsx");
 hooks.deregister();
 const comment = {
   comment_id: 15, world_id: 10, content: "A fascinating world!", author: { user_id: 7, username: "Jason" },
+  like_count: 12, liked_by_current_user: false,
   created_at: "2026-10-03T00:00:00Z", updated_at: "2026-10-03T00:00:00Z",
 };
 const noop = async () => {};
 const renderItem = (userId, overrides = {}) => renderToStaticMarkup(createElement(CommentItem, {
-  comment: { ...comment, ...overrides }, userId, ownerId: 1, onEdit: noop, onDelete: noop,
+  comment: { ...comment, ...overrides }, userId, ownerId: 1, onEdit: noop, onDelete: noop, onLike: noop,
 }));
 
 test("authors see Edit and delete; auth IDs may be strings", () => {
@@ -88,4 +90,35 @@ test("creation inserts and editing replaces without duplicates, preserving chron
   assert.equal(edited[0].content, "Updated");
   assert.equal(created[0].content, comment.content);
   assert.deepEqual(applyComment([comment], { ...comment, comment_id: 14 }).map((item) => item.comment_id), [14, 15]);
+});
+
+
+test("shared initial avatar, author, body and like state render", () => {
+  const html = renderItem(7);
+  assert.match(html, /aria-label="Jason avatar"/);
+  assert.match(html, />J<\/span>/);
+  assert.match(html, /A fascinating world!/);
+  assert.match(html, /<time[^>]*>(?:within 1 minute|\d+ \w+ ago)<\/time>/);
+  assert.match(html, />12<\/span>/);
+  assert.match(html, /aria-pressed="false"/);
+  assert.match(renderItem(7, { liked_by_current_user: true }), /aria-pressed="true"/);
+  assert.match(renderItem(null), /disabled=""[^>]*aria-label="Like comment by Jason"/);
+});
+
+const { formatRelativeTime } = await import("../src/utils/formatRelativeTime.ts");
+test("relative time handles thresholds, singular/plural, invalid and future dates", () => {
+  const now = Date.parse("2026-10-03T00:00:00Z");
+  const cases = [[0, "within 1 minute"], [59, "within 1 minute"], [60, "1 minute ago"],
+    [480, "8 minutes ago"], [3600, "1 hour ago"], [21600, "6 hours ago"], [86400, "1 day ago"],
+    [345600, "4 days ago"], [2592000, "1 month ago"], [18144000, "7 months ago"],
+    [31536000, "1 year ago"], [94608000, "3 years ago"]];
+  for (const [seconds, expected] of cases) assert.equal(formatRelativeTime(new Date(now - seconds * 1000).toISOString(), now), expected);
+  assert.equal(formatRelativeTime("invalid", now), "Unknown time");
+  assert.equal(formatRelativeTime(new Date(now + 60000).toISOString(), now), "within 1 minute");
+});
+
+
+test("profile avatar retains the existing ID and unknown-user fallbacks", () => {
+  assert.match(renderToStaticMarkup(createElement(UserAvatar, { userId: 7 })), />7<\/span>/);
+  assert.match(renderToStaticMarkup(createElement(UserAvatar, {})), />\?<\/span>/);
 });

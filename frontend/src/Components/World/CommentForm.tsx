@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../UI/Button";
 
 interface CommentFormProps {
@@ -9,13 +9,15 @@ interface CommentFormProps {
 
 export function CommentForm({ initialContent = "", onSubmit, onCancel }: CommentFormProps) {
   const id = useId();
+  const pending = useRef(false);
   const [content, setContent] = useState(initialContent);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <form className="space-y-3" onSubmit={async (event) => {
       event.preventDefault();
-      if (!content.trim() || submitting) return;
+      if (!content.trim() || pending.current) return;
+      pending.current = true;
       setSubmitting(true);
       setError(null);
       try {
@@ -24,6 +26,7 @@ export function CommentForm({ initialContent = "", onSubmit, onCancel }: Comment
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not save comment");
       } finally {
+        pending.current = false;
         setSubmitting(false);
       }
     }}>

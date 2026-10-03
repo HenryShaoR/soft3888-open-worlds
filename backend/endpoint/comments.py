@@ -62,8 +62,13 @@ def can_delete_comment(comment: dict, user_id: int | None) -> bool:
 
 _COMMENT_SELECT = """
     SELECT c.comment_id, c.world_id, c.comment AS content,
-           c.created_at, c.updated_at, c.user_id, u.username
+           c.created_at, c.updated_at, c.user_id, u.username,
+           likes.like_count, COALESCE(likes.liked_by_current_user, FALSE) AS liked_by_current_user
     FROM worlds_comments c LEFT JOIN users u ON u.user_id = c.user_id
+    LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS like_count, BOOL_OR(cl.user_id = %s) AS liked_by_current_user
+        FROM comments_likes cl WHERE cl.comment_id = c.comment_id
+    ) likes ON TRUE
 """
 
 
@@ -74,12 +79,14 @@ def _serialize(comment: dict) -> dict:
         "content": comment["content"],
         "created_at": comment["created_at"],
         "updated_at": comment["updated_at"],
+        "like_count": comment["like_count"],
+        "liked_by_current_user": comment["liked_by_current_user"],
         "author": {"user_id": comment["user_id"], "username": comment["username"] or "Deleted user"},
     }
 
 
-def _get_comment(cursor, comment_id: int):
-    cursor.execute(_COMMENT_SELECT + " WHERE c.comment_id = %s;", (comment_id,))
+def _get_comment(cursor, comment_id: int, user_id: int):
+    cursor.execute(_COMMENT_SELECT + " WHERE c.comment_id = %s;", (user_id, comment_id))
     return _serialize(cursor.fetchone())
 
 
@@ -107,7 +114,7 @@ async def get_world_comments(request: Request):
                 return error
             cursor.execute(
                 _COMMENT_SELECT + " WHERE c.world_id = %s ORDER BY c.created_at, c.comment_id;",
-                (world_id,),
+                (request.state.user_id, world_id),
             )
             return {"comments": [_serialize(row) for row in cursor.fetchall()]}
 
@@ -135,7 +142,7 @@ async def create_comment(request: Request):
                 "RETURNING comment_id;",
                 (world_id, user_id, content),
             )
-            comment = _get_comment(cursor, cursor.fetchone()["comment_id"])
+            comment = _get_comment(cursor, cursor.fetchone()["comment_id"], user_id)
             conn.commit()
     # Discussions contribute to the existing world ranking function.
     delete_cache_pattern(world_pattern(world_id))
@@ -166,7 +173,7 @@ async def edit_comment(request: Request):
                 "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP "
                 "WHERE comment_id = %s;", (content, comment_id),
             )
-            result = _get_comment(cursor, comment_id)
+            result = _get_comment(cursor, comment_id, user_id)
             conn.commit()
     return {"comment": result}
 
@@ -198,3 +205,49 @@ async def delete_comment(request: Request):
             conn.commit()
     delete_cache_pattern(world_pattern(comment["world_id"]))
     return {"success": True}
+
+
+async def _set_like(request: Request, liked: bool):
+    user_id = request.state.user_id
+    if not user_id:
+        return _error(401, "You are not logged in")
+    comment_id = _path_id(request, "comment_id")
+    if comment_id is None:
+        return _error(400, "Invalid comment ID")
+    with database.get_db() as conn:
+        with conn.cursor() as cursor:
+            # Serialize mutations of the same comment, including deletion, so the
+            # returned count includes the committed likes preceding this request.
+            comment = _lock_comment(cursor, comment_id)
+            if not comment:
+                return _error(404, "Comment not found")
+            error = _check_world_view(cursor, comment["world_id"], user_id)
+            if error is not None:
+                return error
+            if liked:
+                cursor.execute(
+                    "INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s) "
+                    "ON CONFLICT (comment_id, user_id) DO NOTHING;", (comment_id, user_id),
+                )
+            else:
+                cursor.execute(
+                    "DELETE FROM comments_likes WHERE comment_id = %s AND user_id = %s;",
+                    (comment_id, user_id),
+                )
+            result = _get_comment(cursor, comment_id, user_id)
+            conn.commit()
+    return {"like_count": result["like_count"], "liked_by_current_user": result["liked_by_current_user"]}
+
+
+@router.post("/comments/{comment_id}/like")
+@log_endpoint
+@require_session
+async def like_comment(request: Request):
+    return await _set_like(request, True)
+
+
+@router.delete("/comments/{comment_id}/like")
+@log_endpoint
+@require_session
+async def unlike_comment(request: Request):
+    return await _set_like(request, False)

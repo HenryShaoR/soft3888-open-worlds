@@ -215,4 +215,22 @@ OPENWORLD_TEST_DATABASE_URL='host=/path/to/local/socket dbname=test_database' \
 ```
 
 Frontend permissions, safe rendering, form validation and list updates are covered
-by `node --test tests/comments.test.mjs` from `frontend/`.
+by `node --test tests/comments.test.mjs tests/commentInteractions.test.mjs` from `frontend/`.
+
+
+Comment likes use authenticated `POST /comments/{comment_id}/like` and
+`DELETE /comments/{comment_id}/like`. Both are idempotent, require current world
+view access, and return `like_count` and `liked_by_current_user`. Comment list,
+create and edit responses include these fields alongside author details in one
+query. Guest sessions can read public discussions but cannot mutate likes.
+Apply `database/schema.sql` before deploying these endpoints: it creates the
+`comments_likes` junction table with a composite primary key, cascading foreign
+keys and a timestamp using the existing schema provisioning process. Comment
+row locks serialize like/unlike/delete operations; the primary key also protects
+against duplicate likes at the database level.
+
+The frontend uses the shared username-initial profile avatar (no image-upload or
+avatar URL fields exist), reusable `formatRelativeTime`, and compact comment
+controls. Like counts update on API confirmation; failed requests leave the prior
+state intact and show a retryable inline error. Counts refresh on load and local
+mutations; other viewers' likes are not pushed in real time.
