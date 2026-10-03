@@ -5,40 +5,56 @@ import { Modal } from "../UI/Modal";
 import { UserAvatar } from "../UI/UserAvatar";
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
 import { CommentForm } from "./CommentForm";
-import { commentPermissions, type CommentNode, type WorldComment } from "./commentTypes";
+import type { User } from "../../Context";
+import { commentPermissions, type CommentActions, type CommentNode } from "./commentTypes";
 
 interface CommentItemProps {
-  comment: WorldComment;
-  replies?: CommentNode[];
-  depth?: number;
-  currentUsername?: string | null;
-  onReply: (parentId: number, content: string) => Promise<void>;
-  userId: number | string | null | undefined;
+  node: CommentNode;
+  currentUser: Pick<User, "user_id" | "username"> | null;
   ownerId: number;
-  onLike: (id: number, liked: boolean) => Promise<void>;
-  onEdit: (id: number, content: string) => Promise<void>;
-  onDelete: (id: number) => Promise<void>;
+  actions: CommentActions;
+  depth?: number;
 }
 
-export function CommentItem({ comment, userId, ownerId, onEdit, onDelete, onLike,
-  replies = [], depth = 0, currentUsername, onReply }: CommentItemProps) {
+export function CommentItem({ node: { comment, replies }, currentUser, ownerId, actions, depth = 0 }: CommentItemProps) {
+  const userId = currentUser?.user_id;
   const { canEdit, canDelete } = commentPermissions(comment, userId, ownerId);
-  const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [mode, setMode] = useState<"edit" | "reply" | "delete" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [liking, setLiking] = useState(false);
-  const likePending = useRef(false);
-  const [likeError, setLikeError] = useState<string | null>(null);
-  const [replying, setReplying] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const repliesId = useId();
+
+  async function runAction(action: "like" | "delete") {
+    if (pending.current || userId == null) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      if (action === "like") await actions.like(comment.comment_id, !comment.liked_by_current_user);
+      else { await actions.remove(comment.comment_id); setMode(null); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update comment");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  const form = (mode === "edit" || mode === "reply") && <CommentForm key={mode} mode={mode}
+    initialContent={mode === "edit" ? comment.content : ""} onCancel={() => setMode(null)}
+    onSubmit={async (content) => {
+      if (mode === "edit") await actions.edit(comment.comment_id, content);
+      else { await actions.create(content, comment.comment_id); setExpanded(true); }
+      setMode(null);
+    }} />;
   const edited = Date.parse(comment.updated_at) > Date.parse(comment.created_at);
   return (
     <div className="min-w-0">
       <article data-comment-id={comment.comment_id} data-depth={depth}
         style={{ "--comment-depth": Math.min(depth, 6) } as CSSProperties}
-        className="flex min-w-0 items-start gap-3 py-2 pl-[calc(var(--comment-depth)*0.5rem)] sm:pl-[calc(var(--comment-depth)*1.5rem)]">
+        className="flex min-w-0 items-start gap-3 py-2 pl-[calc(var(--comment-depth)*0.75rem)] sm:pl-[calc(var(--comment-depth)*2.5rem)]">
         <UserAvatar username={comment.author.username} userId={comment.author.user_id} />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -50,47 +66,28 @@ export function CommentItem({ comment, userId, ownerId, onEdit, onDelete, onLike
               {edited && <span title={`Updated ${new Date(comment.updated_at).toLocaleString()}`}> · Edited</span>}
             </span>
           </div>
-          {editing && canEdit ? <CommentForm initialContent={comment.content}
-            onCancel={() => setEditing(false)} onSubmit={async (content) => {
-              await onEdit(comment.comment_id, content);
-              setEditing(false);
-            }} /> : <>
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-[#d6d2e6]">{comment.content}</p>
-          </>}
+          {mode === "edit" ? form : <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-[#d6d2e6]">{comment.content}</p>}
           <div className="flex flex-wrap items-center gap-1">
-            <Button type="button" variant="ghost" size="sm" disabled={userId == null || liking || deleting}
+            <Button type="button" variant="ghost" size="sm" disabled={userId == null || busy}
               aria-label={`${comment.liked_by_current_user ? "Unlike" : "Like"} comment by ${comment.author.username}`}
-              aria-pressed={comment.liked_by_current_user} aria-busy={liking}
+              aria-pressed={comment.liked_by_current_user} aria-busy={busy}
               title={userId == null ? "Sign in to like comments" : undefined}
               className={comment.liked_by_current_user ? "!text-[#cbb8ff]" : ""}
               leftIcon={<ThumbsUp className="h-4 w-4" fill={comment.liked_by_current_user ? "currentColor" : "none"} />}
-              onClick={async () => {
-                if (likePending.current || userId == null) return;
-                likePending.current = true;
-                setLiking(true);
-                setLikeError(null);
-                try { await onLike(comment.comment_id, !comment.liked_by_current_user); }
-                catch (err) { setLikeError(err instanceof Error ? err.message : "Could not update like"); }
-                finally { likePending.current = false; setLiking(false); }
-              }}>{comment.like_count}</Button>
-            {userId != null && <Button variant="ghost" size="sm" disabled={editing || replying || deleting}
-              onClick={() => setReplying(true)}>Reply</Button>}
-            {canEdit && <Button variant="ghost" size="sm" disabled={editing || replying || deleting}
-              onClick={() => setEditing(true)}>Edit</Button>}
-            {canDelete && <Button variant="ghost" size="sm" disabled={editing || replying || deleting}
+              onClick={() => runAction("like")}>{comment.like_count}</Button>
+            {userId != null && <Button variant="ghost" size="sm" disabled={mode !== null || busy}
+              onClick={() => setMode("reply")}>Reply</Button>}
+            {canEdit && <Button variant="ghost" size="sm" disabled={mode !== null || busy}
+              onClick={() => setMode("edit")}>Edit</Button>}
+            {canDelete && <Button variant="ghost" size="sm" disabled={mode !== null || busy}
               aria-label={`Delete comment by ${comment.author.username}`}
               leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-              onClick={() => { setError(null); setConfirmDelete(true); }}>Delete</Button>}
+              onClick={() => { setError(null); setMode("delete"); }}>Delete</Button>}
           </div>
-          {likeError && <p role="alert" className="text-sm text-rose-300">{likeError}</p>}
-          {replying && userId != null && <div className="flex items-start gap-3 py-2">
-            <UserAvatar username={currentUsername} userId={userId} />
-            <div className="min-w-0 flex-1"><CommentForm mode="reply" onCancel={() => setReplying(false)}
-              onSubmit={async (content) => {
-                await onReply(comment.comment_id, content);
-                setReplying(false);
-                setExpanded(true);
-              }} /></div>
+          {error && mode !== "delete" && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+          {mode === "reply" && <div className="flex items-start gap-3 py-2">
+            <UserAvatar username={currentUser?.username} userId={userId} />
+            <div className="min-w-0 flex-1">{form}</div>
           </div>}
           {replies.length > 0 && <Button type="button" variant="ghost" size="sm"
             className="!text-[#cbb8ff]" aria-expanded={expanded} aria-controls={repliesId}
@@ -98,30 +95,21 @@ export function CommentItem({ comment, userId, ownerId, onEdit, onDelete, onLike
             onClick={() => setExpanded((value) => !value)}>
             {expanded ? "Hide" : "View"} {replies.length} {replies.length === 1 ? "reply" : "replies"}
           </Button>}
-          {confirmDelete && <Modal isOpen onClose={() => { if (!deleting) setConfirmDelete(false); }}
+          {mode === "delete" && <Modal isOpen onClose={() => { if (!pending.current) { setMode(null); setError(null); } }}
             title="Delete comment" description="This comment will be permanently removed. Its replies will be kept as top-level comments." maxWidth="md">
             <div className="space-y-4">
               {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
               <div className="flex justify-end gap-2">
-                <Button variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>Cancel</Button>
-                <Button variant="danger" isLoading={deleting} onClick={async () => {
-                  if (deleting) return;
-                  setDeleting(true);
-                  setError(null);
-                  try { await onDelete(comment.comment_id); setConfirmDelete(false); }
-                  catch (err) { setError(err instanceof Error ? err.message : "Could not delete comment"); }
-                  finally { setDeleting(false); }
-                }}>Delete</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => { setMode(null); setError(null); }}>Cancel</Button>
+                <Button variant="danger" isLoading={busy} onClick={() => runAction("delete")}>Delete</Button>
               </div>
             </div>
           </Modal>}
         </div>
       </article>
       {replies.length > 0 && <div id={repliesId} hidden={!expanded}>
-        {expanded && replies.map(({ comment: reply, replies: children }) => <CommentItem
-          key={reply.comment_id} comment={reply} replies={children} depth={depth + 1}
-          userId={userId} ownerId={ownerId} currentUsername={currentUsername}
-          onReply={onReply} onLike={onLike} onEdit={onEdit} onDelete={onDelete} />)}
+        {expanded && replies.map((node) => <CommentItem key={node.comment.comment_id} node={node} depth={depth + 1}
+          currentUser={currentUser} ownerId={ownerId} actions={actions} />)}
       </div>}
     </div>
   );

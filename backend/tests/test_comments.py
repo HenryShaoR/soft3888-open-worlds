@@ -175,6 +175,17 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conn.commits, 0)
             self.assertEqual(len(conn.cursor_instance.queries), 2)
 
+    async def test_create_and_edit_parse_the_body_once(self):
+        for handler, rows in (
+            (comments.create_comment, [{"can_view": True}, {"comment_id": 15}, comment_row()]),
+            (comments.edit_comment, [ownership(), comment_row()]),
+        ):
+            request = FakeRequest()
+            with patch.object(request, "json", wraps=request.json) as read_body:
+                result, _ = await self.call(handler, request, rows)
+            self.assertEqual(result["comment"]["content"], "Hello")
+            self.assertEqual(read_body.await_count, 1)
+
     async def test_author_can_edit(self):
         result, conn = await self.call(comments.edit_comment, rows=[ownership(), comment_row()])
         self.assertEqual(result["comment"]["author"]["user_id"], 7)

@@ -22,7 +22,7 @@ def _path_id(request: Request, key: str) -> int | None:
         return None
 
 
-async def _content(request: Request) -> str | JSONResponse:
+async def _comment_body(request: Request) -> dict | JSONResponse:
     try:
         payload = await request.json()
     except (ValueError, UnicodeDecodeError):
@@ -33,7 +33,7 @@ async def _content(request: Request) -> str | JSONResponse:
     if "\x00" in content:
         return _error(400, "Comment content contains an invalid character")
     # Existing TEXT fields have no maximum length. Ownership is never read here.
-    return content.strip()
+    return {**payload, "content": content.strip()}
 
 
 def _check_world_view(cursor, world_id: int, user_id: int | None):
@@ -129,11 +129,10 @@ async def create_comment(request: Request):
     world_id = _path_id(request, "world_id")
     if world_id is None:
         return _error(400, "Invalid world ID")
-    content = await _content(request)
-    if isinstance(content, JSONResponse):
-        return content
-    # The JSON body has already been parsed/validated by _content.
-    reply_to = (await request.json()).get("reply_to")
+    body = await _comment_body(request)
+    if isinstance(body, JSONResponse):
+        return body
+    reply_to = body.get("reply_to")
     if reply_to is not None and (type(reply_to) is not int or not 0 < reply_to <= 9223372036854775807):
         return _error(400, "Invalid reply parent ID")
     with database.get_db() as conn:
@@ -155,7 +154,7 @@ async def create_comment(request: Request):
             cursor.execute(
                 "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to) VALUES (%s, %s, %s, %s) "
                 "RETURNING comment_id;",
-                (world_id, user_id, content, reply_to),
+                (world_id, user_id, body["content"], reply_to),
             )
             comment = _get_comment(cursor, cursor.fetchone()["comment_id"], user_id)
             conn.commit()
@@ -174,9 +173,9 @@ async def edit_comment(request: Request):
     comment_id = _path_id(request, "comment_id")
     if comment_id is None:
         return _error(400, "Invalid comment ID")
-    content = await _content(request)
-    if isinstance(content, JSONResponse):
-        return content
+    body = await _comment_body(request)
+    if isinstance(body, JSONResponse):
+        return body
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             comment = _lock_comment(cursor, comment_id)
@@ -186,7 +185,7 @@ async def edit_comment(request: Request):
                 return _error(403, "You can only edit your own comments")
             cursor.execute(
                 "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP "
-                "WHERE comment_id = %s;", (content, comment_id),
+                "WHERE comment_id = %s;", (body["content"], comment_id),
             )
             result = _get_comment(cursor, comment_id, user_id)
             conn.commit()

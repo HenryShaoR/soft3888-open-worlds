@@ -8,7 +8,7 @@ interface CommentFormProps {
   onCancel?: () => void;
 }
 
-export function CommentForm({ initialContent = "", onSubmit, onCancel, mode = onCancel ? "edit" : "comment" }: CommentFormProps) {
+export function CommentForm({ initialContent = "", onSubmit, onCancel, mode = "comment" }: CommentFormProps) {
   const id = useId();
   const pending = useRef(false);
   const [content, setContent] = useState(initialContent);
@@ -23,7 +23,7 @@ export function CommentForm({ initialContent = "", onSubmit, onCancel, mode = on
       setError(null);
       try {
         await onSubmit(content.trim());
-        if (!onCancel) setContent("");
+        if (mode === "comment") setContent("");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not save comment");
       } finally {

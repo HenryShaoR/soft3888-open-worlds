@@ -256,5 +256,14 @@ promoting missing/invalid parents or legacy cycles to roots. `CommentItem`
 recursively renders the same controls at every depth. Direct reply counts and
 expand/collapse state are local; successful replies update the flat comment state,
 close the reused inline `CommentForm`, and expand the parent. Indentation increases
-by 8px on mobile and 24px on desktop, capped at six visual levels; replies can still
+by 12px on mobile and 40px on desktop, capped at six visual levels; replies can still
 nest beyond that. ActiveTab handling remains unchanged.
+
+
+The comment UI keeps one flat comment list in `useComments` and derives its tree
+in `CommentsSection`. Mutation responses/error handling are shared; each action
+updates only its own fields. `CommentItem` receives a tree node, current user,
+owner ID and actions, with one local form/modal mode, one pending-action guard,
+and local collapse state. Edit and reply use the same `CommentForm` configuration;
+its explicit mode controls labels and submission behavior. Backend create/edit
+requests share one body parser; the routes, permissions and schema are unchanged.

@@ -40,7 +40,9 @@ const comment = {
 };
 const noop = async () => {};
 const renderItem = (userId, overrides = {}) => renderToStaticMarkup(createElement(CommentItem, {
-  comment: { ...comment, ...overrides }, userId, ownerId: 1, onEdit: noop, onDelete: noop, onLike: noop, onReply: noop,
+  node: { comment: { ...comment, ...overrides }, replies: [] },
+  currentUser: userId == null ? null : { user_id: userId, username: "Jason" }, ownerId: 1,
+  actions: { create: noop, edit: noop, remove: noop, like: noop },
 }));
 
 test("authors see Edit and delete; auth IDs may be strings", () => {
@@ -75,7 +77,7 @@ test("empty and whitespace forms disable submission; editing provides Save and C
     initialContent, onSubmit: noop,
   })), /disabled=""/);
   const html = renderToStaticMarkup(createElement(CommentForm, {
-    initialContent: "Edited content", onSubmit: noop, onCancel: () => {},
+    mode: "edit", initialContent: "Edited content", onSubmit: noop, onCancel: () => {},
   }));
   assert.match(html, />Save</);
   assert.match(html, />Cancel</);
@@ -149,8 +151,9 @@ test("tree retains orphans, self references, cross-world parents and cyclic lega
 test("collapsed direct reply count and top-level indentation render", () => {
   const tree = buildCommentTree([comment, { ...comment, comment_id: 16, reply_to: 15 },
     { ...comment, comment_id: 17, reply_to: 16 }]);
-  const html = renderToStaticMarkup(createElement(CommentItem, { comment, replies: tree[0].replies,
-    userId: 7, ownerId: 1, onEdit: noop, onDelete: noop, onLike: noop, onReply: noop }));
+  const html = renderToStaticMarkup(createElement(CommentItem, { node: tree[0],
+    currentUser: { user_id: 7, username: "Jason" }, ownerId: 1,
+    actions: { create: noop, edit: noop, remove: noop, like: noop } }));
   assert.match(html, /data-depth="0"/);
   assert.match(html, /--comment-depth:0/);
   assert.match(html, /View 1 reply/);

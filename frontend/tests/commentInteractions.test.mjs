@@ -61,9 +61,9 @@ async function setup(t, rows = [initial]) {
   await tick();
   const itemState = createHooks();
   const item = (userId = 7) => withHooks(itemState, () => CommentItem({
-    comment: model().comments[0], replies: buildCommentTree(model().comments)[0]?.replies, userId, ownerId: 1,
-    onReply: (id, content) => model().create(content, id),
-    onLike: model().setLike, onEdit: model().edit, onDelete: model().remove,
+    node: buildCommentTree(model().comments)[0],
+    currentUser: userId == null ? null : { user_id: userId, username: "Jason" }, ownerId: 1,
+    actions: model().actions,
   }));
   return { requests, model, item, unmount };
 }
@@ -107,8 +107,8 @@ test("guest cannot like and late response after unmount cannot update comments",
   const { requests, model, item, unmount } = await setup(t);
   await likeButton(item(null)).props.onClick();
   assert.equal(requests.length, 0);
-  const pending = model().setLike(15, true);
-  await model().setLike(15, true);
+  const pending = likeButton(item()).props.onClick();
+  await likeButton(item()).props.onClick();
   assert.equal(requests.length, 1);
   unmount();
   requests[0].resolve(Response.json({ like_count: 13, liked_by_current_user: true }));
@@ -118,8 +118,8 @@ test("guest cannot like and late response after unmount cannot update comments",
 
 test("late edit cannot overwrite a newer like count", async (t) => {
   const { requests, model } = await setup(t);
-  const edit = model().edit(15, "Updated");
-  const like = model().setLike(15, true);
+  const edit = model().actions.edit(15, "Updated");
+  const like = model().actions.like(15, true);
   requests[1].resolve(Response.json({ like_count: 13, liked_by_current_user: true }));
   await like;
   requests[0].resolve(Response.json({ comment: { ...initial, content: "Updated" } }));
@@ -131,9 +131,9 @@ test("late edit cannot overwrite a newer like count", async (t) => {
 
 test("late edit and like responses cannot restore a deleted comment", async (t) => {
   const { requests, model } = await setup(t);
-  const edit = model().edit(15, "Updated");
-  const like = model().setLike(15, true);
-  const remove = model().remove(15);
+  const edit = model().actions.edit(15, "Updated");
+  const like = model().actions.like(15, true);
+  const remove = model().actions.remove(15);
   requests[2].resolve(Response.json({ success: true }));
   await remove;
   requests[1].resolve(Response.json({ like_count: 13, liked_by_current_user: true }));
@@ -147,8 +147,8 @@ test("late edit and like responses cannot restore a deleted comment", async (t) 
 test("FastAPI and non-JSON failures expose HTTP status and preserve the like state", async (t) => {
   const { requests, item } = await setup(t);
   for (const [response, expected] of [
-    [Response.json({ detail: "Not Found" }, { status: 404 }), "Could not update like (HTTP 404: Not Found)"],
-    [new Response("Internal Server Error", { status: 500 }), "Could not update like (HTTP 500)"],
+    [Response.json({ detail: "Not Found" }, { status: 404 }), "Could not update comment (HTTP 404: Not Found)"],
+    [new Response("Internal Server Error", { status: 500 }), "Could not update comment (HTTP 500)"],
     [Response.json({}), "Server returned an invalid like response"],
   ]) {
     const click = likeButton(item()).props.onClick();
@@ -190,7 +190,7 @@ test("posting a reply sends its parent, updates direct count, expands and render
   assert.equal(model().comments.length, 2);
   assert.equal(repliesToggle(item()).props["aria-expanded"], true);
   const child = find(item(), node => node.type === CommentItem);
-  assert.equal(child.props.comment.content, "A reply");
+  assert.equal(child.props.node.comment.content, "A reply");
   assert.equal(child.props.depth, 1);
   assert.deepEqual(repliesToggle(item()).props.children, ["Hide", " ", 1, " ", "reply"]);
   repliesToggle(item()).props.onClick();
@@ -209,7 +209,7 @@ test("recursive children increment depth, keep controls and cap indentation with
   const child = find(item(), node => node.type === CommentItem);
   const childState = createHooks();
   const renderChild = () => withHooks(childState, () => CommentItem({ ...child.props,
-    comment: model().comments.find(row => row.comment_id === 16) }));
+    node: buildCommentTree(model().comments)[0].replies[0] }));
   assert.equal(article(renderChild()).props["data-depth"], 1);
   assert.equal(article(renderChild()).props.style["--comment-depth"], 1);
   assert.ok(find(renderChild(), node => node.props?.children === "Edit"));
@@ -259,8 +259,8 @@ test("reply form prevents empty/repeated submissions and retains errors and draf
 test("deleting a parent promotes its direct replies and keeps deeper relationships", async (t) => {
   const rows = [initial, { ...initial, comment_id: 16, reply_to: 15 }, { ...initial, comment_id: 17, reply_to: 16 }];
   const { requests, model } = await setup(t, rows);
-  const edit = model().edit(16, "Changed");
-  const remove = model().remove(15);
+  const edit = model().actions.edit(16, "Changed");
+  const remove = model().actions.remove(15);
   requests[1].resolve(Response.json({ success: true }));
   await remove;
   requests[0].resolve(Response.json({ comment: { ...rows[1], content: "Changed" } }));
@@ -270,4 +270,40 @@ test("deleting a parent promotes its direct replies and keeps deeper relationshi
   const tree = buildCommentTree(model().comments);
   assert.equal(tree[0].comment.comment_id, 16);
   assert.equal(tree[0].replies[0].comment.comment_id, 17);
+});
+
+
+test("delete confirmation blocks repeated clicks, shows failures and permits retry", async (t) => {
+  const { item, requests, model } = await setup(t);
+  find(item(), node => node.props?.["aria-label"] === "Delete comment by Jason").props.onClick();
+  const modal = () => find(item(), node => node.props?.title === "Delete comment");
+  const confirm = () => find(modal(), node => node.props?.variant === "danger");
+  const failed = confirm().props.onClick();
+  await confirm().props.onClick();
+  modal().props.onClose();
+  assert.ok(modal());
+  assert.equal(requests.length, 1);
+  assert.equal(confirm().props.isLoading, true);
+  requests[0].resolve(Response.json({ error: "Cannot delete" }, { status: 403 }));
+  await failed;
+  assert.equal(find(modal(), node => node.props?.role === "alert").props.children, "Cannot delete");
+  assert.equal(model().comments.length, 1);
+  const retry = confirm().props.onClick();
+  requests[1].resolve(Response.json({ success: true }));
+  await retry;
+  assert.deepEqual(model().comments, []);
+});
+
+test("create and edit share status-aware error handling without changing comment state", async (t) => {
+  const { model, requests } = await setup(t);
+  const create = model().actions.create("New comment");
+  requests[0].resolve(Response.json({ detail: "Not Found" }, { status: 404 }));
+  await assert.rejects(create, /Could not update comment \(HTTP 404: Not Found\)/);
+  const edit = model().actions.edit(15, "Changed");
+  requests[1].resolve(new Response("Internal Server Error", { status: 500 }));
+  await assert.rejects(edit, /Could not update comment \(HTTP 500\)/);
+  const malformed = model().actions.create("New comment");
+  requests[2].resolve(new Response("Not JSON", { status: 200 }));
+  await assert.rejects(malformed, /Server returned an invalid comment response/);
+  assert.deepEqual(model().comments, [initial]);
 });

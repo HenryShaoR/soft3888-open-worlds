@@ -17,7 +17,7 @@ export function CommentsSection({ worldId, ownerId }: { worldId: number; ownerId
 
 function WorldComments({ worldId, ownerId }: { worldId: number; ownerId: number }) {
   const { user } = useAuth();
-  const { comments, loading, error, reload, create, edit, remove, setLike } = useComments(worldId);
+  const { comments, loading, error, reload, actions } = useComments(worldId);
   const threads = useMemo(() => buildCommentTree(comments), [comments]);
   const signedIn = !!user?.user_id && !user.is_guest;
   return (
@@ -34,10 +34,9 @@ function WorldComments({ worldId, ownerId }: { worldId: number; ownerId: number 
         {comments.length === 0 && <p className="py-3 text-sm text-[#8c909f]">
           No comments yet. Be the first to comment.
         </p>}
-        {threads.map(({ comment, replies }) => <CommentItem key={comment.comment_id} comment={comment} replies={replies}
-          currentUsername={user?.username} onReply={(id, content) => create(content, id)}
-          userId={signedIn ? user.user_id : null} ownerId={ownerId} onEdit={edit} onDelete={remove} onLike={setLike} />)}
-        {signedIn ? <CommentForm onSubmit={create} /> : <p className="text-sm text-[#8c909f]">
+        {threads.map((node) => <CommentItem key={node.comment.comment_id} node={node}
+          currentUser={signedIn ? user : null} ownerId={ownerId} actions={actions} />)}
+        {signedIn ? <CommentForm onSubmit={actions.create} /> : <p className="text-sm text-[#8c909f]">
           <Link to="/login" className="text-[#cbb8ff] hover:underline">Sign in</Link> to add a comment.
         </p>}
       </>}

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiGet, apiMutate } from "../../utils/apiCache";
-import { applyComment, type WorldComment } from "./commentTypes";
+import { applyComment, type CommentActions, type WorldComment } from "./commentTypes";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -30,58 +30,49 @@ export function useComments(worldId: number) {
     return () => { active.current = false; controller.abort(); };
   }, [worldId, retry]);
 
-  const reload = useCallback(() => {
+  function reload() {
     setLoading(true);
     setError(null);
     setRetry((value) => value + 1);
-  }, []);
+  }
 
-  const mutate = useCallback(async (method: "POST" | "PATCH" | "DELETE", id?: number, content?: string, replyTo: number | null = null) => {
-    const url = method === "POST" ? `${API_URL}/worlds/${worldId}/comments` : `${API_URL}/comments/${id}`;
-    const response = await apiMutate(url, {
+  // All writes share response/error handling and the session-lifetime guard.
+  async function mutate<T>(path: string, method: "POST" | "PATCH" | "DELETE",
+    update: (comments: WorldComment[], response: T) => WorldComment[], body?: object) {
+    const response = await apiMutate(`${API_URL}${path}`, {
       method,
-      ...(content !== undefined ? {
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(method === "POST" ? { content, reply_to: replyTo } : { content }),
-      } : {}),
+      ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not save comment");
-    if (!active.current) return;
-    if (method === "DELETE") setComments((items) => items.filter((item) => item.comment_id !== id)
-      .map((item) => item.reply_to === id ? { ...item, reply_to: null } : item));
-    else setComments((items) => {
-      const current = items.find((item) => item.comment_id === data.comment.comment_id);
-      if (method === "PATCH" && !current) return items;
-      return applyComment(items, current ? { ...data.comment, reply_to: current.reply_to, like_count: current.like_count,
-        liked_by_current_user: current.liked_by_current_user } : data.comment);
-    });
-  }, [worldId]);
-
-  const pendingLikes = useRef(new Set<number>());
-  const setLike = useCallback(async (id: number, liked: boolean) => {
-    if (pendingLikes.current.has(id)) return;
-    pendingLikes.current.add(id);
-    try {
-      const response = await apiMutate(`${API_URL}/comments/${id}/like`, { method: liked ? "POST" : "DELETE" });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || `Could not update like (HTTP ${response.status}${
-        typeof data?.detail === "string" ? `: ${data.detail}` : ""
-      })`);
-      if (!Number.isSafeInteger(data?.like_count) || data.like_count < 0
-        || typeof data.liked_by_current_user !== "boolean") {
-        throw new Error("Server returned an invalid like response");
-      }
-      if (active.current) setComments((items) => items.map((item) => item.comment_id === id
-        ? { ...item, like_count: data.like_count, liked_by_current_user: data.liked_by_current_user } : item));
-    } finally {
-      pendingLikes.current.delete(id);
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(data?.error || `Could not update comment (HTTP ${response.status}${
+      typeof data?.detail === "string" ? `: ${data.detail}` : ""
+    })`);
+    const isLike = path.endsWith("/like");
+    if (!data || (!isLike && (method === "DELETE" ? data.success !== true : !data.comment))) {
+      throw new Error("Server returned an invalid comment response");
     }
-  }, []);
+    if (isLike && (!Number.isSafeInteger(data?.like_count) || data.like_count < 0
+      || typeof data.liked_by_current_user !== "boolean")) {
+      throw new Error("Server returned an invalid like response");
+    }
+    if (active.current) setComments((comments) => update(comments, data as T));
+  }
 
-  return {
-    comments, loading, error, reload, setLike,
-    create: (content: string, replyTo: number | null = null) => mutate("POST", undefined, content, replyTo),
-    edit: (id: number, content: string) => mutate("PATCH", id, content),
-    remove: (id: number) => mutate("DELETE", id),
+  const actions: CommentActions = {
+    create: (content, reply_to = null) => mutate<{ comment: WorldComment }>(`/worlds/${worldId}/comments`, "POST",
+      (comments, { comment }) => applyComment(comments, comment), { content, reply_to }),
+    edit: (id, content) => mutate<{ comment: WorldComment }>(`/comments/${id}`, "PATCH",
+      // An edit owns only these fields: late responses cannot restore deleted
+      // comments, old parents, or stale likes, and edits never change ordering.
+      (comments, { comment }) => comments.map((current) => current.comment_id === id
+        ? { ...current, content: comment.content, updated_at: comment.updated_at } : current), { content }),
+    remove: (id) => mutate(`/comments/${id}`, "DELETE", (comments) => comments
+      .filter((comment) => comment.comment_id !== id)
+      .map((comment) => comment.reply_to === id ? { ...comment, reply_to: null } : comment)),
+    like: (id, liked) => mutate<Pick<WorldComment, "like_count" | "liked_by_current_user">>(`/comments/${id}/like`,
+      liked ? "POST" : "DELETE", (comments, likes) => comments.map((comment) => comment.comment_id === id
+        ? { ...comment, like_count: likes.like_count, liked_by_current_user: likes.liked_by_current_user } : comment)),
   };
+
+  return { comments, loading, error, reload, actions };
 }
