@@ -180,11 +180,25 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     parent_comment  BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
     user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
-    comment         TEXT NOT NULL,  -- Markdown
+    comment         TEXT NOT NULL,  -- Plain text
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Apply the constraint to both new and existing installations of this schema.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'worlds_comments'::regclass
+          AND conname = 'chk_worlds_comments_content'
+    ) THEN
+        ALTER TABLE worlds_comments ADD CONSTRAINT chk_worlds_comments_content
+            CHECK (comment ~ '[^[:space:]]');
+    END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS notifications (
     notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

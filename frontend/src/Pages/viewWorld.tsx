@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Users,
   RotateCcw,
+  MessageSquare,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -48,6 +49,7 @@ import {
   type ApiEntity,
 } from "../Components/World/entityConstants";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
+import { CommentsSection } from "../Components/World/CommentsSection";
 import AccessSharingModal from "../Components/World/AccessSharingModal";
 import RevertVersionModal from "../Components/World/RevertVersionModal";
 
@@ -152,8 +154,8 @@ export default function ViewWorldPage() {
 
   // Interactive UI states
   const tabQuery = searchParams.get("tab");
-  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">(
-    tabQuery === "entities" || tabQuery === "versions" ? tabQuery : "lore"
+  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions" | "comments">(
+    tabQuery === "entities" || tabQuery === "versions" || tabQuery === "comments" ? tabQuery : "lore"
   );
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
@@ -810,6 +812,7 @@ export default function ViewWorldPage() {
         <DetailPageTabBar
           tabs={[
             { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
+            { id: "comments", label: "Comments", icon: <MessageSquare className="h-4 w-4" /> },
             { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
             {
               id: "versions",
@@ -864,6 +867,9 @@ export default function ViewWorldPage() {
                   versionQuery={versionQuery}
                 />
               </section>
+              <div className="border-t border-white/[0.08] pt-8">
+                <CommentsSection worldId={world.world_id} ownerId={world.creator_id} />
+              </div>
             </div>
 
             {/* Right: Sidebar Infobox & World Specs Card */}
@@ -1102,6 +1108,10 @@ export default function ViewWorldPage() {
               isLoading={isLoadingVersions}
             />
           </div>
+        )}
+
+        {activeTab === "comments" && (
+          <CommentsSection worldId={world.world_id} ownerId={world.creator_id} />
         )}
 
         {/* ===================================================================== */}

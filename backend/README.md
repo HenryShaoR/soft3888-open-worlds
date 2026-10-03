@@ -172,3 +172,47 @@ The AI tests exercise the real SDK with mocked HTTP transport, authentication st
 keys. The `.env` tests use temporary files and restore the process environment.
 
 Provider reference: [Google Gen AI Python SDK](https://googleapis.github.io/python-genai/).
+
+## World comments
+
+Comments reuse `worlds_comments` and the cookie-session authentication used by
+world endpoints, including guest sessions for read access. The endpoints are:
+
+- `GET /worlds/{world_id}/comments`: current world viewers can read all comments,
+  oldest first, with author information included.
+- `POST /worlds/{world_id}/comments`: authenticated viewers submit `{content}`;
+  ownership always comes from their session. Returns 201 and `{comment}`.
+- `PATCH /comments/{comment_id}`: only the author can submit `{content}`.
+- `DELETE /comments/{comment_id}`: the author or world creator can delete.
+
+Discussions belong to the world across all versions. The existing `comment`
+column is exposed as `content` in the API and rendered as plain text. TEXT has
+no existing length limit. Empty/whitespace content is rejected by the API and
+database. World deletion cascades; user deletion retains comments with a null
+author, displayed as “Deleted user”, matching the existing schema. The legacy
+parent-comment column is retained for compatibility; this UI creates flat comments.
+Deleting a parent detaches existing replies so authors cannot cascade-delete
+other users’ comments.
+
+There is no separate migration runner. Apply `database/schema.sql` through the
+existing schema provisioning process before deploying. Its idempotent ALTER adds
+the content constraint to existing tables too; existing blank comments must be
+resolved before it can validate. The existing world/time and author indexes are
+reused. No deployed database is changed by editing the schema file.
+
+Run comment endpoint/session tests from the repository root:
+
+```bash
+backend/.venv/bin/python -m unittest discover -s backend/tests -p test_comments.py
+```
+
+Optional real PostgreSQL tests create and drop a unique schema in a dedicated
+test database. They never use the application's `DATABASE_URL`:
+
+```bash
+OPENWORLD_TEST_DATABASE_URL='host=/path/to/local/socket dbname=test_database' \
+  backend/.venv/bin/python -m unittest discover -s backend/tests -p test_comments_database.py
+```
+
+Frontend permissions, safe rendering, form validation and list updates are covered
+by `node --test tests/comments.test.mjs` from `frontend/`.

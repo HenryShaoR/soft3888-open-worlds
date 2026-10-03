@@ -1,0 +1,218 @@
+import importlib.util
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+TESTS_DIR = os.path.abspath(os.path.dirname(__file__))
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
+from util import auth_dependency_fakes, fake_database_redis
+
+with auth_dependency_fakes():
+    from endpoint import comments
+
+
+class FakeRequest:
+    def __init__(self, user_id=7, payload=None, world_id="10", comment_id="15"):
+        self.state = SimpleNamespace(user_id=user_id)
+        self.path_params = {"world_id": world_id, "comment_id": comment_id}
+        self.payload = {"content": "Hello"} if payload is None else payload
+
+    async def json(self):
+        if isinstance(self.payload, Exception):
+            raise self.payload
+        return self.payload
+
+
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = list(rows)
+        self.queries = []
+
+    def execute(self, query, params=None):
+        self.queries.append((" ".join(query.split()), params))
+
+    def fetchone(self):
+        return self.rows.pop(0) if self.rows else None
+
+    def fetchall(self):
+        return self.rows.pop(0) if self.rows else []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+
+class FakeConnection:
+    def __init__(self, rows):
+        self.cursor_instance = FakeCursor(rows)
+        self.commits = 0
+
+    def cursor(self):
+        return self.cursor_instance
+
+    def commit(self):
+        self.commits += 1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+
+def comment_row(comment_id=15, author=7):
+    return dict(comment_id=comment_id, world_id=10, content="Hello", user_id=author,
+                username="Jason" if author else None, created_at="2026-10-03T00:00:00Z",
+                updated_at="2026-10-03T00:00:00Z")
+
+
+def ownership(author=7, owner=1):
+    return dict(comment_id=15, world_id=10, user_id=author, creator_id=owner)
+
+
+class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def call(self, handler, request=None, rows=()):
+        conn = FakeConnection(rows)
+        with patch.object(comments.database, "get_db", return_value=conn), \
+             patch.object(comments, "delete_cache_pattern"):
+            result = await handler(request=request or FakeRequest())
+        return result, conn
+
+    async def test_view_comments_includes_author_and_deterministic_order(self):
+        result, conn = await self.call(comments.get_world_comments,
+                                      rows=[{"can_view": True}, [comment_row(), comment_row(16, None)]])
+        self.assertEqual(result["comments"][0]["author"], {"user_id": 7, "username": "Jason"})
+        self.assertEqual(result["comments"][1]["author"]["username"], "Deleted user")
+        self.assertIn("ORDER BY c.created_at, c.comment_id", conn.cursor_instance.queries[-1][0])
+
+    async def test_guest_can_view_public_world(self):
+        result, _ = await self.call(comments.get_world_comments, FakeRequest(user_id=None),
+                                    [{"can_view": True}, []])
+        self.assertEqual(result, {"comments": []})
+
+    async def test_private_world_denies_reads_and_creation(self):
+        for handler in (comments.get_world_comments, comments.create_comment):
+            result, conn = await self.call(handler, rows=[{"can_view": False}])
+            self.assertEqual(result.status_code, 403)
+            self.assertEqual(conn.commits, 0)
+            self.assertEqual(len(conn.cursor_instance.queries), 1)
+
+    async def test_multiple_comments_and_server_session_ownership(self):
+        for comment_id in (15, 16):
+            result, conn = await self.call(comments.create_comment,
+                FakeRequest(payload={"content": " Hello ", "user_id": 999}),
+                [{"can_view": True}, {"comment_id": comment_id}, comment_row(comment_id)])
+            self.assertEqual(result["comment"]["comment_id"], comment_id)
+            self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello"))
+            self.assertEqual(conn.commits, 1)
+            self.assertNotIn("ON CONFLICT", conn.cursor_instance.queries[1][0])
+
+    async def test_author_can_edit(self):
+        result, conn = await self.call(comments.edit_comment, rows=[ownership(), comment_row()])
+        self.assertEqual(result["comment"]["author"]["user_id"], 7)
+        self.assertEqual(conn.commits, 1)
+        self.assertIn("updated_at = CURRENT_TIMESTAMP", conn.cursor_instance.queries[1][0])
+
+    async def test_owner_and_unrelated_user_cannot_edit_others_comments(self):
+        for user_id in (1, 99):
+            result, conn = await self.call(comments.edit_comment, FakeRequest(user_id=user_id), [ownership()])
+            self.assertEqual(result.status_code, 403)
+            self.assertEqual(conn.commits, 0)
+            self.assertEqual(len(conn.cursor_instance.queries), 1)
+
+    async def test_author_and_world_owner_can_delete(self):
+        for user_id in (7, 1):
+            result, conn = await self.call(comments.delete_comment, FakeRequest(user_id=user_id), [ownership()])
+            self.assertEqual(result, {"success": True})
+            self.assertEqual(conn.commits, 1)
+            self.assertIn("DELETE FROM worlds_comments", conn.cursor_instance.queries[-1][0])
+
+    async def test_unrelated_user_cannot_delete(self):
+        result, conn = await self.call(comments.delete_comment, FakeRequest(user_id=99), [ownership()])
+        self.assertEqual(result.status_code, 403)
+        self.assertEqual(conn.commits, 0)
+        self.assertEqual(len(conn.cursor_instance.queries), 1)
+
+    async def test_deleted_author_cannot_be_impersonated(self):
+        result, _ = await self.call(comments.delete_comment, FakeRequest(user_id=7), [ownership(author=None)])
+        self.assertEqual(result.status_code, 403)
+        result, _ = await self.call(comments.delete_comment, FakeRequest(user_id=1), [ownership(author=None)])
+        self.assertEqual(result, {"success": True})
+
+    async def test_invalid_content_rejected_for_create_and_edit(self):
+        for handler in (comments.create_comment, comments.edit_comment):
+            for payload in ({}, {"content": ""}, {"content": " \t\n\r"}, {"content": None},
+                            {"content": 123}, {"content": "\x00"}, [], ValueError("Bad JSON")):
+                with self.subTest(handler=handler.__name__, payload=payload):
+                    result, conn = await self.call(handler, FakeRequest(payload=payload))
+                    self.assertEqual(result.status_code, 400)
+                    self.assertEqual(conn.commits, 0)
+                    self.assertEqual(conn.cursor_instance.queries, [])
+
+    async def test_mutations_require_authenticated_user(self):
+        for handler in (comments.create_comment, comments.edit_comment, comments.delete_comment):
+            result, conn = await self.call(handler, FakeRequest(user_id=None))
+            self.assertEqual(result.status_code, 401)
+            self.assertEqual(conn.cursor_instance.queries, [])
+
+    async def test_missing_worlds_and_comments(self):
+        for handler in (comments.get_world_comments, comments.create_comment, comments.edit_comment, comments.delete_comment):
+            result, conn = await self.call(handler, rows=[None])
+            self.assertEqual(result.status_code, 404)
+            self.assertEqual(conn.commits, 0)
+
+    async def test_invalid_ids(self):
+        for value in ("abc", "-1", "0", str(2**63)):
+            for handler in (comments.get_world_comments, comments.create_comment, comments.edit_comment, comments.delete_comment):
+                result, conn = await self.call(handler, FakeRequest(world_id=value, comment_id=value))
+                self.assertEqual(result.status_code, 400)
+                self.assertEqual(conn.cursor_instance.queries, [])
+
+
+class CommentsSessionIntegrationTest(unittest.TestCase):
+    """Exercise real cookie authentication and FastAPI routing, with no external services."""
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("comments_real_session", os.path.join(TESTS_DIR, "..", "utils", "session.py"))
+        self.session = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"database.redis": fake_database_redis}):
+            spec.loader.exec_module(self.session)
+        fake_database_redis.redis.store.clear()
+        fake_database_redis.redis.expiries.clear()
+        app = FastAPI()
+        for route in comments.router.routes:
+            app.add_api_route(route.path, self.session.require_session(route.endpoint), methods=list(route.methods), status_code=route.status_code)
+        self.client = TestClient(app)
+
+    def test_missing_and_invalid_cookie_rejected(self):
+        for cookie in (None, "invalid"):
+            if cookie:
+                self.client.cookies.set("access_token", cookie)
+            for method, path in (("get", "/worlds/10/comments"), ("post", "/worlds/10/comments"),
+                                 ("patch", "/comments/15"), ("delete", "/comments/15")):
+                response = getattr(self.client, method)(path)
+                self.assertEqual(response.status_code, 401)
+
+    def test_create_uses_real_session_and_returns_201(self):
+        self.client.cookies.set("access_token", self.session.create_session(7))
+        conn = FakeConnection([{"can_view": True}, {"comment_id": 15}, comment_row()])
+        with patch.object(comments.database, "get_db", return_value=conn), patch.object(comments, "delete_cache_pattern"):
+            response = self.client.post("/worlds/10/comments", json={"content": "Hello", "user_id": 999})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["comment"]["author"]["user_id"], 7)
+        self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello"))
+
+    def test_guest_session_cannot_write(self):
+        self.client.cookies.set("access_token", self.session.create_session(None, is_guest=True))
+        self.assertEqual(self.client.post("/worlds/10/comments", json={"content": "Hello"}).status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()
