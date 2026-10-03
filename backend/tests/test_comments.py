@@ -70,7 +70,7 @@ class FakeConnection:
 
 def comment_row(comment_id=15, author=7):
     return dict(comment_id=comment_id, world_id=10, content="Hello", user_id=author,
-                username="Jason" if author else None, like_count=0, liked_by_current_user=False, created_at="2026-10-03T00:00:00Z",
+                username="Jason" if author else None, like_count=0, liked_by_current_user=False, reply_to=None, created_at="2026-10-03T00:00:00Z",
                 updated_at="2026-10-03T00:00:00Z")
 
 
@@ -141,9 +141,39 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
                 FakeRequest(payload={"content": " Hello ", "user_id": 999}),
                 [{"can_view": True}, {"comment_id": comment_id}, comment_row(comment_id)])
             self.assertEqual(result["comment"]["comment_id"], comment_id)
-            self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello"))
+            self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello", None))
             self.assertEqual(conn.commits, 1)
             self.assertNotIn("ON CONFLICT", conn.cursor_instance.queries[1][0])
+
+    async def test_reply_creation_and_nested_reply_return_parent(self):
+        for reply_to in (15, 16):
+            row = {**comment_row(17), "reply_to": reply_to}
+            result, conn = await self.call(comments.create_comment,
+                FakeRequest(payload={"content": "Reply", "reply_to": reply_to}),
+                [{"can_view": True}, {"world_id": 10}, {"comment_id": 17}, row])
+            self.assertEqual(result["comment"]["reply_to"], reply_to)
+            self.assertEqual(conn.cursor_instance.queries[1][1], (reply_to,))
+            self.assertIn("FOR KEY SHARE", conn.cursor_instance.queries[1][0])
+            self.assertEqual(conn.cursor_instance.queries[2][1], (10, 7, "Reply", reply_to))
+
+    async def test_top_level_explicit_null_parent(self):
+        result, conn = await self.call(comments.create_comment,
+            FakeRequest(payload={"content": "Hello", "reply_to": None}),
+            [{"can_view": True}, {"comment_id": 15}, comment_row()])
+        self.assertIsNone(result["comment"]["reply_to"])
+        self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello", None))
+
+    async def test_invalid_missing_and_cross_world_parents(self):
+        for parent in (0, -1, "15", True, 1.5, [], {}, 2**63):
+            result, conn = await self.call(comments.create_comment, FakeRequest(payload={"content": "Reply", "reply_to": parent}))
+            self.assertEqual(result.status_code, 400)
+            self.assertEqual(conn.cursor_instance.queries, [])
+        for parent_row, status in ((None, 404), ({"world_id": 99}, 400)):
+            result, conn = await self.call(comments.create_comment,
+                FakeRequest(payload={"content": "Reply", "reply_to": 15}), [{"can_view": True}, parent_row])
+            self.assertEqual(result.status_code, status)
+            self.assertEqual(conn.commits, 0)
+            self.assertEqual(len(conn.cursor_instance.queries), 2)
 
     async def test_author_can_edit(self):
         result, conn = await self.call(comments.edit_comment, rows=[ownership(), comment_row()])
@@ -238,7 +268,7 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
             response = self.client.post("/worlds/10/comments", json={"content": "Hello", "user_id": 999})
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["comment"]["author"]["user_id"], 7)
-        self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello"))
+        self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello", None))
 
     def test_like_and_unlike_routes_use_real_session(self):
         self.client.cookies.set("access_token", self.session.create_session(7))

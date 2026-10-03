@@ -19,7 +19,7 @@ const loader = registerHooks({
   load(url, context, next) {
     if (!/\.(tsx|ts)$/.test(url)) return next(url, context);
     let source = readFileSync(fileURLToPath(url), "utf8");
-    if (/\/(CommentItem.tsx|useComments.ts)$/.test(url)) source = source.replace('from "react"', `from "${hooksURL}"`);
+    if (/\/(CommentItem.tsx|CommentForm.tsx|useComments.ts)$/.test(url)) source = source.replace('from "react"', `from "${hooksURL}"`);
     source = source.replace('import.meta.env.VITE_API_URL', '"http://localhost:8000"');
     return { format: "module", shortCircuit: true, source: ts.transpileModule(source, {
       compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
@@ -27,10 +27,12 @@ const loader = registerHooks({
   },
 });
 const { CommentItem } = await import("../src/Components/World/CommentItem.tsx");
+const { CommentForm } = await import("../src/Components/World/CommentForm.tsx");
+const { buildCommentTree } = await import("../src/Components/World/commentTypes.ts");
 const { useComments } = await import("../src/Components/World/useComments.ts");
 loader.deregister();
 const initial = {
-  comment_id: 15, world_id: 10, content: "Hello", author: { user_id: 7, username: "Jason" },
+  comment_id: 15, world_id: 10, reply_to: null, content: "Hello", author: { user_id: 7, username: "Jason" },
   created_at: "2026-10-03T00:00:00Z", updated_at: "2026-10-03T00:00:00Z",
   like_count: 12, liked_by_current_user: false,
 };
@@ -44,10 +46,10 @@ const likeButton = (tree) => find(tree, (node) => node.props?.["aria-pressed"] !
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 
-async function setup(t) {
+async function setup(t, rows = [initial]) {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
-    if (init.method === undefined) return Response.json({ comments: [initial] });
+    if (init.method === undefined) return Response.json({ comments: rows });
     const pending = deferred();
     requests.push({ url, init, ...pending });
     return pending.promise;
@@ -59,7 +61,8 @@ async function setup(t) {
   await tick();
   const itemState = createHooks();
   const item = (userId = 7) => withHooks(itemState, () => CommentItem({
-    comment: model().comments[0], userId, ownerId: 1,
+    comment: model().comments[0], replies: buildCommentTree(model().comments)[0]?.replies, userId, ownerId: 1,
+    onReply: (id, content) => model().create(content, id),
     onLike: model().setLike, onEdit: model().edit, onDelete: model().remove,
   }));
   return { requests, model, item, unmount };
@@ -156,4 +159,115 @@ test("FastAPI and non-JSON failures expose HTTP status and preserve the like sta
     assert.equal(likeButton(item()).props["aria-pressed"], false);
     assert.equal(likeButton(item()).props.disabled, false);
   }
+});
+
+
+const replyButton = tree => find(tree, node => node.props?.children === "Reply");
+const repliesToggle = tree => find(tree, node => node.props?.["aria-expanded"] !== undefined);
+const replyForm = tree => find(tree, node => node.type === CommentForm);
+const article = tree => find(tree, node => node.type === "article");
+
+test("Reply opens the parent's inline form; Cancel closes it; guests cannot reply", async (t) => {
+  const { item, requests } = await setup(t);
+  assert.equal(replyForm(item()), undefined);
+  replyButton(item()).props.onClick();
+  assert.equal(replyForm(item()).props.mode, "reply");
+  replyForm(item()).props.onCancel();
+  assert.equal(replyForm(item()), undefined);
+  assert.equal(replyButton(item(null)), undefined);
+  assert.equal(requests.length, 0);
+});
+
+test("posting a reply sends its parent, updates direct count, expands and renders immediately", async (t) => {
+  const { item, requests, model } = await setup(t);
+  replyButton(item()).props.onClick();
+  const submit = replyForm(item()).props.onSubmit("A reply");
+  assert.deepEqual(JSON.parse(requests[0].init.body), { content: "A reply", reply_to: 15 });
+  assert.equal(requests[0].url, "http://localhost:8000/worlds/10/comments");
+  requests[0].resolve(Response.json({ comment: { ...initial, comment_id: 16, reply_to: 15, content: "A reply" } }));
+  await submit;
+  assert.equal(replyForm(item()), undefined);
+  assert.equal(model().comments.length, 2);
+  assert.equal(repliesToggle(item()).props["aria-expanded"], true);
+  const child = find(item(), node => node.type === CommentItem);
+  assert.equal(child.props.comment.content, "A reply");
+  assert.equal(child.props.depth, 1);
+  assert.deepEqual(repliesToggle(item()).props.children, ["Hide", " ", 1, " ", "reply"]);
+  repliesToggle(item()).props.onClick();
+  assert.equal(repliesToggle(item()).props["aria-expanded"], false);
+  assert.equal(find(item(), node => node.type === CommentItem), undefined);
+  repliesToggle(item()).props.onClick();
+  assert.ok(find(item(), node => node.type === CommentItem));
+  assert.equal(requests.length, 1);
+});
+
+test("recursive children increment depth, keep controls and cap indentation without limiting nesting", async (t) => {
+  const rows = [initial, { ...initial, comment_id: 16, reply_to: 15 }, { ...initial, comment_id: 17, reply_to: 16 }];
+  const { item, requests, model } = await setup(t, rows);
+  assert.equal(article(item()).props.style["--comment-depth"], 0);
+  repliesToggle(item()).props.onClick();
+  const child = find(item(), node => node.type === CommentItem);
+  const childState = createHooks();
+  const renderChild = () => withHooks(childState, () => CommentItem({ ...child.props,
+    comment: model().comments.find(row => row.comment_id === 16) }));
+  assert.equal(article(renderChild()).props["data-depth"], 1);
+  assert.equal(article(renderChild()).props.style["--comment-depth"], 1);
+  assert.ok(find(renderChild(), node => node.props?.children === "Edit"));
+  assert.ok(find(renderChild(), node => node.props?.["aria-label"] === "Delete comment by Jason"));
+  assert.ok(replyButton(renderChild()));
+  const like = likeButton(renderChild()).props.onClick();
+  requests[0].resolve(Response.json({ like_count: 13, liked_by_current_user: true }));
+  await like;
+  assert.equal(likeButton(renderChild()).props.children, 13);
+  repliesToggle(renderChild()).props.onClick();
+  const grandchild = find(renderChild(), node => node.type === CommentItem);
+  const grandchildState = createHooks();
+  const grandchildTree = withHooks(grandchildState, () => CommentItem(grandchild.props));
+  assert.equal(article(grandchildTree).props["data-depth"], 2);
+  assert.equal(article(grandchildTree).props.style["--comment-depth"], 2);
+  const deepTree = withHooks(createHooks(), () => CommentItem({ ...grandchild.props, depth: 100 }));
+  assert.equal(article(deepTree).props["data-depth"], 100);
+  assert.equal(article(deepTree).props.style["--comment-depth"], 6);
+});
+
+test("reply form prevents empty/repeated submissions and retains errors and drafts for retry", async (t) => {
+  const { item, requests } = await setup(t);
+  replyButton(item()).props.onClick();
+  const formState = createHooks();
+  const renderForm = () => withHooks(formState, () => CommentForm(replyForm(item()).props));
+  const event = { preventDefault() {} };
+  assert.equal(find(renderForm(), node => node.type === "textarea").props.autoFocus, true);
+  await renderForm().props.onSubmit(event);
+  assert.equal(requests.length, 0);
+  find(renderForm(), node => node.type === "textarea").props.onChange({ target: { value: "  Reply draft  " } });
+  const failed = renderForm().props.onSubmit(event);
+  await renderForm().props.onSubmit(event);
+  assert.equal(requests.length, 1);
+  assert.equal(JSON.parse(requests[0].init.body).content, "Reply draft");
+  assert.equal(find(renderForm(), node => node.type === "textarea").props.disabled, true);
+  requests[0].resolve(Response.json({ error: "Cannot save reply" }, { status: 500 }));
+  await failed;
+  assert.equal(find(renderForm(), node => node.props?.role === "alert").props.children, "Cannot save reply");
+  assert.equal(find(renderForm(), node => node.type === "textarea").props.value, "  Reply draft  ");
+  const retry = renderForm().props.onSubmit(event);
+  requests[1].resolve(Response.json({ comment: { ...initial, comment_id: 16, reply_to: 15 } }));
+  await retry;
+  assert.equal(replyForm(item()), undefined);
+  assert.equal(repliesToggle(item()).props["aria-expanded"], true);
+});
+
+test("deleting a parent promotes its direct replies and keeps deeper relationships", async (t) => {
+  const rows = [initial, { ...initial, comment_id: 16, reply_to: 15 }, { ...initial, comment_id: 17, reply_to: 16 }];
+  const { requests, model } = await setup(t, rows);
+  const edit = model().edit(16, "Changed");
+  const remove = model().remove(15);
+  requests[1].resolve(Response.json({ success: true }));
+  await remove;
+  requests[0].resolve(Response.json({ comment: { ...rows[1], content: "Changed" } }));
+  await edit;
+  assert.equal(model().comments.find(row => row.comment_id === 16).reply_to, null);
+  assert.equal(model().comments.find(row => row.comment_id === 17).reply_to, 16);
+  const tree = buildCommentTree(model().comments);
+  assert.equal(tree[0].comment.comment_id, 16);
+  assert.equal(tree[0].replies[0].comment.comment_id, 17);
 });

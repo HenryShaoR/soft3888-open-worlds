@@ -62,7 +62,7 @@ def can_delete_comment(comment: dict, user_id: int | None) -> bool:
 
 _COMMENT_SELECT = """
     SELECT c.comment_id, c.world_id, c.comment AS content,
-           c.created_at, c.updated_at, c.user_id, u.username, c.like_count,
+           c.created_at, c.updated_at, c.user_id, u.username, c.like_count, c.reply_to,
            EXISTS (
                SELECT 1 FROM comments_likes cl
                WHERE cl.comment_id = c.comment_id AND cl.user_id = %s
@@ -78,6 +78,7 @@ def _serialize(comment: dict) -> dict:
         "content": comment["content"],
         "created_at": comment["created_at"],
         "updated_at": comment["updated_at"],
+        "reply_to": comment["reply_to"],
         "like_count": comment["like_count"],
         "liked_by_current_user": comment["liked_by_current_user"],
         "author": {"user_id": comment["user_id"], "username": comment["username"] or "Deleted user"},
@@ -131,15 +132,30 @@ async def create_comment(request: Request):
     content = await _content(request)
     if isinstance(content, JSONResponse):
         return content
+    # The JSON body has already been parsed/validated by _content.
+    reply_to = (await request.json()).get("reply_to")
+    if reply_to is not None and (type(reply_to) is not int or not 0 < reply_to <= 9223372036854775807):
+        return _error(400, "Invalid reply parent ID")
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             error = _check_world_view(cursor, world_id, user_id)
             if error is not None:
                 return error
+            if reply_to is not None:
+                # Hold the parent against concurrent deletion until insertion commits.
+                cursor.execute(
+                    "SELECT world_id FROM worlds_comments WHERE comment_id = %s FOR KEY SHARE;",
+                    (reply_to,),
+                )
+                parent = cursor.fetchone()
+                if not parent:
+                    return _error(404, "Parent comment not found")
+                if parent["world_id"] != world_id:
+                    return _error(400, "Parent comment belongs to another world")
             cursor.execute(
-                "INSERT INTO worlds_comments (world_id, user_id, comment) VALUES (%s, %s, %s) "
+                "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to) VALUES (%s, %s, %s, %s) "
                 "RETURNING comment_id;",
-                (world_id, user_id, content),
+                (world_id, user_id, content, reply_to),
             )
             comment = _get_comment(cursor, cursor.fetchone()["comment_id"], user_id)
             conn.commit()
@@ -194,12 +210,7 @@ async def delete_comment(request: Request):
                 return _error(404, "Comment not found")
             if not can_delete_comment(comment, user_id):
                 return _error(403, "You cannot delete this comment")
-            # Legacy replies must survive: deleting one's own parent comment
-            # must not cascade into comments authored by other users.
-            cursor.execute(
-                "UPDATE worlds_comments SET parent_comment = NULL WHERE parent_comment = %s;",
-                (comment_id,),
-            )
+            # ON DELETE SET NULL preserves replies and promotes them to roots.
             cursor.execute("DELETE FROM worlds_comments WHERE comment_id = %s;", (comment_id,))
             conn.commit()
     delete_cache_pattern(world_pattern(comment["world_id"]))

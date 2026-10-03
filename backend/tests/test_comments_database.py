@@ -64,8 +64,8 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.commit()
         self.conn.close()
 
-    def request(self, user_id=None, comment_id=1, content="Hello"):
-        return FakeRequest(user_id=user_id or self.author, world_id=str(self.world), comment_id=str(comment_id), payload={"content": content})
+    def request(self, user_id=None, comment_id=1, content="Hello", reply_to=None):
+        return FakeRequest(user_id=user_id or self.author, world_id=str(self.world), comment_id=str(comment_id), payload={"content": content, "reply_to": reply_to})
 
     async def create(self):
         response = await comments.create_comment(self.request())
@@ -172,18 +172,70 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         response = await comments.delete_comment(self.request(self.owner, comment_id))
         self.assertEqual(response.status_code, 404)
 
-    async def test_deleting_parent_does_not_delete_another_authors_legacy_reply(self):
+    async def test_deleting_parent_does_not_delete_another_authors_reply(self):
         parent = await self.create()
         child = self.conn.execute(
-            "INSERT INTO worlds_comments (world_id, user_id, parent_comment, comment) "
+            "INSERT INTO worlds_comments (world_id, user_id, reply_to, comment) "
             "VALUES (%s, %s, %s, 'Reply') RETURNING comment_id",
             (self.world, self.other, parent),
         ).fetchone()["comment_id"]
         self.conn.commit()
         await comments.delete_comment(self.request(self.author, parent))
-        row = self.conn.execute("SELECT user_id, parent_comment FROM worlds_comments WHERE comment_id = %s", (child,)).fetchone()
+        row = self.conn.execute("SELECT user_id, reply_to FROM worlds_comments WHERE comment_id = %s", (child,)).fetchone()
         self.assertEqual(row["user_id"], self.other)
-        self.assertIsNone(row["parent_comment"])
+        self.assertIsNone(row["reply_to"])
+
+    async def test_replies_use_existing_permissions_likes_and_survive_parent_deletion(self):
+        parent = await self.create()
+        reply = (await comments.create_comment(self.request(self.other, reply_to=parent)))["comment"]
+        nested = (await comments.create_comment(self.request(self.author, reply_to=reply["comment_id"])))["comment"]
+        sibling = (await comments.create_comment(self.request(self.author, reply_to=parent)))["comment"]
+        self.assertEqual(reply["reply_to"], parent)
+        self.assertEqual(nested["reply_to"], reply["comment_id"])
+        self.assertEqual(sibling["reply_to"], parent)
+        forbidden = await comments.edit_comment(self.request(self.author, reply["comment_id"], "Forbidden"))
+        self.assertEqual(forbidden.status_code, 403)
+        forbidden = await comments.delete_comment(self.request(self.author, reply["comment_id"]))
+        self.assertEqual(forbidden.status_code, 403)
+        edited = await comments.edit_comment(self.request(self.other, reply["comment_id"], "Updated"))
+        self.assertEqual(edited["comment"]["content"], "Updated")
+        self.assertEqual(edited["comment"]["reply_to"], parent)
+        self.assertEqual((await comments.like_comment(self.request(self.author, reply["comment_id"])))["like_count"], 1)
+        self.assertEqual((await comments.unlike_comment(self.request(self.author, reply["comment_id"])))["like_count"], 0)
+        await comments.delete_comment(self.request(self.author, parent))
+        feed = {c["comment_id"]: c for c in (await comments.get_world_comments(self.request()))["comments"]}
+        self.assertIsNone(feed[reply["comment_id"]]["reply_to"])
+        self.assertIsNone(feed[sibling["comment_id"]]["reply_to"])
+        self.assertEqual(feed[nested["comment_id"]]["reply_to"], reply["comment_id"])
+        await comments.delete_comment(self.request(self.owner, reply["comment_id"]))
+        self.assertIsNone(self.conn.execute("SELECT reply_to FROM worlds_comments WHERE comment_id = %s", (nested["comment_id"],)).fetchone()["reply_to"])
+
+    async def test_reply_parent_must_exist_in_the_same_world(self):
+        parent = await self.create()
+        missing = await comments.create_comment(self.request(reply_to=9223372036854775807))
+        self.assertEqual(missing.status_code, 404)
+        other_world = self.conn.execute("INSERT INTO worlds (creator_id) VALUES (%s) RETURNING world_id", (self.owner,)).fetchone()["world_id"]
+        self.conn.execute("UPDATE worlds_comments SET world_id = %s WHERE comment_id = %s", (other_world, parent))
+        self.conn.commit()
+        forbidden = await comments.create_comment(self.request(reply_to=parent))
+        self.assertEqual(forbidden.status_code, 400)
+
+    async def test_legacy_parent_migration_preserves_relationships_and_changes_delete_behavior(self):
+        parent = await self.create()
+        child = (await comments.create_comment(self.request(self.other, reply_to=parent)))["comment"]["comment_id"]
+        self.conn.execute("ALTER TABLE worlds_comments DROP CONSTRAINT worlds_comments_reply_to_fkey")
+        self.conn.execute("ALTER TABLE worlds_comments RENAME COLUMN reply_to TO parent_comment")
+        self.conn.execute("ALTER TABLE worlds_comments ADD CONSTRAINT worlds_comments_parent_comment_fkey FOREIGN KEY (parent_comment) REFERENCES worlds_comments(comment_id) ON DELETE CASCADE")
+        self.conn.commit()
+        schema_sql = (Path(TESTS_DIR) / ".." / "database" / "schema.sql").read_text()
+        for _ in range(2):
+            self.conn.execute(schema_sql)
+            self.conn.commit()
+        self.assertEqual(self.conn.execute("SELECT reply_to FROM worlds_comments WHERE comment_id = %s", (child,)).fetchone()["reply_to"], parent)
+        # The database guarantees reply preservation even outside the API.
+        self.conn.execute("DELETE FROM worlds_comments WHERE comment_id = %s", (parent,))
+        self.conn.commit()
+        self.assertIsNone(self.conn.execute("SELECT reply_to FROM worlds_comments WHERE comment_id = %s", (child,)).fetchone()["reply_to"])
 
     async def test_private_world_access_and_viewer_comments(self):
         self.conn.execute("UPDATE worlds_blobs SET is_private = TRUE WHERE world_id = %s", (self.world,))

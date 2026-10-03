@@ -180,7 +180,7 @@ world endpoints, including guest sessions for read access. The endpoints are:
 
 - `GET /worlds/{world_id}/comments`: current world viewers can read all comments,
   oldest first, with author information included.
-- `POST /worlds/{world_id}/comments`: authenticated viewers submit `{content}`;
+- `POST /worlds/{world_id}/comments`: authenticated viewers submit `{content, reply_to?}`;
   ownership always comes from their session. Returns 201 and `{comment}`.
 - `PATCH /comments/{comment_id}`: only the author can submit `{content}`.
 - `DELETE /comments/{comment_id}`: the author or world creator can delete.
@@ -190,9 +190,11 @@ column is exposed as `content` in the API and rendered as plain text. TEXT has
 no existing length limit. Empty/whitespace content is rejected by the API and
 database. World deletion cascades; user deletion retains comments with a null
 author, displayed as “Deleted user”, matching the existing schema. The legacy
-parent-comment column is retained for compatibility; this UI creates flat comments.
-Deleting a parent detaches existing replies so authors cannot cascade-delete
-other users’ comments.
+`parent_comment` column is migrated to nullable `reply_to`, a self-referencing
+BIGINT foreign key with `ON DELETE SET NULL`. Deleting a parent preserves its
+replies as top-level comments; their descendants retain their relationships.
+Authors cannot cascade-delete other users' comments. The deletion confirmation
+explains this behavior.
 
 There is no separate migration runner. Apply `database/schema.sql` through the
 existing schema provisioning process before deploying. Its idempotent ALTER adds
@@ -239,3 +241,20 @@ avatar URL fields exist), reusable `formatRelativeTime`, and compact comment
 controls. Like counts update on API confirmation; failed requests leave the prior
 state intact and show a retryable inline error. Counts refresh on load and local
 mutations; other viewers' likes are not pushed in real time.
+
+
+Replies use the existing `POST /worlds/{world_id}/comments` endpoint with optional
+`reply_to` (null for top-level comments). The parent must exist in that world;
+missing parents return 404, invalid IDs and cross-world parents return 400, and
+existing authenticated world-view access checks apply. A key-share lock protects
+reply insertion against concurrent parent deletion. List/create/edit responses
+include `reply_to`; editing does not change the parent. No additional fetches or
+separate reply model are used.
+
+`buildCommentTree` indexes the flat feed in O(n), preserving sibling order and
+promoting missing/invalid parents or legacy cycles to roots. `CommentItem`
+recursively renders the same controls at every depth. Direct reply counts and
+expand/collapse state are local; successful replies update the flat comment state,
+close the reused inline `CommentForm`, and expand the parent. Indentation increases
+by 8px on mobile and 24px on desktop, capped at six visual levels; replies can still
+nest beyond that. ActiveTab handling remains unchanged.

@@ -14,6 +14,7 @@ export function createHooks() {
       const slot = index++;
       return slots[slot] ??= { current: initial };
     },
+    useId() { return this.useRef(`test-id-${index}`).current; },
     useCallback(callback) { return callback; },
     useEffect(callback) { effects.push(callback); },
     mount() { const cleanups = effects.map((effect) => effect()); effects = []; return () => cleanups.forEach((cleanup) => cleanup?.()); },
@@ -30,3 +31,5 @@ export const useState = (...args) => current.useState(...args);
 export const useRef = (...args) => current.useRef(...args);
 export const useCallback = (...args) => current.useCallback(...args);
 export const useEffect = (...args) => current.useEffect(...args);
+
+export const useId = (...args) => current.useId(...args);

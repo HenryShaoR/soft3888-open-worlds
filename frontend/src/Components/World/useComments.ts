@@ -36,22 +36,23 @@ export function useComments(worldId: number) {
     setRetry((value) => value + 1);
   }, []);
 
-  const mutate = useCallback(async (method: "POST" | "PATCH" | "DELETE", id?: number, content?: string) => {
+  const mutate = useCallback(async (method: "POST" | "PATCH" | "DELETE", id?: number, content?: string, replyTo: number | null = null) => {
     const url = method === "POST" ? `${API_URL}/worlds/${worldId}/comments` : `${API_URL}/comments/${id}`;
     const response = await apiMutate(url, {
       method,
       ...(content !== undefined ? {
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content }),
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(method === "POST" ? { content, reply_to: replyTo } : { content }),
       } : {}),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not save comment");
     if (!active.current) return;
-    if (method === "DELETE") setComments((items) => items.filter((item) => item.comment_id !== id));
+    if (method === "DELETE") setComments((items) => items.filter((item) => item.comment_id !== id)
+      .map((item) => item.reply_to === id ? { ...item, reply_to: null } : item));
     else setComments((items) => {
       const current = items.find((item) => item.comment_id === data.comment.comment_id);
       if (method === "PATCH" && !current) return items;
-      return applyComment(items, current ? { ...data.comment, like_count: current.like_count,
+      return applyComment(items, current ? { ...data.comment, reply_to: current.reply_to, like_count: current.like_count,
         liked_by_current_user: current.liked_by_current_user } : data.comment);
     });
   }, [worldId]);
@@ -79,7 +80,7 @@ export function useComments(worldId: number) {
 
   return {
     comments, loading, error, reload, setLike,
-    create: (content: string) => mutate("POST", undefined, content),
+    create: (content: string, replyTo: number | null = null) => mutate("POST", undefined, content, replyTo),
     edit: (id: number, content: string) => mutate("PATCH", id, content),
     remove: (id: number) => mutate("DELETE", id),
   };

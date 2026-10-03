@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { applyComment, commentPermissions } from "../src/Components/World/commentTypes.ts";
+import { applyComment, buildCommentTree, commentPermissions } from "../src/Components/World/commentTypes.ts";
 
 // Exercise JSX with the existing Node runner and TypeScript dependency.
 const hooks = registerHooks({
@@ -34,13 +34,13 @@ const { CommentForm } = await import("../src/Components/World/CommentForm.tsx");
 const { UserAvatar } = await import("../src/Components/UI/UserAvatar.tsx");
 hooks.deregister();
 const comment = {
-  comment_id: 15, world_id: 10, content: "A fascinating world!", author: { user_id: 7, username: "Jason" },
+  comment_id: 15, world_id: 10, reply_to: null, content: "A fascinating world!", author: { user_id: 7, username: "Jason" },
   like_count: 12, liked_by_current_user: false,
   created_at: "2026-10-03T00:00:00Z", updated_at: "2026-10-03T00:00:00Z",
 };
 const noop = async () => {};
 const renderItem = (userId, overrides = {}) => renderToStaticMarkup(createElement(CommentItem, {
-  comment: { ...comment, ...overrides }, userId, ownerId: 1, onEdit: noop, onDelete: noop, onLike: noop,
+  comment: { ...comment, ...overrides }, userId, ownerId: 1, onEdit: noop, onDelete: noop, onLike: noop, onReply: noop,
 }));
 
 test("authors see Edit and delete; auth IDs may be strings", () => {
@@ -121,4 +121,39 @@ test("relative time handles thresholds, singular/plural, invalid and future date
 test("profile avatar retains the existing ID and unknown-user fallbacks", () => {
   assert.match(renderToStaticMarkup(createElement(UserAvatar, { userId: 7 })), />7<\/span>/);
   assert.match(renderToStaticMarkup(createElement(UserAvatar, {})), />\?<\/span>/);
+});
+
+
+test("tree builds nested replies in linear passes, preserving sibling order", () => {
+  const rows = [comment, { ...comment, comment_id: 16, reply_to: 15 },
+    { ...comment, comment_id: 17, reply_to: 16 }, { ...comment, comment_id: 18, reply_to: 15 }];
+  const tree = buildCommentTree(rows);
+  assert.equal(tree.length, 1);
+  assert.deepEqual(tree[0].replies.map(node => node.comment.comment_id), [16, 18]);
+  assert.equal(tree[0].replies[0].replies[0].comment.comment_id, 17);
+  assert.equal(rows[0].replies, undefined);
+  assert.equal(buildCommentTree([...rows].reverse())[0].replies[1].comment.comment_id, 16);
+});
+test("tree retains orphans, self references, cross-world parents and cyclic legacy data", () => {
+  const rows = [
+    { ...comment, comment_id: 1, reply_to: 2 }, { ...comment, comment_id: 2, reply_to: 1 },
+    { ...comment, comment_id: 3, reply_to: 999 }, { ...comment, comment_id: 4, reply_to: 4 },
+    { ...comment, comment_id: 5, world_id: 99, reply_to: 3 },
+  ];
+  const tree = buildCommentTree(rows);
+  const seen = new Set();
+  const walk = nodes => nodes.forEach(node => { assert.ok(!seen.has(node.comment.comment_id)); seen.add(node.comment.comment_id); walk(node.replies); });
+  walk(tree);
+  assert.equal(seen.size, rows.length);
+});
+test("collapsed direct reply count and top-level indentation render", () => {
+  const tree = buildCommentTree([comment, { ...comment, comment_id: 16, reply_to: 15 },
+    { ...comment, comment_id: 17, reply_to: 16 }]);
+  const html = renderToStaticMarkup(createElement(CommentItem, { comment, replies: tree[0].replies,
+    userId: 7, ownerId: 1, onEdit: noop, onDelete: noop, onLike: noop, onReply: noop }));
+  assert.match(html, /data-depth="0"/);
+  assert.match(html, /--comment-depth:0/);
+  assert.match(html, /View 1 reply/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /data-comment-id="16"/);
 });

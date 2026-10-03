@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     comment_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
     world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
-    parent_comment  BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
+    reply_to        BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE SET NULL,
     user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
     comment         TEXT NOT NULL,  -- Plain text
@@ -186,6 +186,32 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Reuse the legacy parent relationship without keeping two sources of truth.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'worlds_comments'
+          AND column_name = 'parent_comment'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'worlds_comments'
+          AND column_name = 'reply_to'
+    ) THEN
+        ALTER TABLE worlds_comments RENAME COLUMN parent_comment TO reply_to;
+    END IF;
+    ALTER TABLE worlds_comments ADD COLUMN IF NOT EXISTS reply_to BIGINT;
+    ALTER TABLE worlds_comments DROP CONSTRAINT IF EXISTS worlds_comments_parent_comment_fkey;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'worlds_comments'::regclass
+          AND conname = 'worlds_comments_reply_to_fkey'
+    ) THEN
+        ALTER TABLE worlds_comments ADD CONSTRAINT worlds_comments_reply_to_fkey
+            FOREIGN KEY (reply_to) REFERENCES worlds_comments(comment_id) ON DELETE SET NULL;
+    END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS comments_likes (
     comment_id      BIGINT NOT NULL REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
@@ -300,7 +326,7 @@ CREATE INDEX IF NOT EXISTS idx_worlds_collaborators_user_id ON worlds_collaborat
 CREATE INDEX IF NOT EXISTS idx_worlds_viewers_user_id ON worlds_viewers(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_view_history_user_id ON worlds_view_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_world_id ON worlds_comments(world_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(parent_comment);
+CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(reply_to);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_id);
 
 -- Notifications
