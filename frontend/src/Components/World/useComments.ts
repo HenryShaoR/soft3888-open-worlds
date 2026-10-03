@@ -62,8 +62,14 @@ export function useComments(worldId: number) {
     pendingLikes.current.add(id);
     try {
       const response = await apiMutate(`${API_URL}/comments/${id}/like`, { method: liked ? "POST" : "DELETE" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not update like");
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || `Could not update like (HTTP ${response.status}${
+        typeof data?.detail === "string" ? `: ${data.detail}` : ""
+      })`);
+      if (!Number.isSafeInteger(data?.like_count) || data.like_count < 0
+        || typeof data.liked_by_current_user !== "boolean") {
+        throw new Error("Server returned an invalid like response");
+      }
       if (active.current) setComments((items) => items.map((item) => item.comment_id === id
         ? { ...item, like_count: data.like_count, liked_by_current_user: data.liked_by_current_user } : item));
     } finally {

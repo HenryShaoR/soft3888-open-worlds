@@ -139,3 +139,21 @@ test("late edit and like responses cannot restore a deleted comment", async (t) 
   await edit;
   assert.deepEqual(model().comments, []);
 });
+
+
+test("FastAPI and non-JSON failures expose HTTP status and preserve the like state", async (t) => {
+  const { requests, item } = await setup(t);
+  for (const [response, expected] of [
+    [Response.json({ detail: "Not Found" }, { status: 404 }), "Could not update like (HTTP 404: Not Found)"],
+    [new Response("Internal Server Error", { status: 500 }), "Could not update like (HTTP 500)"],
+    [Response.json({}), "Server returned an invalid like response"],
+  ]) {
+    const click = likeButton(item()).props.onClick();
+    requests.at(-1).resolve(response);
+    await click;
+    assert.equal(find(item(), (node) => node.props?.role === "alert").props.children, expected);
+    assert.equal(likeButton(item()).props.children, 12);
+    assert.equal(likeButton(item()).props["aria-pressed"], false);
+    assert.equal(likeButton(item()).props.disabled, false);
+  }
+});

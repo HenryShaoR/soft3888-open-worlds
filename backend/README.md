@@ -227,7 +227,12 @@ Apply `database/schema.sql` before deploying these endpoints: it creates the
 `comments_likes` junction table with a composite primary key, cascading foreign
 keys and a timestamp using the existing schema provisioning process. Comment
 row locks serialize like/unlike/delete operations; the primary key also protects
-against duplicate likes at the database level.
+against duplicate likes at the database level. `worlds_comments.like_count` is
+stored as a nonnegative BIGINT with default zero. An insert/delete trigger updates
+it atomically only when a like row changes, including cascading user deletion,
+without changing the comment's edit timestamp. The schema upgrade backfills
+existing likes and can be reapplied safely. Reads use this column plus an indexed
+existence check for the session user's like; the API response shape is unchanged.
 
 The frontend uses the shared username-initial profile avatar (no image-upload or
 avatar URL fields exist), reusable `formatRelativeTime`, and compact comment

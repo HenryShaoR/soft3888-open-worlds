@@ -102,6 +102,45 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         await comments.delete_comment(self.request(self.author, comment_id))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
 
+    def stored_count(self, comment_id):
+        return self.conn.execute("SELECT like_count FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["like_count"]
+
+    async def test_stored_count_defaults_and_tracks_likes_without_marking_edited(self):
+        comment_id = await self.create()
+        before = self.conn.execute("SELECT updated_at FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["updated_at"]
+        self.assertEqual(self.stored_count(comment_id), 0)
+        for _ in range(2):
+            await comments.like_comment(self.request(self.author, comment_id))
+            self.assertEqual(self.stored_count(comment_id), 1)
+        await comments.like_comment(self.request(self.other, comment_id))
+        self.assertEqual(self.stored_count(comment_id), 2)
+        for _ in range(2):
+            await comments.unlike_comment(self.request(self.author, comment_id))
+            self.assertEqual(self.stored_count(comment_id), 1)
+        self.conn.execute("DELETE FROM users WHERE user_id = %s", (self.other,))
+        self.conn.commit()
+        self.assertEqual(self.stored_count(comment_id), 0)
+        after = self.conn.execute("SELECT updated_at FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["updated_at"]
+        self.assertEqual(before, after)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            with self.conn.transaction():
+                self.conn.execute("UPDATE worlds_comments SET like_count = -1 WHERE comment_id = %s", (comment_id,))
+
+    async def test_schema_upgrade_backfills_existing_likes_and_is_idempotent(self):
+        comment_id = await self.create()
+        await comments.like_comment(self.request(self.author, comment_id))
+        self.conn.execute("DROP TRIGGER trg_comment_like_count ON comments_likes")
+        self.conn.execute("ALTER TABLE worlds_comments DROP COLUMN like_count")
+        self.conn.execute("INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s)", (comment_id, self.other))
+        self.conn.commit()
+        schema_sql = (Path(TESTS_DIR) / ".." / "database" / "schema.sql").read_text()
+        for _ in range(2):
+            self.conn.execute(schema_sql)
+            self.conn.commit()
+            self.assertEqual(self.stored_count(comment_id), 2)
+        await comments.unlike_comment(self.request(self.other, comment_id))
+        self.assertEqual(self.stored_count(comment_id), 1)
+
     async def test_concurrent_duplicate_likes_have_one_row_and_consistent_counts(self):
         comment_id = await self.create()
 
@@ -118,6 +157,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             with ThreadPoolExecutor(max_workers=2) as executor:
                 results = list(executor.map(lambda _: like(), range(2)))
         self.assertEqual(results, [{"like_count": 1, "liked_by_current_user": True}] * 2)
+        self.assertEqual(self.stored_count(comment_id), 1)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 1)
 
     async def test_permissions_with_real_relationships(self):

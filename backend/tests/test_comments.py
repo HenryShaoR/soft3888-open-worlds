@@ -120,6 +120,8 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["comments"][0]["liked_by_current_user"])
         self.assertEqual(len(conn.cursor_instance.queries), 2)
         self.assertEqual(conn.cursor_instance.queries[1][1], (7, 10))
+        self.assertIn("c.like_count", conn.cursor_instance.queries[1][0])
+        self.assertNotIn("COUNT(*)", conn.cursor_instance.queries[1][0])
 
     async def test_guest_can_view_public_world(self):
         result, _ = await self.call(comments.get_world_comments, FakeRequest(user_id=None),
@@ -238,9 +240,22 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
         self.assertEqual(response.json()["comment"]["author"]["user_id"], 7)
         self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello"))
 
+    def test_like_and_unlike_routes_use_real_session(self):
+        self.client.cookies.set("access_token", self.session.create_session(7))
+        for method, count, liked in (("post", 1, True), ("delete", 0, False)):
+            row = {**comment_row(), "like_count": count, "liked_by_current_user": liked}
+            conn = FakeConnection([ownership(), {"can_view": True}, row])
+            with patch.object(comments.database, "get_db", return_value=conn):
+                response = getattr(self.client, method)("/comments/15/like")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"like_count": count, "liked_by_current_user": liked})
+            self.assertEqual(conn.cursor_instance.queries[2][1], (15, 7))
+
     def test_guest_session_cannot_write(self):
         self.client.cookies.set("access_token", self.session.create_session(None, is_guest=True))
         self.assertEqual(self.client.post("/worlds/10/comments", json={"content": "Hello"}).status_code, 401)
+        self.assertEqual(self.client.post("/comments/15/like").status_code, 401)
+        self.assertEqual(self.client.delete("/comments/15/like").status_code, 401)
 
 
 if __name__ == "__main__":

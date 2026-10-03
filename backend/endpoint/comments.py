@@ -62,13 +62,12 @@ def can_delete_comment(comment: dict, user_id: int | None) -> bool:
 
 _COMMENT_SELECT = """
     SELECT c.comment_id, c.world_id, c.comment AS content,
-           c.created_at, c.updated_at, c.user_id, u.username,
-           likes.like_count, COALESCE(likes.liked_by_current_user, FALSE) AS liked_by_current_user
+           c.created_at, c.updated_at, c.user_id, u.username, c.like_count,
+           EXISTS (
+               SELECT 1 FROM comments_likes cl
+               WHERE cl.comment_id = c.comment_id AND cl.user_id = %s
+           ) AS liked_by_current_user
     FROM worlds_comments c LEFT JOIN users u ON u.user_id = c.user_id
-    LEFT JOIN LATERAL (
-        SELECT COUNT(*) AS like_count, BOOL_OR(cl.user_id = %s) AS liked_by_current_user
-        FROM comments_likes cl WHERE cl.comment_id = c.comment_id
-    ) likes ON TRUE
 """
 
 
@@ -234,6 +233,7 @@ async def _set_like(request: Request, liked: bool):
                     "DELETE FROM comments_likes WHERE comment_id = %s AND user_id = %s;",
                     (comment_id, user_id),
                 )
+            # The junction-table trigger updates the stored count in this transaction.
             result = _get_comment(cursor, comment_id, user_id)
             conn.commit()
     return {"like_count": result["like_count"], "liked_by_current_user": result["liked_by_current_user"]}

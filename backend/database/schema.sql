@@ -181,6 +181,7 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
     comment         TEXT NOT NULL,  -- Plain text
+    like_count      BIGINT NOT NULL DEFAULT 0 CONSTRAINT chk_worlds_comments_like_count CHECK (like_count >= 0),
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -193,6 +194,42 @@ CREATE TABLE IF NOT EXISTS comments_likes (
     PRIMARY KEY (comment_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_comments_likes_user_id ON comments_likes(user_id);
+
+-- Keep the stored count correct for endpoint writes and cascading user deletion.
+-- Conflict/no-op inserts and deletes do not fire these row triggers.
+CREATE OR REPLACE FUNCTION maintain_comment_like_count()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        UPDATE worlds_comments SET like_count = like_count + 1
+        WHERE comment_id = NEW.comment_id;
+    ELSE
+        UPDATE worlds_comments SET like_count = like_count - 1
+        WHERE comment_id = OLD.comment_id;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+-- Upgrade existing installations and backfill while writes are blocked. A DO
+-- block keeps column, trigger and count changes atomic even with psql autocommit.
+DO $$
+BEGIN
+    LOCK TABLE worlds_comments, comments_likes IN SHARE ROW EXCLUSIVE MODE;
+    ALTER TABLE worlds_comments ADD COLUMN IF NOT EXISTS like_count BIGINT NOT NULL DEFAULT 0
+        CONSTRAINT chk_worlds_comments_like_count CHECK (like_count >= 0);
+    DROP TRIGGER IF EXISTS trg_comment_like_count ON comments_likes;
+    CREATE TRIGGER trg_comment_like_count AFTER INSERT OR DELETE ON comments_likes
+        FOR EACH ROW EXECUTE FUNCTION maintain_comment_like_count();
+    UPDATE worlds_comments c SET like_count = counts.total
+    FROM (
+        SELECT wc.comment_id, COUNT(cl.user_id) AS total
+        FROM worlds_comments wc LEFT JOIN comments_likes cl ON cl.comment_id = wc.comment_id
+        GROUP BY wc.comment_id
+    ) counts
+    WHERE c.comment_id = counts.comment_id AND c.like_count IS DISTINCT FROM counts.total;
+END;
+$$;
 
 -- Apply the constraint to both new and existing installations of this schema.
 DO $$
