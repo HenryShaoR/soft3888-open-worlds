@@ -867,9 +867,6 @@ export default function ViewWorldPage() {
                   versionQuery={versionQuery}
                 />
               </section>
-              <div className="border-t border-white/[0.08] pt-8">
-                <CommentsSection worldId={world.world_id} ownerId={world.creator_id} />
-              </div>
             </div>
 
             {/* Right: Sidebar Infobox & World Specs Card */}
