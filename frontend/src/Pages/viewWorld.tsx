@@ -1,4 +1,4 @@
-import { useContext, useState, useEffect, useMemo } from "react";
+import { useCallback, useContext, useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -160,6 +160,14 @@ export default function ViewWorldPage() {
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
+
+  const commentsScope = `${worldId}:${user?.user_id ?? "guest"}`;
+  const [commentCount, setCommentCount] = useState<{ scope: string; count: number | null } | null>(null);
+  const handleCommentCountChange = useCallback((count: number | null) => {
+    setCommentCount((current) => current?.scope === commentsScope && current.count === count
+      ? current : { scope: commentsScope, count });
+  }, [commentsScope]);
+  const visibleCommentCount = commentCount?.scope === commentsScope ? commentCount.count : null;
 
   // Entities state
   const [entities, setEntities] = useState<ApiEntity[]>([]);
@@ -812,7 +820,7 @@ export default function ViewWorldPage() {
         <DetailPageTabBar
           tabs={[
             { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
-            { id: "comments", label: "Comments", icon: <MessageSquare className="h-4 w-4" /> },
+            { id: "comments", label: visibleCommentCount !== null ? `Comments (${visibleCommentCount})` : "Comments", icon: <MessageSquare className="h-4 w-4" /> },
             { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
             {
               id: "versions",
@@ -1107,9 +1115,11 @@ export default function ViewWorldPage() {
           </div>
         )}
 
-        {activeTab === "comments" && (
-          <CommentsSection worldId={world.world_id} ownerId={world.creator_id} />
-        )}
+        {/* Keep one comments load alive for the tab count, showing its UI only in Comments. */}
+        <div hidden={activeTab !== "comments"}>
+          <CommentsSection worldId={world.world_id} ownerId={world.creator_id}
+            onCountChange={handleCommentCountChange} />
+        </div>
 
         {/* ===================================================================== */}
         {/* SIMILAR REALMS                                                        */}

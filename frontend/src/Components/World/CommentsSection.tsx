@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { buildCommentTree } from "./commentTypes";
 import { Link } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
@@ -9,17 +9,28 @@ import { CommentForm } from "./CommentForm";
 import { CommentItem } from "./CommentItem";
 import { useComments } from "./useComments";
 
-export function CommentsSection({ worldId, ownerId }: { worldId: number; ownerId: number }) {
-  const { user } = useAuth();
-  // Remount on identity changes so old requests, comments and drafts cannot cross sessions.
-  return <WorldComments key={`${worldId}:${user?.user_id ?? "guest"}`} worldId={worldId} ownerId={ownerId} />;
+interface CommentsSectionProps {
+  worldId: number;
+  ownerId: number;
+  onCountChange?: (count: number | null) => void;
 }
 
-function WorldComments({ worldId, ownerId }: { worldId: number; ownerId: number }) {
+export function CommentsSection({ worldId, ownerId, onCountChange }: CommentsSectionProps) {
+  const { user } = useAuth();
+  // Remount on identity changes so old requests, comments and drafts cannot cross sessions.
+  return <WorldComments key={`${worldId}:${user?.user_id ?? "guest"}`} worldId={worldId} ownerId={ownerId}
+    onCountChange={onCountChange} />;
+}
+
+function WorldComments({ worldId, ownerId, onCountChange }: CommentsSectionProps) {
   const { user } = useAuth();
   const { comments, loading, error, reload, actions } = useComments(worldId);
   const threads = useMemo(() => buildCommentTree(comments), [comments]);
   const signedIn = !!user?.user_id && !user.is_guest;
+  useEffect(() => {
+    onCountChange?.(loading || error ? null : comments.length);
+  }, [comments.length, loading, error, onCountChange]);
+
   return (
     <section aria-label="World comments" className="space-y-5 max-w-4xl">
       <h2 className="flex items-center gap-2 text-lg font-bold text-white">
