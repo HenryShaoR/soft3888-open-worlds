@@ -1,34 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { registerHooks } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { registerTypeScript } from "./helpers/typescript.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { applyComment, buildCommentTree, commentPermissions } from "../src/Components/World/commentTypes.ts";
 
 // Exercise JSX with the existing Node runner and TypeScript dependency.
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith(".") && context.parentURL) {
-      const url = new URL(specifier, context.parentURL);
-      for (const extension of [".tsx", ".ts"]) {
-        if (existsSync(fileURLToPath(url) + extension)) return nextResolve(url.href + extension, context);
-      }
-    }
-    return nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url.endsWith(".tsx")) return {
-      format: "module", shortCircuit: true,
-      source: ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
-        compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
-      }).outputText,
-    };
-    return nextLoad(url, context);
-  },
-});
+const hooks = registerTypeScript();
 const { CommentItem } = await import("../src/Components/World/CommentItem.tsx");
 const { CommentForm } = await import("../src/Components/World/CommentForm.tsx");
 const { UserAvatar } = await import("../src/Components/UI/UserAvatar.tsx");
@@ -143,6 +121,8 @@ test("tree retains orphans, self references, cross-world parents and cyclic lega
     { ...comment, comment_id: 5, world_id: 99, reply_to: 3 },
   ];
   const tree = buildCommentTree(rows);
+  assert.deepEqual(tree.map(node => node.comment.comment_id), [1, 3, 4, 5]);
+  assert.equal(tree[0].replies[0].comment.comment_id, 2);
   const seen = new Set();
   const walk = nodes => nodes.forEach(node => { assert.ok(!seen.has(node.comment.comment_id)); seen.add(node.comment.comment_id); walk(node.replies); });
   walk(tree);

@@ -1,30 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { registerHooks } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { registerTypeScript } from "./helpers/typescript.mjs";
 import { createHooks, withHooks } from "./helpers/hooks.mjs";
 
-// Mock only hooks in the two units under test; use real JSX elements/API client.
+// Mock only hooks in the units under test; use real JSX elements/API client.
 const hooksURL = new URL("./helpers/hooks.mjs", import.meta.url).href;
-const loader = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier.startsWith(".") && context.parentURL) {
-      const url = new URL(specifier, context.parentURL);
-      for (const ext of [".tsx", ".ts"]) if (existsSync(fileURLToPath(url) + ext)) return next(url.href + ext, context);
-    }
-    return next(specifier, context);
-  },
-  load(url, context, next) {
-    if (!/\.(tsx|ts)$/.test(url)) return next(url, context);
-    let source = readFileSync(fileURLToPath(url), "utf8");
-    if (/\/(CommentItem.tsx|CommentForm.tsx|useComments.ts)$/.test(url)) source = source.replace('from "react"', `from "${hooksURL}"`);
-    source = source.replace('import.meta.env.VITE_API_URL', '"http://localhost:8000"');
-    return { format: "module", shortCircuit: true, source: ts.transpileModule(source, {
-      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
-    }).outputText };
-  },
+const loader = registerTypeScript((source, url) => {
+  if (/\/(CommentItem.tsx|CommentForm.tsx|useComments.ts)$/.test(url)) {
+    source = source.replace('from "react"', `from "${hooksURL}"`);
+  }
+  return source.replace('import.meta.env.VITE_API_URL', '"http://localhost:8000"');
 });
 const { CommentItem } = await import("../src/Components/World/CommentItem.tsx");
 const { CommentForm } = await import("../src/Components/World/CommentForm.tsx");

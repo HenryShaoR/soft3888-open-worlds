@@ -41,29 +41,33 @@ export interface CommentNode {
 
 /** O(n) indexing/linking. Invalid parents and cycles are promoted to roots. */
 export function buildCommentTree(comments: WorldComment[]): CommentNode[] {
-  const nodes = new Map(comments.map((comment) => [comment.comment_id, { comment, replies: [] } as CommentNode]));
-  const parents = new Map<number, number | null>();
-  for (const { comment } of nodes.values()) {
-    const parent = nodes.get(comment.reply_to ?? -1)?.comment;
-    parents.set(comment.comment_id, parent && parent.comment_id !== comment.comment_id
-      && parent.world_id === comment.world_id ? parent.comment_id : null);
+  const nodes = new Map<number, CommentNode>(comments.map((comment) => [comment.comment_id, { comment, replies: [] }]));
+  const parents = new Map<CommentNode, CommentNode>();
+  for (const node of nodes.values()) {
+    const parent = nodes.get(node.comment.reply_to ?? -1);
+    if (parent && parent !== node && parent.comment.world_id === node.comment.world_id) {
+      parents.set(node, parent);
+    }
   }
-  const resolved = new Set<number>();
-  for (const id of nodes.keys()) {
-    const path = new Set<number>();
-    let current: number | null = id;
-    while (current !== null && !resolved.has(current)) {
-      if (path.has(current)) { parents.set(current, null); break; }
+  const resolved = new Set<CommentNode>();
+  for (const node of nodes.values()) {
+    const path = new Set<CommentNode>();
+    let current: CommentNode | undefined = node;
+    while (current && !resolved.has(current)) {
+      if (path.has(current)) {
+        parents.delete(current);
+        break;
+      }
       path.add(current);
-      current = parents.get(current) ?? null;
+      current = parents.get(current);
     }
     for (const entry of path) resolved.add(entry);
   }
   const roots: CommentNode[] = [];
-  for (const [id, node] of nodes) {
-    const parent = parents.get(id);
-    if (parent == null) roots.push(node);
-    else nodes.get(parent)!.replies.push(node);
+  for (const node of nodes.values()) {
+    const parent = parents.get(node);
+    if (parent) parent.replies.push(node);
+    else roots.push(node);
   }
   return roots;
 }

@@ -175,95 +175,73 @@ Provider reference: [Google Gen AI Python SDK](https://googleapis.github.io/pyth
 
 ## World comments
 
-Comments reuse `worlds_comments` and the cookie-session authentication used by
-world endpoints, including guest sessions for read access. The endpoints are:
+Discussions belong to a world across all versions and use the existing cookie
+sessions. Author IDs always come from the session. Endpoints:
 
-- `GET /worlds/{world_id}/comments`: current world viewers can read all comments,
-  oldest first, with author information included.
-- `POST /worlds/{world_id}/comments`: authenticated viewers submit `{content, reply_to?}`;
-  ownership always comes from their session. Returns 201 and `{comment}`.
+- `GET /worlds/{world_id}/comments`: current viewers, including guests, read
+  comments oldest first, ordered by creation time and ID.
+- `POST /worlds/{world_id}/comments`: authenticated viewers submit
+  `{content, reply_to?}`; returns 201 and `{comment}`.
 - `PATCH /comments/{comment_id}`: only the author can submit `{content}`.
 - `DELETE /comments/{comment_id}`: the author or world creator can delete.
+- `POST /comments/{comment_id}/like` and `DELETE /comments/{comment_id}/like`:
+  authenticated viewers like/unlike idempotently; returns `like_count` and
+  `liked_by_current_user`.
 
-Discussions belong to the world across all versions. The existing `comment`
-column is exposed as `content` in the API and rendered as plain text. TEXT has
-no existing length limit. Empty/whitespace content is rejected by the API and
-database. World deletion cascades; user deletion retains comments with a null
-author, displayed as “Deleted user”, matching the existing schema. The legacy
-`parent_comment` column is migrated to nullable `reply_to`, a self-referencing
-BIGINT foreign key with `ON DELETE SET NULL`. Deleting a parent preserves its
-replies as top-level comments; their descendants retain their relationships.
-Authors cannot cascade-delete other users' comments. The deletion confirmation
-explains this behavior.
+List/create/edit responses include author details, `reply_to`, and personal like
+state. The database's `comment` field is exposed as `content`, trimmed and rendered
+as plain text. Empty/whitespace content and null characters are rejected; TEXT has
+no length limit. Reply parents must exist in the same world: missing parents
+return 404, invalid IDs and cross-world parents return 400. Editing preserves the
+parent. A key-share lock protects insertion against concurrent parent deletion.
 
-There is no separate migration runner. Apply `database/schema.sql` through the
-existing schema provisioning process before deploying. Its idempotent ALTER adds
-the content constraint to existing tables too; existing blank comments must be
-resolved before it can validate. The existing world/time and author indexes are
-reused. No deployed database is changed by editing the schema file.
+Apply `database/schema.sql` through the existing provisioning process before
+deploying (there is no separate migration runner). It can be reapplied safely:
 
-Run comment endpoint/session tests from the repository root:
+- Renames legacy `parent_comment` to nullable `reply_to` and replaces cascading
+  reply deletion with `ON DELETE SET NULL`. Deleting a parent promotes direct
+  replies to roots, preserving deeper relationships; the UI explains this.
+- Adds a nonblank content constraint. Resolve existing blank comments before
+  applying the schema.
+- Creates `comments_likes` with a composite primary key and cascading foreign
+  keys. Adds a nonnegative stored `like_count` and atomically backfills it while
+  writes are blocked. Insert/delete triggers maintain counts, including user
+  deletion, without changing comment edit timestamps.
+
+World deletion cascades; user deletion retains comments with a null author,
+shown as “Deleted user”. Existing world/time and author indexes are reused.
+Comment row locks serialize like/unlike/delete operations; duplicate likes are
+also prevented by the primary key. Reads use the stored count and an indexed
+check for the session user's like. Like responses query only these two fields.
+
+The frontend holds one flat list in `useComments` and derives an O(n) reply tree
+in `CommentsSection`, preserving sibling order and promoting invalid parents or
+legacy cycles to roots. Recursive `CommentItem` instances share controls and the
+same edit/reply form; direct reply counts and collapse state are local. Successful
+replies close the form and expand their parent. Indentation is capped at six
+visual levels (12px per level on mobile, 40px on desktop); deeper replies remain
+supported. Comments load once per world/session and stay mounted across tabs so
+local mutations update the tab count. Account/world changes reset drafts and data.
+
+Mutations share API/error handling, update only their own fields, and ignore
+responses after unmount. Failed writes retain prior state and allow retry; other
+viewers' mutations are not pushed live. Avatars reuse the username-initial profile
+fallback, and timestamps use `formatRelativeTime`.
+
+Run endpoint/session tests from the repository root:
 
 ```bash
 backend/.venv/bin/python -m unittest discover -s backend/tests -p test_comments.py
 ```
 
-Optional real PostgreSQL tests create and drop a unique schema in a dedicated
-test database. They never use the application's `DATABASE_URL`:
+Optional PostgreSQL tests create/drop a unique schema in a dedicated test
+database; they never use the application's `DATABASE_URL`:
 
 ```bash
 OPENWORLD_TEST_DATABASE_URL='host=/path/to/local/socket dbname=test_database' \
   backend/.venv/bin/python -m unittest discover -s backend/tests -p test_comments_database.py
 ```
 
-Frontend permissions, safe rendering, form validation and list updates are covered
-by `node --test tests/comments.test.mjs tests/commentInteractions.test.mjs` from `frontend/`.
-
-
-Comment likes use authenticated `POST /comments/{comment_id}/like` and
-`DELETE /comments/{comment_id}/like`. Both are idempotent, require current world
-view access, and return `like_count` and `liked_by_current_user`. Comment list,
-create and edit responses include these fields alongside author details in one
-query. Guest sessions can read public discussions but cannot mutate likes.
-Apply `database/schema.sql` before deploying these endpoints: it creates the
-`comments_likes` junction table with a composite primary key, cascading foreign
-keys and a timestamp using the existing schema provisioning process. Comment
-row locks serialize like/unlike/delete operations; the primary key also protects
-against duplicate likes at the database level. `worlds_comments.like_count` is
-stored as a nonnegative BIGINT with default zero. An insert/delete trigger updates
-it atomically only when a like row changes, including cascading user deletion,
-without changing the comment's edit timestamp. The schema upgrade backfills
-existing likes and can be reapplied safely. Reads use this column plus an indexed
-existence check for the session user's like; the API response shape is unchanged.
-
-The frontend uses the shared username-initial profile avatar (no image-upload or
-avatar URL fields exist), reusable `formatRelativeTime`, and compact comment
-controls. Like counts update on API confirmation; failed requests leave the prior
-state intact and show a retryable inline error. Counts refresh on load and local
-mutations; other viewers' likes are not pushed in real time.
-
-
-Replies use the existing `POST /worlds/{world_id}/comments` endpoint with optional
-`reply_to` (null for top-level comments). The parent must exist in that world;
-missing parents return 404, invalid IDs and cross-world parents return 400, and
-existing authenticated world-view access checks apply. A key-share lock protects
-reply insertion against concurrent parent deletion. List/create/edit responses
-include `reply_to`; editing does not change the parent. No additional fetches or
-separate reply model are used.
-
-`buildCommentTree` indexes the flat feed in O(n), preserving sibling order and
-promoting missing/invalid parents or legacy cycles to roots. `CommentItem`
-recursively renders the same controls at every depth. Direct reply counts and
-expand/collapse state are local; successful replies update the flat comment state,
-close the reused inline `CommentForm`, and expand the parent. Indentation increases
-by 12px on mobile and 40px on desktop, capped at six visual levels; replies can still
-nest beyond that. ActiveTab handling remains unchanged.
-
-
-The comment UI keeps one flat comment list in `useComments` and derives its tree
-in `CommentsSection`. Mutation responses/error handling are shared; each action
-updates only its own fields. `CommentItem` receives a tree node, current user,
-owner ID and actions, with one local form/modal mode, one pending-action guard,
-and local collapse state. Edit and reply use the same `CommentForm` configuration;
-its explicit mode controls labels and submission behavior. Backend create/edit
-requests share one body parser; the routes, permissions and schema are unchanged.
+From `frontend/`, run `node --test tests/comments.test.mjs tests/commentInteractions.test.mjs`
+(Node.js 24). These cover permissions, escaping, forms, replies, likes, ordering,
+and concurrent response handling, using a shared TypeScript loader and hook mock.

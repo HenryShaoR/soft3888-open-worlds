@@ -33,7 +33,7 @@ async def _comment_body(request: Request) -> dict | JSONResponse:
     if "\x00" in content:
         return _error(400, "Comment content contains an invalid character")
     # Existing TEXT fields have no maximum length. Ownership is never read here.
-    return {**payload, "content": content.strip()}
+    return {"content": content.strip(), "reply_to": payload.get("reply_to")}
 
 
 def _check_world_view(cursor, world_id: int, user_id: int | None):
@@ -54,21 +54,17 @@ def can_edit_comment(comment: dict, user_id: int | None) -> bool:
     return user_id is not None and user_id == comment["user_id"]
 
 
-def can_delete_comment(comment: dict, user_id: int | None) -> bool:
-    return can_edit_comment(comment, user_id) or (
-        user_id is not None and user_id == comment["creator_id"]
-    )
-
-
+_LIKE_FIELDS = """
+    c.like_count,
+    EXISTS (
+        SELECT 1 FROM comments_likes cl
+        WHERE cl.comment_id = c.comment_id AND cl.user_id = %s
+    ) AS liked_by_current_user
+"""
 _COMMENT_SELECT = """
     SELECT c.comment_id, c.world_id, c.comment AS content,
-           c.created_at, c.updated_at, c.user_id, u.username, c.like_count, c.reply_to,
-           EXISTS (
-               SELECT 1 FROM comments_likes cl
-               WHERE cl.comment_id = c.comment_id AND cl.user_id = %s
-           ) AS liked_by_current_user
-    FROM worlds_comments c LEFT JOIN users u ON u.user_id = c.user_id
-"""
+           c.created_at, c.updated_at, c.user_id, u.username, c.reply_to,
+""" + _LIKE_FIELDS + " FROM worlds_comments c LEFT JOIN users u ON u.user_id = c.user_id"
 
 
 def _serialize(comment: dict) -> dict:
@@ -207,7 +203,7 @@ async def delete_comment(request: Request):
             comment = _lock_comment(cursor, comment_id)
             if not comment:
                 return _error(404, "Comment not found")
-            if not can_delete_comment(comment, user_id):
+            if not (can_edit_comment(comment, user_id) or user_id == comment["creator_id"]):
                 return _error(403, "You cannot delete this comment")
             # ON DELETE SET NULL preserves replies and promotes them to roots.
             cursor.execute("DELETE FROM worlds_comments WHERE comment_id = %s;", (comment_id,))
@@ -244,9 +240,13 @@ async def _set_like(request: Request, liked: bool):
                     (comment_id, user_id),
                 )
             # The junction-table trigger updates the stored count in this transaction.
-            result = _get_comment(cursor, comment_id, user_id)
+            cursor.execute(
+                "SELECT " + _LIKE_FIELDS + " FROM worlds_comments c WHERE c.comment_id = %s;",
+                (user_id, comment_id),
+            )
+            result = cursor.fetchone()
             conn.commit()
-    return {"like_count": result["like_count"], "liked_by_current_user": result["liked_by_current_user"]}
+    return result
 
 
 @router.post("/comments/{comment_id}/like")

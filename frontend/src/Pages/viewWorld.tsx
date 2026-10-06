@@ -164,8 +164,7 @@ export default function ViewWorldPage() {
   const commentsScope = `${worldId}:${user?.user_id ?? "guest"}`;
   const [commentCount, setCommentCount] = useState<{ scope: string; count: number | null } | null>(null);
   const handleCommentCountChange = useCallback((count: number | null) => {
-    setCommentCount((current) => current?.scope === commentsScope && current.count === count
-      ? current : { scope: commentsScope, count });
+    setCommentCount({ scope: commentsScope, count });
   }, [commentsScope]);
   const visibleCommentCount = commentCount?.scope === commentsScope ? commentCount.count : null;
 

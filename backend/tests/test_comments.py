@@ -95,13 +95,14 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_like_and_unlike_use_session_user_and_return_state(self):
         for handler, count, liked in ((comments.like_comment, 1, True), (comments.unlike_comment, 0, False)):
-            row = {**comment_row(), "like_count": count, "liked_by_current_user": liked}
+            row = {"like_count": count, "liked_by_current_user": liked}
             result, conn = await self.call(handler, FakeRequest(payload={"user_id": 999}),
                                           [ownership(), {"can_view": True}, row])
             self.assertEqual(result, {"like_count": count, "liked_by_current_user": liked})
             self.assertEqual(conn.cursor_instance.queries[2][1], (15, 7))
             self.assertEqual(conn.cursor_instance.queries[3][1], (7, 15))
             self.assertEqual(conn.commits, 1)
+            self.assertNotIn("JOIN users", conn.cursor_instance.queries[3][0])
             self.assertIn("FOR UPDATE OF c", conn.cursor_instance.queries[0][0])
         self.assertIn("ON CONFLICT (comment_id, user_id) DO NOTHING", (await self.call(
             comments.like_comment, rows=[ownership(), {"can_view": True}, row]))[1].cursor_instance.queries[2][0])
@@ -284,7 +285,7 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
     def test_like_and_unlike_routes_use_real_session(self):
         self.client.cookies.set("access_token", self.session.create_session(7))
         for method, count, liked in (("post", 1, True), ("delete", 0, False)):
-            row = {**comment_row(), "like_count": count, "liked_by_current_user": liked}
+            row = {"like_count": count, "liked_by_current_user": liked}
             conn = FakeConnection([ownership(), {"can_view": True}, row])
             with patch.object(comments.database, "get_db", return_value=conn):
                 response = getattr(self.client, method)("/comments/15/like")
