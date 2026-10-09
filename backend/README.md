@@ -195,14 +195,16 @@ no length limit. Reply parents must exist in the same world: missing parents
 return 404, invalid IDs and cross-world parents return 400. Editing preserves the
 parent. A key-share lock protects insertion against concurrent parent deletion.
 
-Apply `database/schema.sql` through the existing provisioning process before
-deploying (there is no separate migration runner). It can be reapplied safely:
+For new databases, apply `database/schema.sql` through the existing provisioning
+process. For existing databases, apply `database/migrations/001_world_comments.sql`
+before deploying (there is no separate migration runner). The migration runs in
+a transaction and can be reapplied safely:
 
 - Renames legacy `parent_comment` to nullable `reply_to` and replaces cascading
   reply deletion with `ON DELETE SET NULL`. Deleting a parent promotes direct
   replies to roots, preserving deeper relationships; the UI explains this.
 - Adds a nonblank content constraint. Resolve existing blank comments before
-  applying the schema.
+  applying the migration.
 - Creates `comments_likes` with a composite primary key and cascading foreign
   keys. Adds a nonnegative stored `like_count` and atomically backfills it while
   writes are blocked. Insert/delete triggers maintain counts, including user

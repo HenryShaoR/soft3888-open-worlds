@@ -32,7 +32,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
         schema_sql = (Path(TESTS_DIR) / ".." / "database" / "schema.sql").read_text()
         self.conn.execute(schema_sql)
-        # Schema is re-applied in this project; ensure the constraint is idempotent.
+        # Fresh-install definitions remain safe to reapply.
         self.conn.execute(schema_sql)
         self.owner, self.author, self.other = [self.conn.execute(
             "INSERT INTO users (username, email, password) VALUES (%s, %s, 'test') RETURNING user_id",
@@ -126,16 +126,16 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             with self.conn.transaction():
                 self.conn.execute("UPDATE worlds_comments SET like_count = -1 WHERE comment_id = %s", (comment_id,))
 
-    async def test_schema_upgrade_backfills_existing_likes_and_is_idempotent(self):
+    async def test_migration_backfills_existing_likes_and_is_idempotent(self):
         comment_id = await self.create()
         await comments.like_comment(self.request(self.author, comment_id))
         self.conn.execute("DROP TRIGGER trg_comment_like_count ON comments_likes")
         self.conn.execute("ALTER TABLE worlds_comments DROP COLUMN like_count")
         self.conn.execute("INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s)", (comment_id, self.other))
         self.conn.commit()
-        schema_sql = (Path(TESTS_DIR) / ".." / "database" / "schema.sql").read_text()
+        migration_sql = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "001_world_comments.sql").read_text()
         for _ in range(2):
-            self.conn.execute(schema_sql)
+            self.conn.execute(migration_sql)
             self.conn.commit()
             self.assertEqual(self.stored_count(comment_id), 2)
         await comments.unlike_comment(self.request(self.other, comment_id))
@@ -227,9 +227,9 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.execute("ALTER TABLE worlds_comments RENAME COLUMN reply_to TO parent_comment")
         self.conn.execute("ALTER TABLE worlds_comments ADD CONSTRAINT worlds_comments_parent_comment_fkey FOREIGN KEY (parent_comment) REFERENCES worlds_comments(comment_id) ON DELETE CASCADE")
         self.conn.commit()
-        schema_sql = (Path(TESTS_DIR) / ".." / "database" / "schema.sql").read_text()
+        migration_sql = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "001_world_comments.sql").read_text()
         for _ in range(2):
-            self.conn.execute(schema_sql)
+            self.conn.execute(migration_sql)
             self.conn.commit()
         self.assertEqual(self.conn.execute("SELECT reply_to FROM worlds_comments WHERE comment_id = %s", (child,)).fetchone()["reply_to"], parent)
         # The database guarantees reply preservation even outside the API.
