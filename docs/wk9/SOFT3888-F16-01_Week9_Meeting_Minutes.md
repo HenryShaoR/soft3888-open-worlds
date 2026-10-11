@@ -215,11 +215,17 @@ Everyone automatically gets the roles of developer and tester
 
 ## Xiang Li (530216124)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+- Clarify my responsibilities for the next development stage and identify a remaining task I can support.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+- No new implementation or testing work was completed by me this week.
+
+**Blockers to Progress/Issues**
+
+- My next step is to agree on a specific follow-up task with the team.
 
 
 ## Xieyu Huang (540313453)
