@@ -142,11 +142,11 @@ Disscusion on how to divide the work of collaborative editing and summary the wo
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** Initiate image generation preparation with client-provided API key.
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** Select gpt-image-2 1024*1024 low quality as benchmark.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 ## Yuchen Liu (540761263)
 
