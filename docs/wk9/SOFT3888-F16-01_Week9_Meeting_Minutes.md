@@ -180,11 +180,11 @@ Everyone automatically gets the roles of developer and tester
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** Complete the comment functionality
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** Comment functionality is completed. Change is requested by Henry Shao and the finalised version will be ready before next week Tuesday.
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 ## Fudong Chen (540237920)
 
