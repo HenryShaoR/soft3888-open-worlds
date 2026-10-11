@@ -158,11 +158,11 @@ Disscusion on how to divide the work of collaborative editing and summary the wo
 
 ## Fudong Chen (540237920)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** purposed technical method of how to implement the collaborative editing
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** Client approved the apporach
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** NA
 
 
 ## Chengye Li (540016705)
