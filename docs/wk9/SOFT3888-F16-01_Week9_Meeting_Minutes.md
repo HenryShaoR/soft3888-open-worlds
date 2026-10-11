@@ -197,11 +197,16 @@ Everyone automatically gets the roles of developer and tester
 
 ## Chengye Li (540016705)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals**
+- Keep maintaining the system to improve the overall usability and stability
+- Improve the UI interaction
+- Test for potential risks
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- Routine maintenance applied
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- NA
 
 
 ## Xuhao Qiu (540254949)
