@@ -23,150 +23,120 @@
 
 Everyone automatically gets the roles of developer and tester
 
-**Submission Date:** DD/MM/2026
+**Submission Date:** 11/10/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
-| **7** | **What’s Next** |  |  |  |  |
-| **…** | …..   |  |  |  |  |
+| **1** | Desigining the comment system | purposed technical structure of how to design the comment function | Use extra table to record the comment | Henry Shao | NA |
+| **2** | Implement the comment system | NA | Add one extra table, connect it to service level, add one endpoint | Yuchen Liu | NA |
+| **3** | Purposed technical apporach to do the collaborative eiditing | NA | Two apporach is purposed and report to client | Fudong Chen, Ruiheng Shao | NA |
+| **4** | What needs improvement? | UI and UX improvement | add more input checking and uesr guidence | Chengye Li, Xuhao Qiu | NA |
+| **5** | What's in progress  | Implement the collaborative editing that client approve | NA | Fudong Chen | NA |
 
-## In-Tutorial Meeting
-
-### Weekly Group Meeting Minutes
-
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
-
-**Venue:** *\[place/zoom link\]*
-
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
-
-**Attendances:** *\[the names of all people who attend the meeting\]*
-
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
-
-### Main Discussions
-
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
-
-### Key Takeaways
-
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
-
-### What Happened
-
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
-
-### What’s Next
-
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
 
 ## Out-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 6 Oct 2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Fudong Chen
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Fudong Chen, Yuchen Liu, Chengye Li, Xuhao Qiu
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** Xiang Li, Xieyu Huang
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
+Disscusion on how to divide the work of collaborative editing and summary the work during the midterm brake
 
-* Winnie Bear presented …  
-* Doraemon asked …
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
-
+* Yuchen Liu has finished the comment function
+* Henry Shao need to refactor the code
+* Fudong Chen will focus on the following collaborative editing function
+  
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+* From last week, comment world functionality was completed  
+* Work split of the following collaborative editing method
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
+* Yuchen Liu and Ruiheng Shao is responsible for refactoring the code for comment functionality
+* Fudong Chen is responsible for collaborative editing
 
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
+## In-Tutorial Meeting
 
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+### Weekly Group Meeting Minutes
+
+**Time:** 9 Oct 2026
+
+**Venue:** Tutorial room
+
+**Meeting Minute Taker:** Fudong Chen
+
+**Attendances:** Everyone
+
+**Apologies:** NA
+
+### Main Discussions
+
+* Summary of what we implement during since the last group meeting
+* Everyone is reviewing the comment function and the collaborative editing function
+
+### Key Takeaways
+
+* Shared the client-provided API key to everyone and disscus on how to do the image generation function
+
+### What Happened
+
+* Henry Shao shared the API key to everyone
+* Fudong Chen talk about the difficulties of doing image generation
+* Yuchen Liu purposed a solution
+
+### What’s Next
+
+* Fudong Chen will keep implementing the collaborative editing
+* Henry Shao and Yuchen Liu will foucs on how to do the image generation
 
 ## Client Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 6 Oct 2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Fudong Chen
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Henry Shao, Yuchen Liu, Chengye Li, Xuhao Qiu, Fudong Chen
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:**  Xiang Li, Xieyu Huang
 
 ### Main Discussions
 
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+* Client shared the API key with us
+* Yuchen Liu shows the client the comment function that we implement last week
+* Henry Shao report the solution of collabrovative editing to the client
+* Client approved the apporach
 
 ### Key Takeaways
 
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
-
+* Everyone receive the API key
+* Work split for image generation and collaborative editing
+  
 ### What Happened
 
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+* From last week, comment functionality was completed  
 
 ### What’s Next
 
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+* Everyone will try out the API key connection and decide which model and parameter should we used
+* Fudong Chen will do the collaborative editing based on client approved approach
 
 # Individual Progress Report
 
