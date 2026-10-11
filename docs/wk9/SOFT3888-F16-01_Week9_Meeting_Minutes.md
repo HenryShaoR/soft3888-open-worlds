@@ -235,10 +235,15 @@ Everyone automatically gets the roles of developer and tester
 
 ## Xieyu Huang (540313453)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- Maintain and improve the features I previously worked on.
+Progress Made
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- Performed routine maintenance and minor fixes on existing features.
+Blockers to Progress/Issues
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- No major blockers this week.
 
 
