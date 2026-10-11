@@ -211,11 +211,14 @@ Everyone automatically gets the roles of developer and tester
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- maintain functionality
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made**
+- performed more test and fixed error
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues**
+- NA
 
 
 ## Xiang Li (530216124)
