@@ -184,8 +184,8 @@ sessions. Author IDs always come from the session. Endpoints:
   `{content, reply_to?}`; returns 201 and `{comment}`.
 - `PATCH /comments/{comment_id}`: only the author can submit `{content}`.
 - `DELETE /comments/{comment_id}`: the author or world creator can delete.
-- `POST /comments/{comment_id}/like` and `DELETE /comments/{comment_id}/like`:
-  authenticated viewers like/unlike idempotently; returns `like_count` and
+- `POST /comments/{comment_id}/like`:
+  authenticated viewers toggle their like; returns `like_count` and
   `liked_by_current_user`.
 
 List/create/edit responses include author details, `reply_to`, and personal like
@@ -212,7 +212,8 @@ a transaction and can be reapplied safely:
 
 World deletion cascades; user deletion retains comments with a null author,
 shown as “Deleted user”. Existing world/time and author indexes are reused.
-Comment row locks serialize like/unlike/delete operations; duplicate likes are
+Comment row locks serialize toggle/delete operations; each toggle reverses the
+current state, so two toggles restore the original state. Duplicate likes are
 also prevented by the primary key. Reads use the stored count and an indexed
 check for the session user's like. Like responses query only these two fields.
 

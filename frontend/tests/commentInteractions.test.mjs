@@ -66,7 +66,7 @@ test("clicking Like updates count and pressed state, clicking again unlikes", as
   assert.equal(likeButton(item()).props.children, 13);
   assert.equal(likeButton(item()).props["aria-pressed"], true);
   const unlike = likeButton(item()).props.onClick();
-  assert.equal(requests[1].init.method, "DELETE");
+  assert.equal(requests[1].init.method, "POST");
   requests[1].resolve(Response.json({ like_count: 12, liked_by_current_user: false }));
   await unlike;
   assert.equal(likeButton(item()).props.children, 12);
@@ -104,7 +104,7 @@ test("guest cannot like and late response after unmount cannot update comments",
 test("late edit cannot overwrite a newer like count", async (t) => {
   const { requests, model } = await setup(t);
   const edit = model().actions.edit(15, "Updated");
-  const like = model().actions.like(15, true);
+  const like = model().actions.like(15);
   requests[1].resolve(Response.json({ like_count: 13, liked_by_current_user: true }));
   await like;
   requests[0].resolve(Response.json({ comment: { ...initial, content: "Updated" } }));
@@ -117,7 +117,7 @@ test("late edit cannot overwrite a newer like count", async (t) => {
 test("late edit and like responses cannot restore a deleted comment", async (t) => {
   const { requests, model } = await setup(t);
   const edit = model().actions.edit(15, "Updated");
-  const like = model().actions.like(15, true);
+  const like = model().actions.like(15);
   const remove = model().actions.remove(15);
   requests[2].resolve(Response.json({ success: true }));
   await remove;

@@ -32,7 +32,7 @@ export function CommentItem({ node: { comment, replies }, currentUser, ownerId, 
     setBusy(true);
     setError(null);
     try {
-      if (action === "like") await actions.like(comment.comment_id, !comment.liked_by_current_user);
+      if (action === "like") await actions.like(comment.comment_id);
       else { await actions.remove(comment.comment_id); setMode(null); }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update comment");

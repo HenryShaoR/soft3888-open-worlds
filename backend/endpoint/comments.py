@@ -200,7 +200,10 @@ async def delete_comment(request: Request):
     return {"success": True}
 
 
-async def _set_like(request: Request, liked: bool):
+@router.post("/comments/{comment_id}/like")
+@log_endpoint
+@require_session
+async def toggle_comment_like(request: Request):
     user_id = request.state.user_id
     if not user_id:
         return JSONResponse(status_code=401, content={"error": "You are not logged in"})
@@ -217,14 +220,13 @@ async def _set_like(request: Request, liked: bool):
             error = _check_world_view(cursor, comment.world_id, user_id)
             if error is not None:
                 return error
-            if liked:
+            cursor.execute(
+                "DELETE FROM comments_likes WHERE comment_id = %s AND user_id = %s "
+                "RETURNING comment_id;", (comment_id, user_id),
+            )
+            if cursor.fetchone() is None:
                 cursor.execute(
-                    "INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s) "
-                    "ON CONFLICT (comment_id, user_id) DO NOTHING;", (comment_id, user_id),
-                )
-            else:
-                cursor.execute(
-                    "DELETE FROM comments_likes WHERE comment_id = %s AND user_id = %s;",
+                    "INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s);",
                     (comment_id, user_id),
                 )
             # The junction-table trigger updates the stored count in this transaction.
@@ -235,17 +237,3 @@ async def _set_like(request: Request, liked: bool):
             result = CommentLikeResponse(**cursor.fetchone())
             conn.commit()
     return asdict(result)
-
-
-@router.post("/comments/{comment_id}/like")
-@log_endpoint
-@require_session
-async def like_comment(request: Request):
-    return await _set_like(request, True)
-
-
-@router.delete("/comments/{comment_id}/like")
-@log_endpoint
-@require_session
-async def unlike_comment(request: Request):
-    return await _set_like(request, False)

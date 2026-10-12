@@ -69,8 +69,8 @@ export function useComments(worldId: number) {
     remove: (id) => mutate(`/comments/${id}`, "DELETE", (comments) => comments
       .filter((comment) => comment.comment_id !== id)
       .map((comment) => comment.reply_to === id ? { ...comment, reply_to: null } : comment)),
-    like: (id, liked) => mutate<Pick<WorldComment, "like_count" | "liked_by_current_user">>(`/comments/${id}/like`,
-      liked ? "POST" : "DELETE", (comments, likes) => comments.map((comment) => comment.comment_id === id
+    like: (id) => mutate<Pick<WorldComment, "like_count" | "liked_by_current_user">>(`/comments/${id}/like`,
+      "POST", (comments, likes) => comments.map((comment) => comment.comment_id === id
         ? { ...comment, like_count: likes.like_count, liked_by_current_user: likes.liked_by_current_user } : comment)),
   };
 

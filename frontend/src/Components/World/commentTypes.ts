@@ -31,7 +31,7 @@ export interface CommentActions {
   create: (content: string, replyTo?: number | null) => Promise<void>;
   edit: (id: number, content: string) => Promise<void>;
   remove: (id: number) => Promise<void>;
-  like: (id: number, liked: boolean) => Promise<void>;
+  like: (id: number) => Promise<void>;
 }
 
 export interface CommentNode {

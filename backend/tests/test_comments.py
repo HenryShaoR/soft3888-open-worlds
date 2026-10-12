@@ -94,22 +94,27 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["comments"][1]["author"]["username"], "Deleted user")
         self.assertIn("ORDER BY c.created_at, c.comment_id", conn.cursor_instance.queries[-1][0])
 
-    async def test_like_and_unlike_use_session_user_and_return_state(self):
-        for handler, count, liked in ((comments.like_comment, 1, True), (comments.unlike_comment, 0, False)):
+    async def test_toggle_uses_session_user_and_returns_state(self):
+        for previous, count, liked in ((None, 1, True), ({"comment_id": 15}, 0, False)):
             row = {"like_count": count, "liked_by_current_user": liked}
-            result, conn = await self.call(handler, FakeRequest(payload={"user_id": 999}),
-                                          [ownership(), {"can_view": True}, row])
-            self.assertEqual(result, {"like_count": count, "liked_by_current_user": liked})
-            self.assertEqual(conn.cursor_instance.queries[2][1], (15, 7))
-            self.assertEqual(conn.cursor_instance.queries[3][1], (7, 15))
+            result, conn = await self.call(comments.toggle_comment_like, FakeRequest(payload={"user_id": 999}),
+                                          [ownership(), {"can_view": True}, previous, row])
+            self.assertEqual(result, row)
+            queries = conn.cursor_instance.queries
+            self.assertEqual(queries[2][1], (15, 7))
+            self.assertIn("DELETE FROM comments_likes", queries[2][0])
+            if liked:
+                self.assertIn("INSERT INTO comments_likes", queries[3][0])
+                self.assertEqual(queries[3][1], (15, 7))
+            else:
+                self.assertFalse(any("INSERT INTO comments_likes" in query for query, _ in queries))
+            self.assertEqual(queries[-1][1], (7, 15))
             self.assertEqual(conn.commits, 1)
-            self.assertNotIn("JOIN users", conn.cursor_instance.queries[3][0])
-            self.assertIn("FOR UPDATE OF c", conn.cursor_instance.queries[0][0])
-        self.assertIn("ON CONFLICT (comment_id, user_id) DO NOTHING", (await self.call(
-            comments.like_comment, rows=[ownership(), {"can_view": True}, row]))[1].cursor_instance.queries[2][0])
+            self.assertNotIn("JOIN users", queries[-1][0])
+            self.assertIn("FOR UPDATE OF c", queries[0][0])
 
     async def test_likes_require_world_access(self):
-        for handler in (comments.like_comment, comments.unlike_comment):
+        for handler in (comments.toggle_comment_like,):
             result, conn = await self.call(handler, rows=[ownership(), {"can_view": False}])
             self.assertEqual(result.status_code, 403)
             self.assertEqual(conn.commits, 0)
@@ -242,20 +247,20 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(conn.cursor_instance.queries, [])
 
     async def test_mutations_require_authenticated_user(self):
-        for handler in (comments.create_comment, comments.edit_comment, comments.delete_comment, comments.like_comment, comments.unlike_comment):
+        for handler in (comments.create_comment, comments.edit_comment, comments.delete_comment, comments.toggle_comment_like):
             result, conn = await self.call(handler, FakeRequest(user_id=None))
             self.assertEqual(result.status_code, 401)
             self.assertEqual(conn.cursor_instance.queries, [])
 
     async def test_missing_worlds_and_comments(self):
-        for handler in (comments.get_world_comments, comments.create_comment, comments.edit_comment, comments.delete_comment, comments.like_comment, comments.unlike_comment):
+        for handler in (comments.get_world_comments, comments.create_comment, comments.edit_comment, comments.delete_comment, comments.toggle_comment_like):
             result, conn = await self.call(handler, rows=[None])
             self.assertEqual(result.status_code, 404)
             self.assertEqual(conn.commits, 0)
 
     async def test_invalid_ids(self):
         for value in ("abc", "-1", "0", str(2**63)):
-            for handler in (comments.get_world_comments, comments.create_comment, comments.edit_comment, comments.delete_comment, comments.like_comment, comments.unlike_comment):
+            for handler in (comments.get_world_comments, comments.create_comment, comments.edit_comment, comments.delete_comment, comments.toggle_comment_like):
                 result, conn = await self.call(handler, FakeRequest(world_id=value, comment_id=value))
                 self.assertEqual(result.status_code, 400)
                 self.assertEqual(conn.cursor_instance.queries, [])
@@ -281,7 +286,7 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
                 self.client.cookies.set("access_token", cookie)
             for method, path in (("get", "/worlds/10/comments"), ("post", "/worlds/10/comments"),
                                  ("patch", "/comments/15"), ("delete", "/comments/15"),
-                                 ("post", "/comments/15/like"), ("delete", "/comments/15/like")):
+                                 ("post", "/comments/15/like"),):
                 response = getattr(self.client, method)(path)
                 self.assertEqual(response.status_code, 401)
 
@@ -312,13 +317,13 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
             "author": {"user_id": None, "username": "Deleted user"},
         }]})
 
-    def test_like_and_unlike_routes_use_real_session(self):
+    def test_toggle_route_uses_real_session(self):
         self.client.cookies.set("access_token", self.session.create_session(7))
-        for method, count, liked in (("post", 1, True), ("delete", 0, False)):
+        for previous, count, liked in ((None, 1, True), ({"comment_id": 15}, 0, False)):
             row = {"like_count": count, "liked_by_current_user": liked}
-            conn = FakeConnection([ownership(), {"can_view": True}, row])
+            conn = FakeConnection([ownership(), {"can_view": True}, previous, row])
             with patch.object(comments.database, "get_db", return_value=conn):
-                response = getattr(self.client, method)("/comments/15/like")
+                response = self.client.post("/comments/15/like")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {"like_count": count, "liked_by_current_user": liked})
             self.assertEqual(conn.cursor_instance.queries[2][1], (15, 7))
@@ -327,7 +332,7 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
         self.client.cookies.set("access_token", self.session.create_session(None, is_guest=True))
         self.assertEqual(self.client.post("/worlds/10/comments", json={"content": "Hello"}).status_code, 401)
         self.assertEqual(self.client.post("/comments/15/like").status_code, 401)
-        self.assertEqual(self.client.delete("/comments/15/like").status_code, 401)
+        self.assertEqual(self.client.delete("/comments/15/like").status_code, 405)
 
 
 if __name__ == "__main__":

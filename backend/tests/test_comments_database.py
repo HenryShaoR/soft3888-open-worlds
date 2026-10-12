@@ -84,21 +84,20 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_likes_are_unique_personal_and_cascade_on_deletion(self):
         comment_id = await self.create()
-        for _ in range(2):
-            result = await comments.like_comment(self.request(self.author, comment_id))
-            self.assertEqual(result, {"like_count": 1, "liked_by_current_user": True})
-        result = await comments.like_comment(self.request(self.other, comment_id))
+        for count, liked in ((1, True), (0, False), (1, True)):
+            result = await comments.toggle_comment_like(self.request(self.author, comment_id))
+            self.assertEqual(result, {"like_count": count, "liked_by_current_user": liked})
+        result = await comments.toggle_comment_like(self.request(self.other, comment_id))
         self.assertEqual(result["like_count"], 2)
         for user, liked in ((self.author, True), (self.owner, False)):
             feed = await comments.get_world_comments(self.request(user))
             self.assertEqual(feed["comments"][0]["like_count"], 2)
             self.assertEqual(feed["comments"][0]["liked_by_current_user"], liked)
-        for _ in range(2):
-            result = await comments.unlike_comment(self.request(self.author, comment_id))
-            self.assertEqual(result, {"like_count": 1, "liked_by_current_user": False})
+        result = await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(result, {"like_count": 1, "liked_by_current_user": False})
         self.conn.execute("DELETE FROM users WHERE user_id = %s", (self.other,))
         self.conn.commit()
-        self.assertEqual((await comments.like_comment(self.request(self.author, comment_id)))["like_count"], 1)
+        self.assertEqual((await comments.toggle_comment_like(self.request(self.author, comment_id)))["like_count"], 1)
         await comments.delete_comment(self.request(self.author, comment_id))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
 
@@ -109,14 +108,12 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         comment_id = await self.create()
         before = self.conn.execute("SELECT updated_at FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["updated_at"]
         self.assertEqual(self.stored_count(comment_id), 0)
-        for _ in range(2):
-            await comments.like_comment(self.request(self.author, comment_id))
-            self.assertEqual(self.stored_count(comment_id), 1)
-        await comments.like_comment(self.request(self.other, comment_id))
+        await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(self.stored_count(comment_id), 1)
+        await comments.toggle_comment_like(self.request(self.other, comment_id))
         self.assertEqual(self.stored_count(comment_id), 2)
-        for _ in range(2):
-            await comments.unlike_comment(self.request(self.author, comment_id))
-            self.assertEqual(self.stored_count(comment_id), 1)
+        await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(self.stored_count(comment_id), 1)
         self.conn.execute("DELETE FROM users WHERE user_id = %s", (self.other,))
         self.conn.commit()
         self.assertEqual(self.stored_count(comment_id), 0)
@@ -128,7 +125,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_migration_backfills_existing_likes_and_is_idempotent(self):
         comment_id = await self.create()
-        await comments.like_comment(self.request(self.author, comment_id))
+        await comments.toggle_comment_like(self.request(self.author, comment_id))
         self.conn.execute("DROP TRIGGER trg_comment_like_count ON comments_likes")
         self.conn.execute("ALTER TABLE worlds_comments DROP COLUMN like_count")
         self.conn.execute("INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s)", (comment_id, self.other))
@@ -138,10 +135,10 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             self.conn.execute(migration_sql)
             self.conn.commit()
             self.assertEqual(self.stored_count(comment_id), 2)
-        await comments.unlike_comment(self.request(self.other, comment_id))
+        await comments.toggle_comment_like(self.request(self.other, comment_id))
         self.assertEqual(self.stored_count(comment_id), 1)
 
-    async def test_concurrent_duplicate_likes_have_one_row_and_consistent_counts(self):
+    async def test_concurrent_toggles_restore_original_state_with_consistent_counts(self):
         comment_id = await self.create()
 
         @contextmanager
@@ -151,14 +148,17 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
                 yield conn
 
         def like():
-            return asyncio.run(comments.like_comment(self.request(self.author, comment_id)))
+            return asyncio.run(comments.toggle_comment_like(self.request(self.author, comment_id)))
 
         with patch.object(comments.database, "get_db", independent_connection):
             with ThreadPoolExecutor(max_workers=2) as executor:
                 results = list(executor.map(lambda _: like(), range(2)))
-        self.assertEqual(results, [{"like_count": 1, "liked_by_current_user": True}] * 2)
-        self.assertEqual(self.stored_count(comment_id), 1)
-        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 1)
+        self.assertCountEqual(results, [
+            {"like_count": 1, "liked_by_current_user": True},
+            {"like_count": 0, "liked_by_current_user": False},
+        ])
+        self.assertEqual(self.stored_count(comment_id), 0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
 
     async def test_permissions_with_real_relationships(self):
         comment_id = await self.create()
@@ -200,8 +200,8 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         edited = await comments.edit_comment(self.request(self.other, reply["comment_id"], "Updated"))
         self.assertEqual(edited["comment"]["content"], "Updated")
         self.assertEqual(edited["comment"]["reply_to"], parent)
-        self.assertEqual((await comments.like_comment(self.request(self.author, reply["comment_id"])))["like_count"], 1)
-        self.assertEqual((await comments.unlike_comment(self.request(self.author, reply["comment_id"])))["like_count"], 0)
+        self.assertEqual((await comments.toggle_comment_like(self.request(self.author, reply["comment_id"])))["like_count"], 1)
+        self.assertEqual((await comments.toggle_comment_like(self.request(self.author, reply["comment_id"])))["like_count"], 0)
         await comments.delete_comment(self.request(self.author, parent))
         feed = {c["comment_id"]: c for c in (await comments.get_world_comments(self.request()))["comments"]}
         self.assertIsNone(feed[reply["comment_id"]]["reply_to"])
