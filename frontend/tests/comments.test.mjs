@@ -21,7 +21,7 @@ const noop = async () => {};
 const renderItem = (userId, overrides = {}) => renderToStaticMarkup(createElement(CommentItem, {
   node: { comment: { ...comment, ...overrides }, replies: [] },
   currentUser: userId == null ? null : { user_id: userId, username: "Jason" }, ownerId: 1,
-  actions: { create: noop, edit: noop, remove: noop, like: noop },
+  actions: { create: noop, edit: noop, remove: noop, toggleLike: noop },
 }));
 
 test("authors see Edit and delete; auth IDs may be strings", () => {
@@ -134,7 +134,7 @@ test("collapsed direct reply count and top-level indentation render", () => {
     { ...comment, comment_id: 17, reply_to: 16 }]);
   const html = renderToStaticMarkup(createElement(CommentItem, { node: tree[0],
     currentUser: { user_id: 7, username: "Jason" }, ownerId: 1,
-    actions: { create: noop, edit: noop, remove: noop, like: noop } }));
+    actions: { create: noop, edit: noop, remove: noop, toggleLike: noop } }));
   assert.match(html, /data-depth="0"/);
   assert.match(html, /--comment-depth:0/);
   assert.match(html, /View 1 reply/);

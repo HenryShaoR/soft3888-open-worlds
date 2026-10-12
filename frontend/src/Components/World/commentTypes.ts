@@ -14,6 +14,28 @@ export interface WorldComment {
   author: { user_id: number | null; username: string };
 }
 
+export interface CommentResponse {
+  comment: WorldComment;
+}
+
+export interface CommentsResponse {
+  comments: WorldComment[];
+}
+
+export type CommentLikeResponse = Pick<WorldComment, "like_count" | "liked_by_current_user">;
+
+export interface CommentActions {
+  create: (content: string, replyTo?: number | null) => Promise<void>;
+  edit: (id: number, content: string) => Promise<void>;
+  remove: (id: number) => Promise<void>;
+  toggleLike: (id: number) => Promise<void>;
+}
+
+export interface CommentNode {
+  comment: WorldComment;
+  replies: CommentNode[];
+}
+
 export function commentPermissions(
   comment: WorldComment,
   userId: number | string | null | undefined,
@@ -30,22 +52,11 @@ export function applyComment(comments: WorldComment[], comment: WorldComment) {
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.comment_id - b.comment_id);
 }
 
-
-export interface CommentActions {
-  create: (content: string, replyTo?: number | null) => Promise<void>;
-  edit: (id: number, content: string) => Promise<void>;
-  remove: (id: number) => Promise<void>;
-  like: (id: number) => Promise<void>;
-}
-
-export interface CommentNode {
-  comment: WorldComment;
-  replies: CommentNode[];
-}
-
 /** O(n) indexing/linking. Invalid parents and cycles are promoted to roots. */
 export function buildCommentTree(comments: WorldComment[]): CommentNode[] {
-  const nodes = new Map<number, CommentNode>(comments.map((comment) => [comment.comment_id, { comment, replies: [] }]));
+  const nodes = new Map<number, CommentNode>(
+    comments.map((comment) => [comment.comment_id, { comment, replies: [] }]),
+  );
   const parents = new Map<CommentNode, CommentNode>();
   for (const node of nodes.values()) {
     const parent = nodes.get(node.comment.reply_to ?? -1);

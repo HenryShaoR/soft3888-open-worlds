@@ -29,6 +29,8 @@ BEGIN
 END;
 $$;
 
+CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(reply_to);
+
 CREATE TABLE IF NOT EXISTS comments_likes (
     comment_id      BIGINT NOT NULL REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
     user_id         BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,

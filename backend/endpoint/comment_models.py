@@ -1,8 +1,12 @@
 """Typed comment data, converted from database rows and to API payloads at boundaries."""
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+
+
+MAX_COMMENT_ID = 2**63 - 1
 
 
 @dataclass(frozen=True)
@@ -19,7 +23,9 @@ class CommentBody:
             raise ValueError("Comment content contains an invalid character")
         # Editing only changes content; supplied parent and ownership fields are ignored.
         reply_to = payload.get("reply_to") if validate_reply else None
-        if reply_to is not None and (type(reply_to) is not int or not 0 < reply_to <= 9223372036854775807):
+        if reply_to is not None and (
+            type(reply_to) is not int or not 0 < reply_to <= MAX_COMMENT_ID
+        ):
             raise ValueError("Invalid reply parent ID")
         return cls(content=content.strip(), reply_to=reply_to)
 

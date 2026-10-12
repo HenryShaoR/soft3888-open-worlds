@@ -1,4 +1,5 @@
 """World discussions use current world access, independently of version snapshots."""
+
 from dataclasses import asdict
 
 from fastapi import APIRouter, Request
@@ -6,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from database import database
 from endpoint.comment_models import (
+    MAX_COMMENT_ID,
     Comment,
     CommentBody,
     CommentLikeResponse,
@@ -23,7 +25,7 @@ router = APIRouter()
 def _path_id(request: Request, key: str) -> int | None:
     try:
         value = int(request.path_params[key])
-        return value if 0 < value <= 9223372036854775807 else None
+        return value if 0 < value <= MAX_COMMENT_ID else None
     except (KeyError, ValueError, TypeError):
         return None
 
@@ -39,7 +41,7 @@ async def _comment_body(request: Request, *, validate_reply: bool = False) -> Co
         return JSONResponse(status_code=400, content={"error": str(error)})
 
 
-def _check_world_view(cursor, world_id: int, user_id: int | None):
+def _check_world_view(cursor, world_id: int, user_id: int | None) -> JSONResponse | None:
     cursor.execute(
         "SELECT check_world_access(world_id, %s, 'view') AS can_view "
         "FROM worlds WHERE world_id = %s;",
@@ -57,6 +59,14 @@ def can_edit_comment(comment: CommentOwnership, user_id: int | None) -> bool:
     return user_id is not None and user_id == comment.user_id
 
 
+_LATEST_VERSION = """
+    WITH latest_version AS (
+        SELECT version FROM versions
+        WHERE world_id = %s
+        ORDER BY version DESC
+        LIMIT 1
+    )
+"""
 _LIKE_FIELDS = """
     (SELECT COUNT(*) FROM comments_likes cl WHERE cl.comment_id = c.comment_id) AS like_count,
     EXISTS (
@@ -143,11 +153,14 @@ async def create_comment(request: Request):
                 if parent["world_id"] != world_id:
                     return JSONResponse(status_code=400, content={"error": "Parent comment belongs to another world"})
             cursor.execute(
-                "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to, created_version, updated_version) "
-                "SELECT %s, %s, %s, %s, v.version, v.version FROM "
-                "(SELECT version FROM versions WHERE world_id = %s ORDER BY version DESC LIMIT 1) v "
-                "RETURNING comment_id;",
-                (world_id, user_id, body.content, reply_to, world_id),
+                _LATEST_VERSION + """
+                INSERT INTO worlds_comments (
+                    world_id, user_id, comment, reply_to, created_version, updated_version
+                )
+                SELECT %s, %s, %s, %s, version, version FROM latest_version
+                RETURNING comment_id;
+                """,
+                (world_id, world_id, user_id, body.content, reply_to),
             )
             inserted = cursor.fetchone()
             if inserted is None:
@@ -180,11 +193,18 @@ async def edit_comment(request: Request):
             if not can_edit_comment(comment, user_id):
                 return JSONResponse(status_code=403, content={"error": "You can only edit your own comments"})
             cursor.execute(
-                "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP, "
-                "updated_version = (SELECT version FROM versions WHERE world_id = worlds_comments.world_id "
-                "ORDER BY version DESC LIMIT 1) "
-                "WHERE comment_id = %s;", (body.content, comment_id),
+                _LATEST_VERSION + """
+                UPDATE worlds_comments
+                SET comment = %s, updated_at = CURRENT_TIMESTAMP,
+                    updated_version = latest_version.version
+                FROM latest_version
+                WHERE comment_id = %s
+                RETURNING comment_id;
+                """,
+                (comment.world_id, body.content, comment_id),
             )
+            if cursor.fetchone() is None:
+                return JSONResponse(status_code=409, content={"error": "World has no version to comment on"})
             result = _get_comment(cursor, comment_id, user_id)
             conn.commit()
     return asdict(CommentResponse(result))

@@ -130,7 +130,8 @@ and the current user's like state. `created_version`/`created_version_name`
 identify the posting version; `updated_version`/`updated_version_name` identify
 the last content-edit version. Posting and editing select the latest world
 version at save time, independently of the version the client is viewing. Clients
-cannot set these fields, and toggling a like does not change them.
+cannot set these fields, and toggling a like does not change them. Creating or
+editing a comment on a world without a version returns HTTP 409.
 
 A like request toggles state rather than setting it: two successful requests
 restore the original state. Like counts are derived from `comments_likes`.

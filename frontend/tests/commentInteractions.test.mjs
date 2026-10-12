@@ -105,7 +105,7 @@ test("guest cannot like and late response after unmount cannot update comments",
 test("late edit cannot overwrite a newer like count", async (t) => {
   const { requests, model } = await setup(t);
   const edit = model().actions.edit(15, "Updated");
-  const like = model().actions.like(15);
+  const like = model().actions.toggleLike(15);
   requests[1].resolve(Response.json({ like_count: 13, liked_by_current_user: true }));
   await like;
   requests[0].resolve(Response.json({ comment: { ...initial, content: "Updated" } }));
@@ -118,7 +118,7 @@ test("late edit cannot overwrite a newer like count", async (t) => {
 test("late edit and like responses cannot restore a deleted comment", async (t) => {
   const { requests, model } = await setup(t);
   const edit = model().actions.edit(15, "Updated");
-  const like = model().actions.like(15);
+  const like = model().actions.toggleLike(15);
   const remove = model().actions.remove(15);
   requests[2].resolve(Response.json({ success: true }));
   await remove;
@@ -331,7 +331,7 @@ test("malformed successful toggle responses leave comment state intact", async (
 test("toggle response updates only its target comment and like fields", async (t) => {
   const other = { ...initial, comment_id: 16, content: "Another comment" };
   const { requests, model } = await setup(t, [initial, other]);
-  const pending = model().actions.like(15);
+  const pending = model().actions.toggleLike(15);
   requests[0].resolve(Response.json({
     like_count: 13, liked_by_current_user: true,
     content: "Unexpected content", reply_to: 16, author: { user_id: 999, username: "Wrong author" },

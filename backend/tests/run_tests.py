@@ -1,19 +1,16 @@
 """Run all backend tests with an automatically provisioned, disposable PostgreSQL."""
+
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def run(*args, **kwargs):
-    return subprocess.run(args, check=True, text=True, **kwargs)
 
 
 def postgres_tools():
@@ -22,7 +19,8 @@ def postgres_tools():
         return tools
     pg_config = shutil.which("pg_config")
     if pg_config:
-        bindir = Path(run(pg_config, "--bindir", capture_output=True).stdout.strip())
+        result = subprocess.run([pg_config, "--bindir"], check=True, text=True, capture_output=True)
+        bindir = Path(result.stdout.strip())
         tools = {name: str(bindir / name) for name in tools}
         if all(Path(path).is_file() for path in tools.values()):
             return tools
@@ -35,21 +33,29 @@ def local_database(tools):
     with tempfile.TemporaryDirectory(prefix="ow-test-", dir="/tmp") as temp:
         data = str(Path(temp) / "data")
         log = Path(temp) / "postgres.log"
-        run(tools["initdb"], "-D", data, "-A", "trust", "-U", "postgres", "--no-locale", "--encoding=UTF8",
-            stdout=subprocess.DEVNULL)
+        subprocess.run(
+            [tools["initdb"], "-D", data, "-A", "trust", "-U", "postgres", "--no-locale", "--encoding=UTF8"],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
         try:
             # No TCP listener; the socket is inside the private temporary directory.
-            run(tools["pg_ctl"], "-D", data, "-l", str(log), "-o",
-                f"-k {temp} -p 5432 -h ''", "-w", "start", stdout=subprocess.DEVNULL)
+            subprocess.run(
+                [tools["pg_ctl"], "-D", data, "-l", str(log), "-o", f"-k {temp} -p 5432 -h ''", "-w", "start"],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
             yield f"host={temp} port=5432 dbname=postgres user=postgres"
         finally:
             if (Path(data) / "postmaster.pid").exists():
-                run(tools["pg_ctl"], "-D", data, "-m", "immediate", "-w", "stop",
-                    stdout=subprocess.DEVNULL)
-            if log.exists():
-                # PostgreSQL startup failures otherwise only appear in this log.
-                if sys.exc_info()[0] is not None:
-                    print(log.read_text(), file=sys.stderr)
+                subprocess.run(
+                    [tools["pg_ctl"], "-D", data, "-m", "immediate", "-w", "stop"],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                )
+            # PostgreSQL startup failures otherwise only appear in this log.
+            if log.exists() and sys.exc_info()[0] is not None:
+                print(log.read_text(), file=sys.stderr)
 
 
 @contextmanager
@@ -57,9 +63,16 @@ def docker_database():
     name = "openworld-test-" + uuid4().hex
     try:
         # Docker picks a free loopback port. No application volumes are mounted.
-        run("docker", "run", "--detach", "--rm", "--name", name,
-            "--env", "POSTGRES_PASSWORD=openworld-test", "--env", "POSTGRES_DB=openworld_test",
-            "--publish", "127.0.0.1::5432", "postgres:18-alpine", stdout=subprocess.DEVNULL)
+        subprocess.run(
+            [
+                "docker", "run", "--detach", "--rm", "--name", name,
+                "--env", "POSTGRES_PASSWORD=openworld-test",
+                "--env", "POSTGRES_DB=openworld_test",
+                "--publish", "127.0.0.1::5432", "postgres:18-alpine",
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
         deadline = time.monotonic() + 60
         while True:
             ready = subprocess.run(
@@ -69,14 +82,20 @@ def docker_database():
             if ready.returncode == 0:
                 break
             if time.monotonic() >= deadline:
-                run("docker", "logs", name)
+                subprocess.run(["docker", "logs", name], check=True, text=True)
                 raise RuntimeError("Temporary PostgreSQL did not become ready within 60 seconds")
             time.sleep(0.2)
-        port = run("docker", "port", name, "5432/tcp", capture_output=True).stdout.strip().rsplit(":", 1)[1]
+        result = subprocess.run(
+            ["docker", "port", name, "5432/tcp"], check=True, text=True, capture_output=True,
+        )
+        port = result.stdout.strip().rsplit(":", 1)[1]
         yield f"postgresql://postgres:openworld-test@127.0.0.1:{port}/openworld_test"
     finally:
-        subprocess.run(["docker", "rm", "--force", "--volumes", name],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(
+            ["docker", "rm", "--force", "--volumes", name],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
 
 def main():
@@ -101,6 +120,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (RuntimeError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"Backend tests failed: {error}", file=sys.stderr)
         sys.exit(1)

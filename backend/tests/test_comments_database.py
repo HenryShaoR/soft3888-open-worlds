@@ -24,6 +24,8 @@ if TESTS_DIR not in sys.path:
 from test_comments import comments, FakeRequest
 
 
+DATABASE_DIR = Path(__file__).resolve().parents[1] / "database"
+
 class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
@@ -35,7 +37,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.schema = "test_comments_" + uuid.uuid4().hex
         self.conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(self.schema)))
         self.conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
-        schema_sql = (Path(TESTS_DIR) / ".." / "database" / "schema.sql").read_text()
+        schema_sql = (DATABASE_DIR / "schema.sql").read_text()
         self.conn.execute(schema_sql)
         # Fresh-install definitions remain safe to reapply.
         self.conn.execute(schema_sql)
@@ -69,12 +71,79 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.commit()
         self.conn.close()
 
+    def apply_migration(self, name):
+        self.conn.execute((DATABASE_DIR / "migrations" / name).read_text())
+        self.conn.commit()
+
+    def concurrent_toggles(self, comment_id, users):
+        ready = Barrier(len(users))
+
+        @contextmanager
+        def independent_connection():
+            with psycopg.connect(os.environ["OPENWORLD_TEST_DATABASE_URL"], row_factory=dict_row) as conn:
+                conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
+                ready.wait(timeout=10)
+                yield conn
+
+        def toggle(user_id):
+            return asyncio.run(comments.toggle_comment_like(self.request(user_id, comment_id)))
+
+        with patch.object(comments.database, "get_db", independent_connection):
+            with ThreadPoolExecutor(max_workers=len(users)) as executor:
+                return list(executor.map(toggle, users))
+
     def request(self, user_id=None, comment_id=1, content="Hello", reply_to=None):
         return FakeRequest(user_id=user_id or self.author, world_id=str(self.world), comment_id=str(comment_id), payload={"content": content, "reply_to": reply_to})
 
     async def create(self):
         response = await comments.create_comment(self.request())
         return response["comment"]["comment_id"]
+
+    async def test_migrations_match_fresh_comment_schema(self):
+        def schema_definition():
+            columns = self.conn.execute("""
+                SELECT table_name, column_name, data_type, is_nullable, column_default, is_identity
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name IN ('worlds_comments', 'comments_likes')
+                ORDER BY table_name, column_name
+            """).fetchall()
+            constraints = self.conn.execute("""
+                SELECT conrelid::regclass::text AS table_name, conname, pg_get_constraintdef(oid) AS definition
+                FROM pg_constraint
+                WHERE conrelid IN ('worlds_comments'::regclass, 'comments_likes'::regclass)
+                ORDER BY table_name, conname
+            """).fetchall()
+            indexes = self.conn.execute("""
+                SELECT tablename, indexname, indexdef FROM pg_indexes
+                WHERE schemaname = current_schema()
+                  AND tablename IN ('worlds_comments', 'comments_likes')
+                ORDER BY tablename, indexname
+            """).fetchall()
+            return columns, constraints, indexes
+
+        expected = schema_definition()
+        self.conn.execute("""
+            DROP TABLE comments_likes, worlds_comments CASCADE;
+            CREATE TABLE worlds_comments (
+                comment_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                world_id BIGINT NOT NULL REFERENCES worlds(world_id) ON DELETE CASCADE,
+                parent_comment BIGINT REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
+                user_id BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+                comment TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX idx_worlds_comments_world_id ON worlds_comments(world_id, created_at);
+            CREATE INDEX idx_worlds_comments_parent ON worlds_comments(parent_comment);
+            CREATE INDEX idx_worlds_comments_user_id ON worlds_comments(user_id);
+        """)
+        self.conn.commit()
+        for _ in range(2):
+            for migration in sorted((DATABASE_DIR / "migrations").glob("*.sql")):
+                self.apply_migration(migration.name)
+            self.assertEqual(schema_definition(), expected)
+            self.conn.commit()
 
     async def test_multiple_comments_crud_and_order(self):
         first, second = await self.create(), await self.create()
@@ -137,9 +206,8 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         ).fetchone()["version"]
         self.conn.execute("ALTER TABLE worlds_comments DROP COLUMN created_version, DROP COLUMN updated_version")
         self.conn.commit()
-        migration = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "004_comment_versions.sql").read_text()
-        self.conn.execute(migration)
-        self.conn.commit()
+        migration = "004_comment_versions.sql"
+        self.apply_migration(migration)
         legacy = (await comments.get_world_comments(self.request()))["comments"][0]
         self.assertEqual(legacy["created_version"], latest)
         self.assertEqual(legacy["updated_version"], latest)
@@ -150,8 +218,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             "INSERT INTO versions (world_id, version_name) VALUES (%s, 'v3') RETURNING version", (self.world,),
         ).fetchone()["version"]
         self.conn.commit()
-        self.conn.execute(migration)
-        self.conn.commit()
+        self.apply_migration(migration)
         unchanged = (await comments.get_world_comments(self.request()))["comments"][0]
         self.assertEqual(unchanged["created_version"], latest)
         self.assertEqual(unchanged["updated_version"], latest)
@@ -175,9 +242,8 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.execute("UPDATE worlds_comments SET updated_version = NULL WHERE comment_id = %s", (first,))
         self.conn.execute("UPDATE worlds_comments SET created_version = NULL WHERE comment_id = %s", (second,))
         self.conn.commit()
-        migration = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "004_comment_versions.sql").read_text()
-        self.conn.execute(migration)
-        self.conn.commit()
+        migration = "004_comment_versions.sql"
+        self.apply_migration(migration)
         rows = self.conn.execute(
             "SELECT comment_id, created_version, updated_version FROM worlds_comments ORDER BY comment_id",
         ).fetchall()
@@ -197,6 +263,10 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result["updated_version"])
         response = await comments.create_comment(self.request())
         self.assertEqual(response.status_code, 409)
+        response = await comments.edit_comment(self.request(comment_id=comment_id, content="Cannot save"))
+        self.assertEqual(response.status_code, 409)
+        stored = self.conn.execute("SELECT comment FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()
+        self.assertEqual(stored["comment"], "Hello")
 
     async def test_likes_are_unique_personal_and_cascade_on_deletion(self):
         comment_id = await self.create()
@@ -244,10 +314,9 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         await comments.toggle_comment_like(self.request(self.author, comment_id))
         self.conn.execute("INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s)", (comment_id, self.other))
         self.conn.commit()
-        migration_sql = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "001_world_comments.sql").read_text()
+        migration = "001_world_comments.sql"
         for _ in range(2):
-            self.conn.execute(migration_sql)
-            self.conn.commit()
+            self.apply_migration(migration)
             self.assertEqual(self.like_count(comment_id), 2)
         await comments.toggle_comment_like(self.request(self.other, comment_id))
         self.assertEqual(self.like_count(comment_id), 1)
@@ -281,11 +350,9 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             "SELECT like_count FROM worlds_comments WHERE comment_id = %s", (comment_id,),
         ).fetchone()["like_count"], 1)
         self.conn.commit()
-        migrations = Path(TESTS_DIR) / ".." / "database" / "migrations"
         for _ in range(2):
             for name in ("001_world_comments.sql", "002_remove_comment_like_trigger.sql"):
-                self.conn.execute((migrations / name).read_text())
-                self.conn.commit()
+                self.apply_migration(name)
         self.assertEqual(self.conn.execute(
             "SELECT COUNT(*) AS count FROM pg_trigger "
             "WHERE tgrelid = 'comments_likes'::regclass AND NOT tgisinternal",
@@ -306,18 +373,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_toggles_restore_original_state_with_consistent_counts(self):
         comment_id = await self.create()
 
-        @contextmanager
-        def independent_connection():
-            with psycopg.connect(os.environ["OPENWORLD_TEST_DATABASE_URL"], row_factory=dict_row) as conn:
-                conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
-                yield conn
-
-        def like():
-            return asyncio.run(comments.toggle_comment_like(self.request(self.author, comment_id)))
-
-        with patch.object(comments.database, "get_db", independent_connection):
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                results = list(executor.map(lambda _: like(), range(2)))
+        results = self.concurrent_toggles(comment_id, (self.author, self.author))
         self.assertCountEqual(results, [
             {"like_count": 1, "liked_by_current_user": True},
             {"like_count": 0, "liked_by_current_user": False},
@@ -327,21 +383,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_concurrent_users_keep_independent_likes(self):
         comment_id = await self.create()
-        ready = Barrier(2)
-
-        @contextmanager
-        def independent_connection():
-            with psycopg.connect(os.environ["OPENWORLD_TEST_DATABASE_URL"], row_factory=dict_row) as conn:
-                conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
-                ready.wait(timeout=10)
-                yield conn
-
-        def toggle(user_id):
-            return asyncio.run(comments.toggle_comment_like(self.request(user_id, comment_id)))
-
-        with patch.object(comments.database, "get_db", independent_connection):
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                results = list(executor.map(toggle, (self.author, self.other)))
+        results = self.concurrent_toggles(comment_id, (self.author, self.other))
         self.assertCountEqual(results, [
             {"like_count": 1, "liked_by_current_user": True},
             {"like_count": 2, "liked_by_current_user": True},
@@ -458,10 +500,9 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.execute("ALTER TABLE worlds_comments RENAME COLUMN reply_to TO parent_comment")
         self.conn.execute("ALTER TABLE worlds_comments ADD CONSTRAINT worlds_comments_parent_comment_fkey FOREIGN KEY (parent_comment) REFERENCES worlds_comments(comment_id) ON DELETE CASCADE")
         self.conn.commit()
-        migration_sql = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "001_world_comments.sql").read_text()
+        migration = "001_world_comments.sql"
         for _ in range(2):
-            self.conn.execute(migration_sql)
-            self.conn.commit()
+            self.apply_migration(migration)
         self.assertEqual(self.conn.execute("SELECT reply_to FROM worlds_comments WHERE comment_id = %s", (child,)).fetchone()["reply_to"], parent)
         # The database guarantees reply preservation even outside the API.
         self.conn.execute("DELETE FROM worlds_comments WHERE comment_id = %s", (parent,))
@@ -506,10 +547,9 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             CHECK (comment ~ '[^[:space:]]')
         """)
         self.conn.commit()
-        migration = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "003_remove_comment_content_check.sql").read_text()
+        migration = "003_remove_comment_content_check.sql"
         for _ in range(2):
-            self.conn.execute(migration)
-            self.conn.commit()
+            self.apply_migration(migration)
         self.assertEqual(self.conn.execute(
             "SELECT comment FROM worlds_comments WHERE comment_id = %s", (comment_id,),
         ).fetchone()["comment"], "Hello")
