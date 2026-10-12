@@ -177,13 +177,23 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     comment_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 
     world_id        BIGINT NOT NULL REFERENCES worlds(world_id)     ON DELETE CASCADE,
-    parent_comment  BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
+    reply_to        BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE SET NULL,
     user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
-    comment         TEXT NOT NULL,  -- Markdown
+    created_version BIGINT          REFERENCES versions(version)    ON DELETE SET NULL,
+    updated_version BIGINT          REFERENCES versions(version)    ON DELETE SET NULL,
+
+    comment         TEXT NOT NULL,  -- Plain text; non-empty content is validated by the application
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS comments_likes (
+    comment_id      BIGINT NOT NULL REFERENCES worlds_comments(comment_id) ON DELETE CASCADE,
+    user_id         BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (comment_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
@@ -241,8 +251,9 @@ CREATE INDEX IF NOT EXISTS idx_worlds_collaborators_user_id ON worlds_collaborat
 CREATE INDEX IF NOT EXISTS idx_worlds_viewers_user_id ON worlds_viewers(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_view_history_user_id ON worlds_view_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_world_id ON worlds_comments(world_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(parent_comment);
+CREATE INDEX IF NOT EXISTS idx_worlds_comments_parent ON worlds_comments(reply_to);
 CREATE INDEX IF NOT EXISTS idx_worlds_comments_user_id ON worlds_comments(user_id);
+CREATE INDEX IF NOT EXISTS idx_comments_likes_user_id ON comments_likes(user_id);
 
 -- Notifications
 CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id, is_read, created_at DESC);

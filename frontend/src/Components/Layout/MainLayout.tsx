@@ -7,6 +7,7 @@ import { ChatbotContext } from "../../Context/Chatbot";
 import type { AIProposal, ApplyMode } from "../../utils/aiChanges";
 import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
 import { parseSearchParams } from "../../utils/worldSearch";
+import { UserAvatar } from "../UI/UserAvatar";
 import Logo from "../../assets/react.svg";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -213,12 +214,6 @@ export default function MainLayout({
       : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
     }`;
 
-  const userInitial = user?.username
-    ? user.username.charAt(0).toUpperCase()
-    : user?.userId
-      ? String(user.userId)
-      : "?";
-
   return (
     <div className="min-h-screen bg-[#090c12] text-[#ececf2]">
       {/* Sticky Top Header */}
@@ -311,11 +306,11 @@ export default function MainLayout({
                 <div className="relative group py-2">
                   <button
                     type="button"
-                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#4e89ff]/50 bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-sm font-bold text-white shadow-inner transition hover:border-[#7ca7ff] focus:outline-none focus:ring-2 focus:ring-[#4e89ff]/50"
+                    className="h-10 w-10 cursor-pointer rounded-full transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[#4e89ff]/50"
                     title={user?.username ?? "User profile"}
                     aria-label="User profile menu"
                   >
-                    {userInitial}
+                    <UserAvatar username={user?.username} userId={user?.userId} />
                   </button>
 
                   {/* User Dropdown Menu (reveals on hover/focus) */}

@@ -1,4 +1,4 @@
-.PHONY: all frontend backend redis logs test test-backend lint build clean
+.PHONY: all frontend backend redis logs test test-backend test-frontend lint build clean
 
 BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
 
@@ -29,12 +29,15 @@ build: .npm-installed
 
 test-backend:
 	@if [ -f "./backend/.venv/bin/python" ]; then \
-		./backend/.venv/bin/python -m unittest discover -s backend/tests -p "test_*.py" -v; \
+		./backend/.venv/bin/python backend/tests/run_tests.py; \
 	else \
-		python3 -m unittest discover -s backend/tests -p "test_*.py" -v; \
+		python3 backend/tests/run_tests.py; \
 	fi
 
-test: lint build test-backend
+test-frontend: .npm-installed
+	node --test frontend/tests/*.test.mjs
+
+test: test-backend test-frontend lint build
 
 clean:
 	rm -f .npm-installed .backend-built

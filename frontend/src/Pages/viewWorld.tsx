@@ -1,4 +1,4 @@
-import { useContext, useState, useEffect, useMemo } from "react";
+import { useCallback, useContext, useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Users,
   RotateCcw,
+  MessageSquare,
 } from "lucide-react";
 
 import { useAuth, useToast } from "../Context";
@@ -48,6 +49,7 @@ import {
   type ApiEntity,
 } from "../Components/World/entityConstants";
 import { WorldCard, WorldCardSkeleton } from "../Components/World/WorldCard";
+import { CommentsSection } from "../Components/World/CommentsSection";
 import AccessSharingModal from "../Components/World/AccessSharingModal";
 import RevertVersionModal from "../Components/World/RevertVersionModal";
 
@@ -152,12 +154,19 @@ export default function ViewWorldPage() {
 
   // Interactive UI states
   const tabQuery = searchParams.get("tab");
-  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions">(
-    tabQuery === "entities" || tabQuery === "versions" ? tabQuery : "lore"
+  const [activeTab, setActiveTab] = useState<"lore" | "entities" | "versions" | "comments">(
+    tabQuery === "entities" || tabQuery === "versions" || tabQuery === "comments" ? tabQuery : "lore"
   );
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
+
+  const commentsScope = `${worldId}:${user?.user_id ?? "guest"}`;
+  const [commentCount, setCommentCount] = useState<{ scope: string; count: number | null } | null>(null);
+  const handleCommentCountChange = useCallback((count: number | null) => {
+    setCommentCount({ scope: commentsScope, count });
+  }, [commentsScope]);
+  const visibleCommentCount = commentCount?.scope === commentsScope ? commentCount.count : null;
 
   // Entities state
   const [entities, setEntities] = useState<ApiEntity[]>([]);
@@ -810,6 +819,7 @@ export default function ViewWorldPage() {
         <DetailPageTabBar
           tabs={[
             { id: "lore", label: "Lore & Codex", icon: <BookOpen className="h-4 w-4" /> },
+            { id: "comments", label: visibleCommentCount !== null ? `Comments (${visibleCommentCount})` : "Comments", icon: <MessageSquare className="h-4 w-4" /> },
             { id: "entities", label: `Entities (${entities.length})`, icon: <Layers className="h-4 w-4" /> },
             {
               id: "versions",
@@ -1103,6 +1113,12 @@ export default function ViewWorldPage() {
             />
           </div>
         )}
+
+        {/* Keep one comments load alive for the tab count, showing its UI only in Comments. */}
+        <div hidden={activeTab !== "comments"}>
+          <CommentsSection worldId={world.world_id} ownerId={world.creator_id}
+            onCountChange={handleCommentCountChange} />
+        </div>
 
         {/* ===================================================================== */}
         {/* SIMILAR REALMS                                                        */}
