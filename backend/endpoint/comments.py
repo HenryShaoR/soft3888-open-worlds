@@ -58,7 +58,7 @@ def can_edit_comment(comment: CommentOwnership, user_id: int | None) -> bool:
 
 
 _LIKE_FIELDS = """
-    c.like_count,
+    (SELECT COUNT(*) FROM comments_likes cl WHERE cl.comment_id = c.comment_id) AS like_count,
     EXISTS (
         SELECT 1 FROM comments_likes cl
         WHERE cl.comment_id = c.comment_id AND cl.user_id = %s
@@ -229,7 +229,7 @@ async def toggle_comment_like(request: Request):
                     "INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s);",
                     (comment_id, user_id),
                 )
-            # The junction-table trigger updates the stored count in this transaction.
+            # Read the count and personal state after the toggle, while holding the comment lock.
             cursor.execute(
                 "SELECT " + _LIKE_FIELDS + " FROM worlds_comments c WHERE c.comment_id = %s;",
                 (user_id, comment_id),

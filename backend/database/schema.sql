@@ -181,7 +181,6 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
     comment         TEXT NOT NULL CONSTRAINT chk_worlds_comments_content CHECK (comment ~ '[^[:space:]]'),  -- Plain text
-    like_count      BIGINT NOT NULL DEFAULT 0 CONSTRAINT chk_worlds_comments_like_count CHECK (like_count >= 0),
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -194,26 +193,6 @@ CREATE TABLE IF NOT EXISTS comments_likes (
     PRIMARY KEY (comment_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_comments_likes_user_id ON comments_likes(user_id);
-
--- Keep the stored count correct for endpoint writes and cascading user deletion.
--- Conflict/no-op inserts and deletes do not fire these row triggers.
-CREATE OR REPLACE FUNCTION maintain_comment_like_count()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
-BEGIN
-    IF TG_OP = 'INSERT' THEN
-        UPDATE worlds_comments SET like_count = like_count + 1
-        WHERE comment_id = NEW.comment_id;
-    ELSE
-        UPDATE worlds_comments SET like_count = like_count - 1
-        WHERE comment_id = OLD.comment_id;
-    END IF;
-    RETURN NULL;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_comment_like_count ON comments_likes;
-CREATE TRIGGER trg_comment_like_count AFTER INSERT OR DELETE ON comments_likes
-    FOR EACH ROW EXECUTE FUNCTION maintain_comment_like_count();
 
 CREATE TABLE IF NOT EXISTS notifications (
     notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -149,8 +149,8 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["comments"][0]["liked_by_current_user"])
         self.assertEqual(len(conn.cursor_instance.queries), 2)
         self.assertEqual(conn.cursor_instance.queries[1][1], (7, 10))
-        self.assertIn("c.like_count", conn.cursor_instance.queries[1][0])
-        self.assertNotIn("COUNT(*)", conn.cursor_instance.queries[1][0])
+        self.assertIn("AS like_count", conn.cursor_instance.queries[1][0])
+        self.assertIn("COUNT(*) FROM comments_likes", conn.cursor_instance.queries[1][0])
 
     async def test_guest_can_view_public_world(self):
         result, _ = await self.call(comments.get_world_comments, FakeRequest(user_id=None),

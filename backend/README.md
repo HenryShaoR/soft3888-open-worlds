@@ -195,8 +195,9 @@ parent. A key-share lock protects insertion against concurrent parent deletion.
 
 For new databases, apply `database/schema.sql` through the existing provisioning
 process. For existing databases, apply `database/migrations/001_world_comments.sql`
-before deploying (there is no separate migration runner). The migration runs in
-a transaction and can be reapplied safely:
+followed by `database/migrations/002_remove_comment_like_trigger.sql` before deploying
+(there is no separate migration runner). Both run in transactions and can be reapplied
+safely:
 
 - Renames legacy `parent_comment` to nullable `reply_to` and replaces cascading
   reply deletion with `ON DELETE SET NULL`. Deleting a parent promotes direct
@@ -204,16 +205,16 @@ a transaction and can be reapplied safely:
 - Adds a nonblank content constraint. Resolve existing blank comments before
   applying the migration.
 - Creates `comments_likes` with a composite primary key and cascading foreign
-  keys. Adds a nonnegative stored `like_count` and atomically backfills it while
-  writes are blocked. Insert/delete triggers maintain counts, including user
-  deletion, without changing comment edit timestamps.
+  keys. Removes the legacy like-count trigger, its function, and the cached count
+  column. Counts are derived from the like rows, including after user deletion,
+  without changing comment edit timestamps.
 
 World deletion cascades; user deletion retains comments with a null author,
 shown as “Deleted user”. Existing world/time and author indexes are reused.
 Comment row locks serialize toggle/delete operations; each toggle reverses the
 current state, so two toggles restore the original state. Duplicate likes are
-also prevented by the primary key. Reads use the stored count and an indexed
-check for the session user's like. Like responses query only these two fields.
+also prevented by the primary key. Reads count likes using the index on
+`comments_likes` and check for the session user's like. Like responses query only these two fields.
 
 The frontend holds one flat list in `useComments` and derives an O(n) reply tree
 in `CommentsSection`, preserving sibling order and promoting invalid parents or

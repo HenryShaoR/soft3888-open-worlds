@@ -106,42 +106,91 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         await comments.delete_comment(self.request(self.author, comment_id))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
 
-    def stored_count(self, comment_id):
-        return self.conn.execute("SELECT like_count FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["like_count"]
+    def like_count(self, comment_id):
+        return self.conn.execute(
+            "SELECT " + comments._LIKE_FIELDS + " FROM worlds_comments c WHERE c.comment_id = %s",
+            (self.author, comment_id),
+        ).fetchone()["like_count"]
 
-    async def test_stored_count_defaults_and_tracks_likes_without_marking_edited(self):
+    async def test_like_count_defaults_and_tracks_likes_without_marking_edited(self):
         comment_id = await self.create()
         before = self.conn.execute("SELECT updated_at FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["updated_at"]
-        self.assertEqual(self.stored_count(comment_id), 0)
+        self.assertEqual(self.like_count(comment_id), 0)
         await comments.toggle_comment_like(self.request(self.author, comment_id))
-        self.assertEqual(self.stored_count(comment_id), 1)
+        self.assertEqual(self.like_count(comment_id), 1)
         await comments.toggle_comment_like(self.request(self.other, comment_id))
-        self.assertEqual(self.stored_count(comment_id), 2)
+        self.assertEqual(self.like_count(comment_id), 2)
         await comments.toggle_comment_like(self.request(self.author, comment_id))
-        self.assertEqual(self.stored_count(comment_id), 1)
+        self.assertEqual(self.like_count(comment_id), 1)
         self.conn.execute("DELETE FROM users WHERE user_id = %s", (self.other,))
         self.conn.commit()
-        self.assertEqual(self.stored_count(comment_id), 0)
+        self.assertEqual(self.like_count(comment_id), 0)
         after = self.conn.execute("SELECT updated_at FROM worlds_comments WHERE comment_id = %s", (comment_id,)).fetchone()["updated_at"]
         self.assertEqual(before, after)
-        with self.assertRaises(psycopg.errors.CheckViolation):
-            with self.conn.transaction():
-                self.conn.execute("UPDATE worlds_comments SET like_count = -1 WHERE comment_id = %s", (comment_id,))
 
-    async def test_migration_backfills_existing_likes_and_is_idempotent(self):
+    async def test_migration_preserves_existing_likes_and_is_idempotent(self):
         comment_id = await self.create()
         await comments.toggle_comment_like(self.request(self.author, comment_id))
-        self.conn.execute("DROP TRIGGER trg_comment_like_count ON comments_likes")
-        self.conn.execute("ALTER TABLE worlds_comments DROP COLUMN like_count")
         self.conn.execute("INSERT INTO comments_likes (comment_id, user_id) VALUES (%s, %s)", (comment_id, self.other))
         self.conn.commit()
         migration_sql = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "001_world_comments.sql").read_text()
         for _ in range(2):
             self.conn.execute(migration_sql)
             self.conn.commit()
-            self.assertEqual(self.stored_count(comment_id), 2)
+            self.assertEqual(self.like_count(comment_id), 2)
         await comments.toggle_comment_like(self.request(self.other, comment_id))
-        self.assertEqual(self.stored_count(comment_id), 1)
+        self.assertEqual(self.like_count(comment_id), 1)
+
+    async def test_migration_removes_legacy_trigger_and_cached_count(self):
+        comment_id = await self.create()
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) AS count FROM pg_trigger "
+            "WHERE tgrelid = 'comments_likes'::regclass AND NOT tgisinternal",
+        ).fetchone()["count"], 0)
+        # Recreate the previous installation to exercise the upgrade path.
+        self.conn.execute("""
+            ALTER TABLE worlds_comments ADD COLUMN like_count BIGINT NOT NULL DEFAULT 0;
+            CREATE FUNCTION maintain_comment_like_count() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+            BEGIN
+                IF TG_OP = 'INSERT' THEN
+                    UPDATE worlds_comments SET like_count = like_count + 1
+                    WHERE comment_id = NEW.comment_id;
+                ELSE
+                    UPDATE worlds_comments SET like_count = like_count - 1
+                    WHERE comment_id = OLD.comment_id;
+                END IF;
+                RETURN NULL;
+            END; $$;
+            CREATE TRIGGER trg_comment_like_count AFTER INSERT OR DELETE ON comments_likes
+            FOR EACH ROW EXECUTE FUNCTION maintain_comment_like_count();
+        """)
+        self.conn.commit()
+        await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(self.conn.execute(
+            "SELECT like_count FROM worlds_comments WHERE comment_id = %s", (comment_id,),
+        ).fetchone()["like_count"], 1)
+        self.conn.commit()
+        migrations = Path(TESTS_DIR) / ".." / "database" / "migrations"
+        for _ in range(2):
+            for name in ("001_world_comments.sql", "002_remove_comment_like_trigger.sql"):
+                self.conn.execute((migrations / name).read_text())
+                self.conn.commit()
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) AS count FROM pg_trigger "
+            "WHERE tgrelid = 'comments_likes'::regclass AND NOT tgisinternal",
+        ).fetchone()["count"], 0)
+        self.assertIsNone(self.conn.execute(
+            "SELECT to_regprocedure('maintain_comment_like_count()') AS function",
+        ).fetchone()["function"])
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) AS count FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = 'worlds_comments' AND column_name = 'like_count'",
+        ).fetchone()["count"], 0)
+        feed = await comments.get_world_comments(self.request(self.author))
+        self.assertEqual(feed["comments"][0]["like_count"], 1)
+        self.assertTrue(feed["comments"][0]["liked_by_current_user"])
+        self.assertEqual(await comments.toggle_comment_like(self.request(self.author, comment_id)),
+                         {"like_count": 0, "liked_by_current_user": False})
 
     async def test_concurrent_toggles_restore_original_state_with_consistent_counts(self):
         comment_id = await self.create()
@@ -162,7 +211,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             {"like_count": 1, "liked_by_current_user": True},
             {"like_count": 0, "liked_by_current_user": False},
         ])
-        self.assertEqual(self.stored_count(comment_id), 0)
+        self.assertEqual(self.like_count(comment_id), 0)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
 
     async def test_concurrent_users_keep_independent_likes(self):
@@ -186,7 +235,7 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
             {"like_count": 1, "liked_by_current_user": True},
             {"like_count": 2, "liked_by_current_user": True},
         ])
-        self.assertEqual(self.stored_count(comment_id), 2)
+        self.assertEqual(self.like_count(comment_id), 2)
         for user in (self.author, self.other):
             feed = await comments.get_world_comments(self.request(user))
             self.assertTrue(feed["comments"][0]["liked_by_current_user"])
@@ -206,27 +255,19 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.conn.commit()
         response = await comments.toggle_comment_like(self.request(self.other, comment_id))
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(self.stored_count(comment_id), 1)
+        self.assertEqual(self.like_count(comment_id), 1)
         self.assertEqual(self.conn.execute(
             "SELECT user_id FROM comments_likes WHERE comment_id = %s", (comment_id,),
         ).fetchall(), [{"user_id": self.other}])
 
     async def test_failed_toggle_rolls_back_like_and_count(self):
         comment_id = await self.create()
-        # Fail after the like/count mutation, before its transaction can commit.
-        self.conn.execute("""
-            CREATE FUNCTION reject_comment_like() RETURNS TRIGGER LANGUAGE plpgsql AS $$
-            BEGIN RAISE EXCEPTION 'forced toggle failure'; END; $$;
-            CREATE TRIGGER z_reject_comment_like AFTER INSERT OR DELETE ON comments_likes
-            FOR EACH ROW EXECUTE FUNCTION reject_comment_like();
-        """)
-        self.conn.commit()
-        with self.assertRaisesRegex(psycopg.errors.RaiseException, "forced toggle failure"):
-            await comments.toggle_comment_like(self.request(self.author, comment_id))
-        self.assertEqual(self.stored_count(comment_id), 0)
+        # Response construction fails after mutation but before commit.
+        with patch.object(comments, "CommentLikeResponse", side_effect=RuntimeError("forced toggle failure")):
+            with self.assertRaisesRegex(RuntimeError, "forced toggle failure"):
+                await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(self.like_count(comment_id), 0)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
-        self.conn.execute("DROP TRIGGER z_reject_comment_like ON comments_likes")
-        self.conn.commit()
         self.assertEqual(await comments.toggle_comment_like(self.request(self.author, comment_id)),
                          {"like_count": 1, "liked_by_current_user": True})
 
