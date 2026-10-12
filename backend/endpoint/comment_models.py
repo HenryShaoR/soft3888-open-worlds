@@ -41,6 +41,10 @@ class Comment:
     like_count: int
     liked_by_current_user: bool
     author: CommentAuthor
+    created_version: int | None
+    created_version_name: str | None
+    updated_version: int | None
+    updated_version_name: str | None
 
     @classmethod
     def from_row(cls, row: Mapping[str, Any]) -> "Comment":
@@ -54,6 +58,10 @@ class Comment:
             like_count=row["like_count"],
             liked_by_current_user=row["liked_by_current_user"],
             author=CommentAuthor(row["user_id"], row["username"] or "Deleted user"),
+            created_version=row["created_version"],
+            created_version_name=row["created_version_name"],
+            updated_version=row["updated_version"],
+            updated_version_name=row["updated_version_name"],
         )
 
 

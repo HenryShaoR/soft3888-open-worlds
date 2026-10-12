@@ -18,6 +18,7 @@ const { useComments } = await import("../src/Components/World/useComments.ts");
 loader.deregister();
 const initial = {
   comment_id: 15, world_id: 10, reply_to: null, content: "Hello", author: { user_id: 7, username: "Jason" },
+  created_version: 1, created_version_name: "v1", updated_version: 1, updated_version_name: "v1",
   created_at: "2026-10-03T00:00:00Z", updated_at: "2026-10-03T00:00:00Z",
   like_count: 12, liked_by_current_user: false,
 };
@@ -354,4 +355,22 @@ test("network failure does not automatically replay a toggle", async (t) => {
   assert.deepEqual(model().comments, [initial]);
   assert.equal(find(item(), node => node.props?.role === "alert").props.children, "Connection lost");
   assert.equal(likeButton(item()).props.disabled, false);
+});
+
+test("editing updates the displayed edit version and preserves posting version and likes", async (t) => {
+  const { requests, model, item } = await setup(t);
+  const edit = model().actions.edit(15, "Updated");
+  assert.deepEqual(JSON.parse(requests[0].init.body), { content: "Updated" });
+  requests[0].resolve(Response.json({ comment: {
+    ...initial, content: "Updated", updated_at: "2026-10-04T00:00:00Z",
+    updated_version: 2, updated_version_name: "v2", created_version: 999,
+    created_version_name: "Wrong version", like_count: 999,
+  } }));
+  await edit;
+  assert.equal(model().comments[0].created_version, 1);
+  assert.equal(model().comments[0].created_version_name, "v1");
+  assert.equal(model().comments[0].updated_version, 2);
+  assert.equal(model().comments[0].updated_version_name, "v2");
+  assert.equal(model().comments[0].like_count, 12);
+  assert.ok(find(item(), node => node.type === "strong" && node.props.children === "v2"));
 });

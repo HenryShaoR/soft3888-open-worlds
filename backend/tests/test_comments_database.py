@@ -87,6 +87,117 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         response = await comments.get_world_comments(self.request())
         self.assertEqual([c["comment_id"] for c in response["comments"]], [second])
 
+    async def test_posts_and_replies_use_latest_world_version_ignoring_client_version(self):
+        parent = await self.create()
+        latest = self.conn.execute(
+            "INSERT INTO versions (world_id, version_name) VALUES (%s, 'v2') RETURNING version", (self.world,),
+        ).fetchone()["version"]
+        other_world = self.conn.execute("INSERT INTO worlds (creator_id) VALUES (%s) RETURNING world_id", (self.owner,)).fetchone()["world_id"]
+        self.conn.execute("INSERT INTO versions (world_id, version_name) VALUES (%s, 'Other world')", (other_world,))
+        self.conn.commit()
+        for reply_to in (None, parent):
+            request = self.request(reply_to=reply_to)
+            request.payload.update(version=1, created_version=1, updated_version=1)
+            response = (await comments.create_comment(request))["comment"]
+            self.assertEqual(response["created_version"], latest)
+            self.assertEqual(response["updated_version"], latest)
+            self.assertEqual(response["created_version_name"], "v2")
+            self.assertEqual(response["updated_version_name"], "v2")
+        feed = (await comments.get_world_comments(self.request()))["comments"]
+        self.assertEqual(feed[0]["created_version_name"], "v1")
+        self.assertEqual([row["created_version_name"] for row in feed[1:]], ["v2", "v2"])
+
+    async def test_edit_tracks_latest_version_but_preserves_posting_version(self):
+        comment_id = await self.create()
+        original = (await comments.get_world_comments(self.request()))["comments"][0]
+        latest = self.conn.execute(
+            "INSERT INTO versions (world_id, version_name) VALUES (%s, 'v2') RETURNING version", (self.world,),
+        ).fetchone()["version"]
+        self.conn.commit()
+        request = self.request(comment_id=comment_id, content="Edited on latest")
+        request.payload.update(version=original["created_version"], created_version=999, updated_version=999)
+        edited = (await comments.edit_comment(request))["comment"]
+        self.assertEqual(edited["created_version"], original["created_version"])
+        self.assertEqual(edited["created_version_name"], "v1")
+        self.assertEqual(edited["updated_version"], latest)
+        self.assertEqual(edited["updated_version_name"], "v2")
+        self.conn.execute("INSERT INTO versions (world_id, version_name) VALUES (%s, 'v3')", (self.world,))
+        self.conn.commit()
+        await comments.toggle_comment_like(self.request(comment_id=comment_id))
+        after = (await comments.get_world_comments(self.request()))["comments"][0]
+        self.assertEqual(after["created_version"], original["created_version"])
+        self.assertEqual(after["updated_version"], latest)
+        self.assertEqual(after["updated_at"], edited["updated_at"])
+
+    async def test_version_migration_adds_missing_columns_and_defaults_to_current_version(self):
+        comment_id = await self.create()
+        original = (await comments.get_world_comments(self.request()))["comments"][0]
+        latest = self.conn.execute(
+            "INSERT INTO versions (world_id, version_name) VALUES (%s, 'v2') RETURNING version", (self.world,),
+        ).fetchone()["version"]
+        self.conn.execute("ALTER TABLE worlds_comments DROP COLUMN created_version, DROP COLUMN updated_version")
+        self.conn.commit()
+        migration = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "004_comment_versions.sql").read_text()
+        self.conn.execute(migration)
+        self.conn.commit()
+        legacy = (await comments.get_world_comments(self.request()))["comments"][0]
+        self.assertEqual(legacy["created_version"], latest)
+        self.assertEqual(legacy["updated_version"], latest)
+        self.assertEqual(legacy["created_version_name"], "v2")
+        self.assertEqual(legacy["created_at"], original["created_at"])
+        self.assertEqual(legacy["updated_at"], original["updated_at"])
+        newer = self.conn.execute(
+            "INSERT INTO versions (world_id, version_name) VALUES (%s, 'v3') RETURNING version", (self.world,),
+        ).fetchone()["version"]
+        self.conn.commit()
+        self.conn.execute(migration)
+        self.conn.commit()
+        unchanged = (await comments.get_world_comments(self.request()))["comments"][0]
+        self.assertEqual(unchanged["created_version"], latest)
+        self.assertEqual(unchanged["updated_version"], latest)
+        edited = (await comments.edit_comment(self.request(comment_id=comment_id, content="Edited legacy comment")))["comment"]
+        self.assertEqual(edited["created_version"], latest)
+        self.assertEqual(edited["updated_version"], newer)
+
+    async def test_version_backfill_is_world_specific_and_preserves_partial_metadata(self):
+        first, second = await self.create(), await self.create()
+        original = (await comments.get_world_comments(self.request()))["comments"][0]["created_version"]
+        latest = self.conn.execute(
+            "INSERT INTO versions (world_id, version_name) VALUES (%s, 'v2') RETURNING version", (self.world,),
+        ).fetchone()["version"]
+        other_world = self.conn.execute("INSERT INTO worlds (creator_id) VALUES (%s) RETURNING world_id", (self.owner,)).fetchone()["world_id"]
+        other_version = self.conn.execute(
+            "INSERT INTO versions (world_id, version_name) VALUES (%s, 'Other') RETURNING version", (other_world,),
+        ).fetchone()["version"]
+        third = self.conn.execute(
+            "INSERT INTO worlds_comments (world_id, comment) VALUES (%s, 'Legacy') RETURNING comment_id", (other_world,),
+        ).fetchone()["comment_id"]
+        self.conn.execute("UPDATE worlds_comments SET updated_version = NULL WHERE comment_id = %s", (first,))
+        self.conn.execute("UPDATE worlds_comments SET created_version = NULL WHERE comment_id = %s", (second,))
+        self.conn.commit()
+        migration = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "004_comment_versions.sql").read_text()
+        self.conn.execute(migration)
+        self.conn.commit()
+        rows = self.conn.execute(
+            "SELECT comment_id, created_version, updated_version FROM worlds_comments ORDER BY comment_id",
+        ).fetchall()
+        self.assertEqual(rows, [
+            {"comment_id": first, "created_version": original, "updated_version": latest},
+            {"comment_id": second, "created_version": latest, "updated_version": original},
+            {"comment_id": third, "created_version": other_version, "updated_version": other_version},
+        ])
+
+    async def test_deleting_recorded_version_preserves_comment(self):
+        comment_id = await self.create()
+        self.conn.execute("DELETE FROM versions WHERE world_id = %s", (self.world,))
+        self.conn.commit()
+        result = (await comments.get_world_comments(self.request()))["comments"][0]
+        self.assertEqual(result["comment_id"], comment_id)
+        self.assertIsNone(result["created_version"])
+        self.assertIsNone(result["updated_version"])
+        response = await comments.create_comment(self.request())
+        self.assertEqual(response.status_code, 409)
+
     async def test_likes_are_unique_personal_and_cascade_on_deletion(self):
         comment_id = await self.create()
         for count, liked in ((1, True), (0, False), (1, True)):
@@ -369,10 +480,47 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         response = await comments.get_world_comments(self.request(self.author))
         self.assertEqual(response["comments"][0]["comment_id"], comment_id)
 
-    async def test_content_constraint_and_deletion_relationships(self):
-        with self.assertRaises(psycopg.errors.CheckViolation):
-            with self.conn.transaction():
-                self.conn.execute("INSERT INTO worlds_comments (world_id, user_id, comment) VALUES (%s, %s, %s)", (self.world, self.author, " \n\t"))
+    async def test_nonempty_content_is_enforced_by_application_only(self):
+        comment_id = await self.create()
+        for content in ("", " \n\t", "\u2003\u00a0"):
+            with self.subTest(content=repr(content)):
+                for handler in (comments.create_comment, comments.edit_comment):
+                    response = await handler(self.request(comment_id=comment_id, content=content))
+                    self.assertEqual(response.status_code, 400)
+                self.assertEqual(self.conn.execute(
+                    "SELECT comment FROM worlds_comments WHERE comment_id = %s", (comment_id,),
+                ).fetchone()["comment"], "Hello")
+                # Direct SQL accepts blank content; endpoint validation owns this rule.
+                inserted = self.conn.execute(
+                    "INSERT INTO worlds_comments (world_id, user_id, comment) VALUES (%s, %s, %s) RETURNING comment",
+                    (self.world, self.author, content),
+                ).fetchone()
+                self.assertEqual(inserted["comment"], content)
+                self.conn.commit()
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM worlds_comments").fetchone()["count"], 4)
+
+    async def test_migration_removes_legacy_content_check_and_is_idempotent(self):
+        comment_id = await self.create()
+        self.conn.execute("""
+            ALTER TABLE worlds_comments ADD CONSTRAINT chk_worlds_comments_content
+            CHECK (comment ~ '[^[:space:]]')
+        """)
+        self.conn.commit()
+        migration = (Path(TESTS_DIR) / ".." / "database" / "migrations" / "003_remove_comment_content_check.sql").read_text()
+        for _ in range(2):
+            self.conn.execute(migration)
+            self.conn.commit()
+        self.assertEqual(self.conn.execute(
+            "SELECT comment FROM worlds_comments WHERE comment_id = %s", (comment_id,),
+        ).fetchone()["comment"], "Hello")
+        self.conn.execute("UPDATE worlds_comments SET comment = '' WHERE comment_id = %s", (comment_id,))
+        self.conn.commit()
+        response = await comments.edit_comment(self.request(comment_id=comment_id, content=" "))
+        self.assertEqual(response.status_code, 400)
+        response = await comments.edit_comment(self.request(comment_id=comment_id, content=" Repaired "))
+        self.assertEqual(response["comment"]["content"], "Repaired")
+
+    async def test_user_and_world_deletion_relationships(self):
         await self.create()
         self.conn.execute("DELETE FROM users WHERE user_id = %s", (self.author,))
         self.conn.commit()

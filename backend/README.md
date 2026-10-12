@@ -186,8 +186,17 @@ sessions. Author IDs always come from the session. Endpoints:
   authenticated viewers toggle their like; returns `like_count` and
   `liked_by_current_user`.
 
-List/create/edit responses include author details, `reply_to`, and personal like
-state. The database's `comment` field is exposed as `content`, trimmed and rendered
+List/create/edit responses include author details, `reply_to`, personal like
+state, `created_version`/`created_version_name`, and
+`updated_version`/`updated_version_name`. Posting and editing record the latest
+world version visible to the save statement, regardless of the version being
+viewed. Clients cannot choose these fields. Posting records both version fields;
+edits change only the last-edited version, and toggles do not change either.
+The UI shows posting and last-edit version names. Migration 004 adds missing
+version columns and defaults missing values to the latest version of each comment's
+world at migration time, preserving existing version values and timestamps. Worlds
+without any version retain null metadata until a version is available and the
+migration is reapplied. The database's `comment` field is exposed as `content`, trimmed and rendered
 as plain text. Empty/whitespace content and null characters are rejected; TEXT has
 no length limit. Reply parents must exist in the same world: missing parents
 return 404, invalid IDs and cross-world parents return 400. Editing preserves the
@@ -195,15 +204,17 @@ parent. A key-share lock protects insertion against concurrent parent deletion.
 
 For new databases, apply `database/schema.sql` through the existing provisioning
 process. For existing databases, apply `database/migrations/001_world_comments.sql`
-followed by `database/migrations/002_remove_comment_like_trigger.sql` before deploying
-(there is no separate migration runner). Both run in transactions and can be reapplied
-safely:
+followed by `database/migrations/002_remove_comment_like_trigger.sql` and
+`database/migrations/003_remove_comment_content_check.sql`, then
+`database/migrations/004_comment_versions.sql` before deploying
+(there is no separate migration runner). These run in transactions and can be
+reapplied safely:
 
 - Renames legacy `parent_comment` to nullable `reply_to` and replaces cascading
   reply deletion with `ON DELETE SET NULL`. Deleting a parent promotes direct
   replies to roots, preserving deeper relationships; the UI explains this.
-- Adds a nonblank content constraint. Resolve existing blank comments before
-  applying the migration.
+- Removes the legacy nonblank content constraint. Create and edit requests
+  reject empty or whitespace-only content in application validation.
 - Creates `comments_likes` with a composite primary key and cascading foreign
   keys. Removes the legacy like-count trigger, its function, and the cached count
   column. Counts are derived from the like rows, including after user deletion,

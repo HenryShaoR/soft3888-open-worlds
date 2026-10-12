@@ -65,7 +65,8 @@ export function useComments(worldId: number) {
       // An edit owns only these fields: late responses cannot restore deleted
       // comments, old parents, or stale likes, and edits never change ordering.
       (comments, { comment }) => comments.map((current) => current.comment_id === id
-        ? { ...current, content: comment.content, updated_at: comment.updated_at } : current), { content }),
+        ? { ...current, content: comment.content, updated_at: comment.updated_at,
+            updated_version: comment.updated_version, updated_version_name: comment.updated_version_name } : current), { content }),
     remove: (id) => mutate(`/comments/${id}`, "DELETE", (comments) => comments
       .filter((comment) => comment.comment_id !== id)
       .map((comment) => comment.reply_to === id ? { ...comment, reply_to: null } : comment)),

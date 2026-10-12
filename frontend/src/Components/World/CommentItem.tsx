@@ -63,7 +63,10 @@ export function CommentItem({ node: { comment, replies }, currentUser, ownerId, 
               <time dateTime={comment.created_at} title={new Date(comment.created_at).toLocaleString()}>
                 {formatRelativeTime(comment.created_at)}
               </time>
-              {edited && <span title={`Updated ${new Date(comment.updated_at).toLocaleString()}`}> · Edited</span>}
+              <span> · <strong className="font-bold text-[#cbb8ff]" title="World version when posted">{comment.created_version_name ?? "Version unavailable"}</strong></span>
+              {edited && <span title={`Updated ${new Date(comment.updated_at).toLocaleString()}`}>
+                {" · Edited "}<strong className="font-bold text-[#cbb8ff]">{comment.updated_version_name ?? "Version unavailable"}</strong>
+              </span>}
             </span>
           </div>
           {mode === "edit" ? form : <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-[#d6d2e6]">{comment.content}</p>}

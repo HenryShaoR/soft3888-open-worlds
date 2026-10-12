@@ -1,6 +1,5 @@
 -- Upgrade an existing OpenWorld database with comment replies and likes.
 -- Run before deploying the comments endpoints; safe to reapply.
--- Resolve existing blank comments before running this migration.
 
 BEGIN;
 
@@ -37,19 +36,5 @@ CREATE TABLE IF NOT EXISTS comments_likes (
     PRIMARY KEY (comment_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_comments_likes_user_id ON comments_likes(user_id);
-
--- Apply the content constraint to existing installations.
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conrelid = 'worlds_comments'::regclass
-          AND conname = 'chk_worlds_comments_content'
-    ) THEN
-        ALTER TABLE worlds_comments ADD CONSTRAINT chk_worlds_comments_content
-            CHECK (comment ~ '[^[:space:]]');
-    END IF;
-END;
-$$;
 
 COMMIT;

@@ -14,6 +14,7 @@ hooks.deregister();
 const comment = {
   comment_id: 15, world_id: 10, reply_to: null, content: "A fascinating world!", author: { user_id: 7, username: "Jason" },
   like_count: 12, liked_by_current_user: false,
+  created_version: 1, created_version_name: "v1", updated_version: 1, updated_version_name: "v1",
   created_at: "2026-10-03T00:00:00Z", updated_at: "2026-10-03T00:00:00Z",
 };
 const noop = async () => {};
@@ -139,4 +140,23 @@ test("collapsed direct reply count and top-level indentation render", () => {
   assert.match(html, /View 1 reply/);
   assert.match(html, /aria-expanded="false"/);
   assert.doesNotMatch(html, /data-comment-id="16"/);
+});
+
+test("comments display posting and last-edited world version names", () => {
+  const original = renderItem(7);
+  assert.match(original, /<strong[^>]*>v1<\/strong>/);
+  assert.doesNotMatch(original, /Posted:/);
+  assert.doesNotMatch(original, /Edited:/);
+  const edited = renderItem(7, {
+    updated_at: "2026-10-04T00:00:00Z", updated_version: 2, updated_version_name: "v2",
+  });
+  assert.match(edited, /<strong[^>]*>v1<\/strong>/);
+  assert.match(edited, /Edited <strong[^>]*>v2<\/strong>/);
+});
+
+test("legacy comments show unknown versions and version names are escaped", () => {
+  assert.match(renderItem(7, { created_version: null, created_version_name: null }), /<strong[^>]*>Version unavailable<\/strong>/);
+  const html = renderItem(7, { created_version_name: "<script>bad</script>" });
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /&lt;script&gt;/);
 });

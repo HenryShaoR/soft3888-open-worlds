@@ -180,7 +180,10 @@ CREATE TABLE IF NOT EXISTS worlds_comments (
     reply_to        BIGINT          REFERENCES worlds_comments(comment_id) ON DELETE SET NULL,
     user_id         BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
-    comment         TEXT NOT NULL CONSTRAINT chk_worlds_comments_content CHECK (comment ~ '[^[:space:]]'),  -- Plain text
+    created_version BIGINT REFERENCES versions(version) ON DELETE SET NULL,
+    updated_version BIGINT REFERENCES versions(version) ON DELETE SET NULL,
+
+    comment         TEXT NOT NULL,  -- Plain text; non-empty content is validated by the application
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP

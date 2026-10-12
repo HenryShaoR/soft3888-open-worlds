@@ -67,7 +67,14 @@ _LIKE_FIELDS = """
 _COMMENT_SELECT = """
     SELECT c.comment_id, c.world_id, c.comment AS content,
            c.created_at, c.updated_at, c.user_id, u.username, c.reply_to,
-""" + _LIKE_FIELDS + " FROM worlds_comments c LEFT JOIN users u ON u.user_id = c.user_id"
+           c.created_version, cv.version_name AS created_version_name,
+           c.updated_version, uv.version_name AS updated_version_name,
+""" + _LIKE_FIELDS + """
+    FROM worlds_comments c
+    LEFT JOIN users u ON u.user_id = c.user_id
+    LEFT JOIN versions cv ON cv.version = c.created_version
+    LEFT JOIN versions uv ON uv.version = c.updated_version
+"""
 
 
 def _get_comment(cursor, comment_id: int, user_id: int) -> Comment:
@@ -136,11 +143,16 @@ async def create_comment(request: Request):
                 if parent["world_id"] != world_id:
                     return JSONResponse(status_code=400, content={"error": "Parent comment belongs to another world"})
             cursor.execute(
-                "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to) VALUES (%s, %s, %s, %s) "
+                "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to, created_version, updated_version) "
+                "SELECT %s, %s, %s, %s, v.version, v.version FROM "
+                "(SELECT version FROM versions WHERE world_id = %s ORDER BY version DESC LIMIT 1) v "
                 "RETURNING comment_id;",
-                (world_id, user_id, body.content, reply_to),
+                (world_id, user_id, body.content, reply_to, world_id),
             )
-            comment = _get_comment(cursor, cursor.fetchone()["comment_id"], user_id)
+            inserted = cursor.fetchone()
+            if inserted is None:
+                return JSONResponse(status_code=409, content={"error": "World has no version to comment on"})
+            comment = _get_comment(cursor, inserted["comment_id"], user_id)
             conn.commit()
     # Discussions contribute to the existing world ranking function.
     delete_cache_pattern(world_pattern(world_id))
@@ -168,7 +180,9 @@ async def edit_comment(request: Request):
             if not can_edit_comment(comment, user_id):
                 return JSONResponse(status_code=403, content={"error": "You can only edit your own comments"})
             cursor.execute(
-                "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP "
+                "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP, "
+                "updated_version = (SELECT version FROM versions WHERE world_id = worlds_comments.world_id "
+                "ORDER BY version DESC LIMIT 1) "
                 "WHERE comment_id = %s;", (body.content, comment_id),
             )
             result = _get_comment(cursor, comment_id, user_id)

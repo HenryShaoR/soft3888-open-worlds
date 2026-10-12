@@ -5,6 +5,10 @@ export interface WorldComment {
   content: string;
   created_at: string;
   updated_at: string;
+  created_version: number | null;
+  created_version_name: string | null;
+  updated_version: number | null;
+  updated_version_name: string | null;
   like_count: number;
   liked_by_current_user: boolean;
   author: { user_id: number | null; username: string };
