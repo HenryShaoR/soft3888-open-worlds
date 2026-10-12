@@ -20,10 +20,6 @@ from utils.session import require_session
 router = APIRouter()
 
 
-def _error(status: int, message: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"error": message})
-
-
 def _path_id(request: Request, key: str) -> int | None:
     try:
         value = int(request.path_params[key])
@@ -36,11 +32,11 @@ async def _comment_body(request: Request, *, validate_reply: bool = False) -> Co
     try:
         payload = await request.json()
     except (ValueError, UnicodeDecodeError):
-        return _error(400, "Invalid JSON body")
+        return JSONResponse(status_code=400, content={"error": "Invalid JSON body"})
     try:
         return CommentBody.from_payload(payload, validate_reply=validate_reply)
     except ValueError as error:
-        return _error(400, str(error))
+        return JSONResponse(status_code=400, content={"error": str(error)})
 
 
 def _check_world_view(cursor, world_id: int, user_id: int | None):
@@ -51,9 +47,9 @@ def _check_world_view(cursor, world_id: int, user_id: int | None):
     )
     world = cursor.fetchone()
     if not world:
-        return _error(404, "World not found")
+        return JSONResponse(status_code=404, content={"error": "World not found"})
     if not world["can_view"]:
-        return _error(403, "You cannot view this world")
+        return JSONResponse(status_code=403, content={"error": "You cannot view this world"})
     return None
 
 
@@ -96,7 +92,7 @@ def _lock_comment(cursor, comment_id: int) -> CommentOwnership | None:
 async def get_world_comments(request: Request):
     world_id = _path_id(request, "world_id")
     if world_id is None:
-        return _error(400, "Invalid world ID")
+        return JSONResponse(status_code=400, content={"error": "Invalid world ID"})
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             error = _check_world_view(cursor, world_id, request.state.user_id)
@@ -115,10 +111,10 @@ async def get_world_comments(request: Request):
 async def create_comment(request: Request):
     user_id = request.state.user_id
     if not user_id:
-        return _error(401, "You are not logged in")
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
     world_id = _path_id(request, "world_id")
     if world_id is None:
-        return _error(400, "Invalid world ID")
+        return JSONResponse(status_code=400, content={"error": "Invalid world ID"})
     body = await _comment_body(request, validate_reply=True)
     if isinstance(body, JSONResponse):
         return body
@@ -136,9 +132,9 @@ async def create_comment(request: Request):
                 )
                 parent = cursor.fetchone()
                 if not parent:
-                    return _error(404, "Parent comment not found")
+                    return JSONResponse(status_code=404, content={"error": "Parent comment not found"})
                 if parent["world_id"] != world_id:
-                    return _error(400, "Parent comment belongs to another world")
+                    return JSONResponse(status_code=400, content={"error": "Parent comment belongs to another world"})
             cursor.execute(
                 "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to) VALUES (%s, %s, %s, %s) "
                 "RETURNING comment_id;",
@@ -157,10 +153,10 @@ async def create_comment(request: Request):
 async def edit_comment(request: Request):
     user_id = request.state.user_id
     if not user_id:
-        return _error(401, "You are not logged in")
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
     comment_id = _path_id(request, "comment_id")
     if comment_id is None:
-        return _error(400, "Invalid comment ID")
+        return JSONResponse(status_code=400, content={"error": "Invalid comment ID"})
     body = await _comment_body(request)
     if isinstance(body, JSONResponse):
         return body
@@ -168,9 +164,9 @@ async def edit_comment(request: Request):
         with conn.cursor() as cursor:
             comment = _lock_comment(cursor, comment_id)
             if not comment:
-                return _error(404, "Comment not found")
+                return JSONResponse(status_code=404, content={"error": "Comment not found"})
             if not can_edit_comment(comment, user_id):
-                return _error(403, "You can only edit your own comments")
+                return JSONResponse(status_code=403, content={"error": "You can only edit your own comments"})
             cursor.execute(
                 "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP "
                 "WHERE comment_id = %s;", (body.content, comment_id),
@@ -186,17 +182,17 @@ async def edit_comment(request: Request):
 async def delete_comment(request: Request):
     user_id = request.state.user_id
     if not user_id:
-        return _error(401, "You are not logged in")
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
     comment_id = _path_id(request, "comment_id")
     if comment_id is None:
-        return _error(400, "Invalid comment ID")
+        return JSONResponse(status_code=400, content={"error": "Invalid comment ID"})
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             comment = _lock_comment(cursor, comment_id)
             if not comment:
-                return _error(404, "Comment not found")
+                return JSONResponse(status_code=404, content={"error": "Comment not found"})
             if not (can_edit_comment(comment, user_id) or user_id == comment.creator_id):
-                return _error(403, "You cannot delete this comment")
+                return JSONResponse(status_code=403, content={"error": "You cannot delete this comment"})
             # ON DELETE SET NULL preserves replies and promotes them to roots.
             cursor.execute("DELETE FROM worlds_comments WHERE comment_id = %s;", (comment_id,))
             conn.commit()
@@ -207,17 +203,17 @@ async def delete_comment(request: Request):
 async def _set_like(request: Request, liked: bool):
     user_id = request.state.user_id
     if not user_id:
-        return _error(401, "You are not logged in")
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
     comment_id = _path_id(request, "comment_id")
     if comment_id is None:
-        return _error(400, "Invalid comment ID")
+        return JSONResponse(status_code=400, content={"error": "Invalid comment ID"})
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             # Serialize mutations of the same comment, including deletion, so the
             # returned count includes the committed likes preceding this request.
             comment = _lock_comment(cursor, comment_id)
             if not comment:
-                return _error(404, "Comment not found")
+                return JSONResponse(status_code=404, content={"error": "Comment not found"})
             error = _check_world_view(cursor, comment.world_id, user_id)
             if error is not None:
                 return error
