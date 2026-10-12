@@ -1,8 +1,18 @@
 """World discussions use current world access, independently of version snapshots."""
+from dataclasses import asdict
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from database import database
+from endpoint.comment_models import (
+    Comment,
+    CommentBody,
+    CommentLikeResponse,
+    CommentOwnership,
+    CommentResponse,
+    CommentsResponse,
+)
 from utils.cache import delete_cache_pattern, world_pattern
 from utils.logger import log_endpoint
 from utils.session import require_session
@@ -22,18 +32,15 @@ def _path_id(request: Request, key: str) -> int | None:
         return None
 
 
-async def _comment_body(request: Request) -> dict | JSONResponse:
+async def _comment_body(request: Request, *, validate_reply: bool = False) -> CommentBody | JSONResponse:
     try:
         payload = await request.json()
     except (ValueError, UnicodeDecodeError):
         return _error(400, "Invalid JSON body")
-    content = payload.get("content") if isinstance(payload, dict) else None
-    if not isinstance(content, str) or not content.strip():
-        return _error(400, "Comment content must not be empty")
-    if "\x00" in content:
-        return _error(400, "Comment content contains an invalid character")
-    # Existing TEXT fields have no maximum length. Ownership is never read here.
-    return {"content": content.strip(), "reply_to": payload.get("reply_to")}
+    try:
+        return CommentBody.from_payload(payload, validate_reply=validate_reply)
+    except ValueError as error:
+        return _error(400, str(error))
 
 
 def _check_world_view(cursor, world_id: int, user_id: int | None):
@@ -50,8 +57,8 @@ def _check_world_view(cursor, world_id: int, user_id: int | None):
     return None
 
 
-def can_edit_comment(comment: dict, user_id: int | None) -> bool:
-    return user_id is not None and user_id == comment["user_id"]
+def can_edit_comment(comment: CommentOwnership, user_id: int | None) -> bool:
+    return user_id is not None and user_id == comment.user_id
 
 
 _LIKE_FIELDS = """
@@ -67,33 +74,20 @@ _COMMENT_SELECT = """
 """ + _LIKE_FIELDS + " FROM worlds_comments c LEFT JOIN users u ON u.user_id = c.user_id"
 
 
-def _serialize(comment: dict) -> dict:
-    return {
-        "comment_id": comment["comment_id"],
-        "world_id": comment["world_id"],
-        "content": comment["content"],
-        "created_at": comment["created_at"],
-        "updated_at": comment["updated_at"],
-        "reply_to": comment["reply_to"],
-        "like_count": comment["like_count"],
-        "liked_by_current_user": comment["liked_by_current_user"],
-        "author": {"user_id": comment["user_id"], "username": comment["username"] or "Deleted user"},
-    }
-
-
-def _get_comment(cursor, comment_id: int, user_id: int):
+def _get_comment(cursor, comment_id: int, user_id: int) -> Comment:
     cursor.execute(_COMMENT_SELECT + " WHERE c.comment_id = %s;", (user_id, comment_id))
-    return _serialize(cursor.fetchone())
+    return Comment.from_row(cursor.fetchone())
 
 
-def _lock_comment(cursor, comment_id: int):
+def _lock_comment(cursor, comment_id: int) -> CommentOwnership | None:
     cursor.execute(
         "SELECT c.comment_id, c.world_id, c.user_id, w.creator_id "
         "FROM worlds_comments c JOIN worlds w ON w.world_id = c.world_id "
         "WHERE c.comment_id = %s FOR UPDATE OF c;",
         (comment_id,),
     )
-    return cursor.fetchone()
+    row = cursor.fetchone()
+    return CommentOwnership(**row) if row is not None else None
 
 
 @router.get("/worlds/{world_id}/comments")
@@ -112,7 +106,7 @@ async def get_world_comments(request: Request):
                 _COMMENT_SELECT + " WHERE c.world_id = %s ORDER BY c.created_at, c.comment_id;",
                 (request.state.user_id, world_id),
             )
-            return {"comments": [_serialize(row) for row in cursor.fetchall()]}
+            return asdict(CommentsResponse([Comment.from_row(row) for row in cursor.fetchall()]))
 
 
 @router.post("/worlds/{world_id}/comments", status_code=201)
@@ -125,12 +119,10 @@ async def create_comment(request: Request):
     world_id = _path_id(request, "world_id")
     if world_id is None:
         return _error(400, "Invalid world ID")
-    body = await _comment_body(request)
+    body = await _comment_body(request, validate_reply=True)
     if isinstance(body, JSONResponse):
         return body
-    reply_to = body.get("reply_to")
-    if reply_to is not None and (type(reply_to) is not int or not 0 < reply_to <= 9223372036854775807):
-        return _error(400, "Invalid reply parent ID")
+    reply_to = body.reply_to
     with database.get_db() as conn:
         with conn.cursor() as cursor:
             error = _check_world_view(cursor, world_id, user_id)
@@ -150,13 +142,13 @@ async def create_comment(request: Request):
             cursor.execute(
                 "INSERT INTO worlds_comments (world_id, user_id, comment, reply_to) VALUES (%s, %s, %s, %s) "
                 "RETURNING comment_id;",
-                (world_id, user_id, body["content"], reply_to),
+                (world_id, user_id, body.content, reply_to),
             )
             comment = _get_comment(cursor, cursor.fetchone()["comment_id"], user_id)
             conn.commit()
     # Discussions contribute to the existing world ranking function.
     delete_cache_pattern(world_pattern(world_id))
-    return {"comment": comment}
+    return asdict(CommentResponse(comment))
 
 
 @router.patch("/comments/{comment_id}")
@@ -181,11 +173,11 @@ async def edit_comment(request: Request):
                 return _error(403, "You can only edit your own comments")
             cursor.execute(
                 "UPDATE worlds_comments SET comment = %s, updated_at = CURRENT_TIMESTAMP "
-                "WHERE comment_id = %s;", (body["content"], comment_id),
+                "WHERE comment_id = %s;", (body.content, comment_id),
             )
             result = _get_comment(cursor, comment_id, user_id)
             conn.commit()
-    return {"comment": result}
+    return asdict(CommentResponse(result))
 
 
 @router.delete("/comments/{comment_id}")
@@ -203,12 +195,12 @@ async def delete_comment(request: Request):
             comment = _lock_comment(cursor, comment_id)
             if not comment:
                 return _error(404, "Comment not found")
-            if not (can_edit_comment(comment, user_id) or user_id == comment["creator_id"]):
+            if not (can_edit_comment(comment, user_id) or user_id == comment.creator_id):
                 return _error(403, "You cannot delete this comment")
             # ON DELETE SET NULL preserves replies and promotes them to roots.
             cursor.execute("DELETE FROM worlds_comments WHERE comment_id = %s;", (comment_id,))
             conn.commit()
-    delete_cache_pattern(world_pattern(comment["world_id"]))
+    delete_cache_pattern(world_pattern(comment.world_id))
     return {"success": True}
 
 
@@ -226,7 +218,7 @@ async def _set_like(request: Request, liked: bool):
             comment = _lock_comment(cursor, comment_id)
             if not comment:
                 return _error(404, "Comment not found")
-            error = _check_world_view(cursor, comment["world_id"], user_id)
+            error = _check_world_view(cursor, comment.world_id, user_id)
             if error is not None:
                 return error
             if liked:
@@ -244,9 +236,9 @@ async def _set_like(request: Request, liked: bool):
                 "SELECT " + _LIKE_FIELDS + " FROM worlds_comments c WHERE c.comment_id = %s;",
                 (user_id, comment_id),
             )
-            result = cursor.fetchone()
+            result = CommentLikeResponse(**cursor.fetchone())
             conn.commit()
-    return result
+    return asdict(result)
 
 
 @router.post("/comments/{comment_id}/like")

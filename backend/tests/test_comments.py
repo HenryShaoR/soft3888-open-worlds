@@ -2,6 +2,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -70,8 +71,8 @@ class FakeConnection:
 
 def comment_row(comment_id=15, author=7):
     return dict(comment_id=comment_id, world_id=10, content="Hello", user_id=author,
-                username="Jason" if author else None, like_count=0, liked_by_current_user=False, reply_to=None, created_at="2026-10-03T00:00:00Z",
-                updated_at="2026-10-03T00:00:00Z")
+                username="Jason" if author else None, like_count=0, liked_by_current_user=False, reply_to=None, created_at=datetime(2026, 10, 3, tzinfo=timezone.utc),
+                updated_at=datetime(2026, 10, 3, tzinfo=timezone.utc))
 
 
 def ownership(author=7, owner=1):
@@ -193,6 +194,17 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(conn.commits, 1)
         self.assertIn("updated_at = CURRENT_TIMESTAMP", conn.cursor_instance.queries[1][0])
 
+    async def test_edit_ignores_supplied_parent_and_ownership(self):
+        row = {**comment_row(), "reply_to": 12}
+        result, conn = await self.call(
+            comments.edit_comment,
+            FakeRequest(payload={"content": " Hello ", "reply_to": "invalid", "user_id": 999}),
+            [ownership(), row],
+        )
+        self.assertEqual(result["comment"]["reply_to"], 12)
+        self.assertEqual(result["comment"]["author"]["user_id"], 7)
+        self.assertEqual(conn.cursor_instance.queries[1][1], ("Hello", 15))
+
     async def test_owner_and_unrelated_user_cannot_edit_others_comments(self):
         for user_id in (1, 99):
             result, conn = await self.call(comments.edit_comment, FakeRequest(user_id=user_id), [ownership()])
@@ -281,6 +293,24 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["comment"]["author"]["user_id"], 7)
         self.assertEqual(conn.cursor_instance.queries[1][1], (10, 7, "Hello", None))
+
+    def test_feed_serializes_nested_author_dates_and_null_parent(self):
+        self.client.cookies.set("access_token", self.session.create_session(7))
+        conn = FakeConnection([{"can_view": True}, [comment_row(author=None)]])
+        with patch.object(comments.database, "get_db", return_value=conn):
+            response = self.client.get("/worlds/10/comments")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"comments": [{
+            "comment_id": 15,
+            "world_id": 10,
+            "content": "Hello",
+            "created_at": "2026-10-03T00:00:00+00:00",
+            "updated_at": "2026-10-03T00:00:00+00:00",
+            "reply_to": None,
+            "like_count": 0,
+            "liked_by_current_user": False,
+            "author": {"user_id": None, "username": "Deleted user"},
+        }]})
 
     def test_like_and_unlike_routes_use_real_session(self):
         self.client.cookies.set("access_token", self.session.create_session(7))
