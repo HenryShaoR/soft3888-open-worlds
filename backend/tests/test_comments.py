@@ -113,6 +113,28 @@ class CommentsEndpointTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("JOIN users", queries[-1][0])
             self.assertIn("FOR UPDATE OF c", queries[0][0])
 
+    async def test_toggle_uses_the_comments_world_for_access(self):
+        result, conn = await self.call(
+            comments.toggle_comment_like, FakeRequest(world_id="999"),
+            [ownership(), {"can_view": False}],
+        )
+        self.assertEqual(result.status_code, 403)
+        self.assertEqual(conn.cursor_instance.queries[1][1], (7, 10))
+        self.assertEqual(conn.commits, 0)
+
+    async def test_create_accepts_bigint_parent_boundary_and_long_unicode_content(self):
+        content = "世界 🌍\n" * 2000
+        parent = 2**63 - 1
+        row = {**comment_row(), "content": content.strip(), "reply_to": parent}
+        result, conn = await self.call(
+            comments.create_comment,
+            FakeRequest(payload={"content": content, "reply_to": parent}),
+            [{"can_view": True}, {"world_id": 10}, {"comment_id": 15}, row],
+        )
+        self.assertEqual(result["comment"]["content"], content.strip())
+        self.assertEqual(result["comment"]["reply_to"], parent)
+        self.assertEqual(conn.cursor_instance.queries[2][1], (10, 7, content.strip(), parent))
+
     async def test_likes_require_world_access(self):
         for handler in (comments.toggle_comment_like,):
             result, conn = await self.call(handler, rows=[ownership(), {"can_view": False}])
@@ -327,6 +349,47 @@ class CommentsSessionIntegrationTest(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {"like_count": count, "liked_by_current_user": liked})
             self.assertEqual(conn.cursor_instance.queries[2][1], (15, 7))
+
+    def test_toggle_ignores_client_supplied_state_and_ownership(self):
+        self.client.cookies.set("access_token", self.session.create_session(7))
+        conn = FakeConnection([
+            ownership(), {"can_view": True}, {"comment_id": 15},
+            {"like_count": 4, "liked_by_current_user": False},
+        ])
+        with patch.object(comments.database, "get_db", return_value=conn):
+            response = self.client.post("/comments/15/like", json={
+                "user_id": 999, "liked_by_current_user": True, "like_count": 999,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"like_count": 4, "liked_by_current_user": False})
+        self.assertEqual(conn.cursor_instance.queries[2][1], (15, 7))
+
+    def test_toggle_error_responses_preserve_contract_and_do_not_write(self):
+        self.client.cookies.set("access_token", self.session.create_session(7))
+        for path, rows, status, message in (
+            ("/comments/0/like", [], 400, "Invalid comment ID"),
+            ("/comments/15/like", [None], 404, "Comment not found"),
+            ("/comments/15/like", [ownership(), None], 404, "World not found"),
+            ("/comments/15/like", [ownership(), {"can_view": False}], 403, "You cannot view this world"),
+        ):
+            with self.subTest(status=status, message=message):
+                conn = FakeConnection(rows)
+                with patch.object(comments.database, "get_db", return_value=conn):
+                    response = self.client.post(path)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.json(), {"error": message})
+                self.assertEqual(conn.commits, 0)
+                self.assertFalse(any(query.startswith(("INSERT", "DELETE", "UPDATE"))
+                                     for query, _ in conn.cursor_instance.queries))
+
+    def test_toggle_rejects_other_http_methods_without_database_access(self):
+        self.client.cookies.set("access_token", self.session.create_session(7))
+        with patch.object(comments.database, "get_db") as get_db:
+            for method in ("get", "put", "patch", "delete"):
+                with self.subTest(method=method):
+                    response = getattr(self.client, method)("/comments/15/like")
+                    self.assertEqual(response.status_code, 405)
+            get_db.assert_not_called()
 
     def test_guest_session_cannot_write(self):
         self.client.cookies.set("access_token", self.session.create_session(None, is_guest=True))

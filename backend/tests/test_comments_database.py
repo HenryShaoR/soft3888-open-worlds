@@ -1,7 +1,7 @@
-"""Optional integration coverage against an isolated PostgreSQL schema.
+"""Integration coverage against an isolated PostgreSQL schema.
 
-Set OPENWORLD_TEST_DATABASE_URL to a disposable/local test database. These tests
-create and drop a unique schema; they never use the application's DATABASE_URL.
+Run with make test (or make test-backend), which provisions PostgreSQL and sets
+OPENWORLD_TEST_DATABASE_URL automatically. The application database is never used.
 """
 import asyncio
 import os
@@ -11,6 +11,7 @@ import unittest
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 
 import psycopg
@@ -23,8 +24,12 @@ if TESTS_DIR not in sys.path:
 from test_comments import comments, FakeRequest
 
 
-@unittest.skipUnless(os.getenv("OPENWORLD_TEST_DATABASE_URL"), "Requires a dedicated PostgreSQL test database")
 class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not os.getenv("OPENWORLD_TEST_DATABASE_URL"):
+            raise RuntimeError("Run make test or make test-backend to provision the test database automatically")
+
     def setUp(self):
         self.conn = psycopg.connect(os.environ["OPENWORLD_TEST_DATABASE_URL"], row_factory=dict_row)
         self.schema = "test_comments_" + uuid.uuid4().hex
@@ -159,6 +164,80 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
         ])
         self.assertEqual(self.stored_count(comment_id), 0)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
+
+    async def test_concurrent_users_keep_independent_likes(self):
+        comment_id = await self.create()
+        ready = Barrier(2)
+
+        @contextmanager
+        def independent_connection():
+            with psycopg.connect(os.environ["OPENWORLD_TEST_DATABASE_URL"], row_factory=dict_row) as conn:
+                conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(self.schema)))
+                ready.wait(timeout=10)
+                yield conn
+
+        def toggle(user_id):
+            return asyncio.run(comments.toggle_comment_like(self.request(user_id, comment_id)))
+
+        with patch.object(comments.database, "get_db", independent_connection):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                results = list(executor.map(toggle, (self.author, self.other)))
+        self.assertCountEqual(results, [
+            {"like_count": 1, "liked_by_current_user": True},
+            {"like_count": 2, "liked_by_current_user": True},
+        ])
+        self.assertEqual(self.stored_count(comment_id), 2)
+        for user in (self.author, self.other):
+            feed = await comments.get_world_comments(self.request(user))
+            self.assertTrue(feed["comments"][0]["liked_by_current_user"])
+        result = await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(result, {"like_count": 1, "liked_by_current_user": False})
+        self.assertEqual(self.conn.execute(
+            "SELECT user_id FROM comments_likes WHERE comment_id = %s", (comment_id,),
+        ).fetchall(), [{"user_id": self.other}])
+
+    async def test_revoked_viewer_cannot_toggle_an_existing_like(self):
+        comment_id = await self.create()
+        self.conn.execute("UPDATE worlds_blobs SET is_private = TRUE WHERE world_id = %s", (self.world,))
+        self.conn.execute("INSERT INTO worlds_viewers VALUES (%s, %s)", (self.world, self.other))
+        self.conn.commit()
+        await comments.toggle_comment_like(self.request(self.other, comment_id))
+        self.conn.execute("DELETE FROM worlds_viewers WHERE world_id = %s AND user_id = %s", (self.world, self.other))
+        self.conn.commit()
+        response = await comments.toggle_comment_like(self.request(self.other, comment_id))
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.stored_count(comment_id), 1)
+        self.assertEqual(self.conn.execute(
+            "SELECT user_id FROM comments_likes WHERE comment_id = %s", (comment_id,),
+        ).fetchall(), [{"user_id": self.other}])
+
+    async def test_failed_toggle_rolls_back_like_and_count(self):
+        comment_id = await self.create()
+        # Fail after the like/count mutation, before its transaction can commit.
+        self.conn.execute("""
+            CREATE FUNCTION reject_comment_like() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'forced toggle failure'; END; $$;
+            CREATE TRIGGER z_reject_comment_like AFTER INSERT OR DELETE ON comments_likes
+            FOR EACH ROW EXECUTE FUNCTION reject_comment_like();
+        """)
+        self.conn.commit()
+        with self.assertRaisesRegex(psycopg.errors.RaiseException, "forced toggle failure"):
+            await comments.toggle_comment_like(self.request(self.author, comment_id))
+        self.assertEqual(self.stored_count(comment_id), 0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) AS count FROM comments_likes").fetchone()["count"], 0)
+        self.conn.execute("DROP TRIGGER z_reject_comment_like ON comments_likes")
+        self.conn.commit()
+        self.assertEqual(await comments.toggle_comment_like(self.request(self.author, comment_id)),
+                         {"like_count": 1, "liked_by_current_user": True})
+
+    async def test_toggle_only_changes_the_target_comments_likes(self):
+        first, second = await self.create(), await self.create()
+        await comments.toggle_comment_like(self.request(self.author, first))
+        await comments.toggle_comment_like(self.request(self.author, second))
+        await comments.toggle_comment_like(self.request(self.author, first))
+        feed = await comments.get_world_comments(self.request(self.author))
+        self.assertEqual([(row["comment_id"], row["like_count"], row["liked_by_current_user"])
+                          for row in feed["comments"]], [(first, 0, False), (second, 1, True)])
 
     async def test_permissions_with_real_relationships(self):
         comment_id = await self.create()

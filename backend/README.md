@@ -147,10 +147,8 @@ Run regression tests:
 ```bash
 # From backend/, with the backend virtual environment activated:
 python -m unittest tests.test_ai_base tests.test_gemini tests.test_ai tests.test_database_pool
-# Entire backend suite, from backend/:
-python -m unittest discover -s tests
-# Alternatively, from the repository root:
-backend/.venv/bin/python -m unittest discover -s backend/tests
+# Entire backend suite, including PostgreSQL tests, from the repository root:
+make test-backend
 # From frontend/:
 node --test tests/aiChanges.test.mjs
 ```
@@ -231,20 +229,20 @@ responses after unmount. Failed writes retain prior state and allow retry; other
 viewers' mutations are not pushed live. Avatars reuse the username-initial profile
 fallback, and timestamps use `formatRelativeTime`.
 
-Run endpoint/session tests from the repository root:
+Run all tests, including PostgreSQL integration and frontend tests, from the
+repository root:
 
 ```bash
-backend/.venv/bin/python -m unittest discover -s backend/tests -p test_comments.py
+make test
 ```
 
-Optional PostgreSQL tests create/drop a unique schema in a dedicated test
-database; they never use the application's `DATABASE_URL`:
+`make test-backend` runs the entire backend suite. The test runner automatically
+starts a temporary PostgreSQL database using installed server tools, or a disposable
+`postgres:18-alpine` Docker container when those tools are unavailable. Docker must
+be running for the container fallback. It sets `OPENWORLD_TEST_DATABASE_URL` for
+the test process and removes the database afterward, including when tests fail.
+It never uses the application's `DATABASE_URL`. Missing prerequisites or database
+startup failures fail the command instead of silently skipping integration tests.
 
-```bash
-OPENWORLD_TEST_DATABASE_URL='host=/path/to/local/socket dbname=test_database' \
-  backend/.venv/bin/python -m unittest discover -s backend/tests -p test_comments_database.py
-```
-
-From `frontend/`, run `node --test tests/comments.test.mjs tests/commentInteractions.test.mjs`
-(Node.js 24). These cover permissions, escaping, forms, replies, likes, ordering,
-and concurrent response handling, using a shared TypeScript loader and hook mock.
+`make test-frontend` runs all frontend tests (Node.js 24), including permissions,
+escaping, forms, replies, likes, ordering, and concurrent response handling.

@@ -292,3 +292,66 @@ test("create and edit share status-aware error handling without changing comment
   await assert.rejects(malformed, /Server returned an invalid comment response/);
   assert.deepEqual(model().comments, [initial]);
 });
+
+test("toggle trusts server state when the displayed like state is stale", async (t) => {
+  const { requests, model, item } = await setup(t);
+  const click = likeButton(item()).props.onClick();
+  assert.equal(requests[0].init.method, "POST");
+  assert.equal(requests[0].init.body, undefined);
+  assert.equal(requests[0].url, "http://localhost:8000/comments/15/like");
+  // Another tab already liked this comment, so this toggle removes that like.
+  requests[0].resolve(Response.json({ like_count: 11, liked_by_current_user: false }));
+  await click;
+  assert.equal(likeButton(item()).props["aria-pressed"], false);
+  assert.equal(likeButton(item()).props.children, 11);
+  assert.equal(model().comments[0].content, initial.content);
+});
+
+test("malformed successful toggle responses leave comment state intact", async (t) => {
+  const { requests, model, item } = await setup(t);
+  for (const invalid of [
+    { like_count: -1, liked_by_current_user: true },
+    { like_count: 1.5, liked_by_current_user: true },
+    { like_count: "13", liked_by_current_user: true },
+    { like_count: Number.MAX_SAFE_INTEGER + 1, liked_by_current_user: true },
+    { like_count: 13, liked_by_current_user: "true" },
+    { like_count: 13 },
+    null,
+  ]) {
+    const click = likeButton(item()).props.onClick();
+    requests.at(-1).resolve(Response.json(invalid));
+    await click;
+    assert.deepEqual(model().comments, [initial]);
+    assert.match(find(item(), node => node.props?.role === "alert").props.children, /invalid .*response/);
+    assert.equal(likeButton(item()).props.disabled, false);
+  }
+});
+
+test("toggle response updates only its target comment and like fields", async (t) => {
+  const other = { ...initial, comment_id: 16, content: "Another comment" };
+  const { requests, model } = await setup(t, [initial, other]);
+  const pending = model().actions.like(15);
+  requests[0].resolve(Response.json({
+    like_count: 13, liked_by_current_user: true,
+    content: "Unexpected content", reply_to: 16, author: { user_id: 999, username: "Wrong author" },
+  }));
+  await pending;
+  assert.deepEqual(model().comments, [
+    { ...initial, like_count: 13, liked_by_current_user: true }, other,
+  ]);
+});
+
+test("network failure does not automatically replay a toggle", async (t) => {
+  const { model, item } = await setup(t);
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    attempts += 1;
+    throw new TypeError("Connection lost");
+  });
+  await likeButton(item()).props.onClick();
+  await tick();
+  assert.equal(attempts, 1);
+  assert.deepEqual(model().comments, [initial]);
+  assert.equal(find(item(), node => node.props?.role === "alert").props.children, "Connection lost");
+  assert.equal(likeButton(item()).props.disabled, false);
+});
