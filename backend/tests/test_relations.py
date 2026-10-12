@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import unittest
+from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
 from typing import Any
 
@@ -130,7 +131,80 @@ def happy_path_results() -> list[Any]:
     ]
 
 
+class RelationAccessAndHistoryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_invalid_path_ids_are_rejected_before_database_access(self):
+        for endpoint in (relations.list_entity_relations, relations.list_relations, relations.get_relation,
+                         relations.create_relation, relations.update_relation, relations.delete_relation):
+            with self.subTest(endpoint=endpoint.__name__), patch.object(relations.database, "get_db") as db:
+                response = await endpoint(request=FakeRequest(world_id="invalid", payload=VALID_PAYLOAD))
+            self.assertEqual(response.status_code, 400)
+            db.assert_not_called()
+
+    async def test_relation_mutations_require_a_logged_in_user(self):
+        for endpoint in (relations.create_relation, relations.update_relation, relations.delete_relation):
+            with self.subTest(endpoint=endpoint.__name__), patch.object(relations.database, "get_db") as db:
+                response = await endpoint(request=FakeRequest(user_id=None, payload=VALID_PAYLOAD))
+            self.assertEqual(response.status_code, 401)
+            db.assert_not_called()
+
+    async def test_invalid_json_cannot_create_or_update_a_relation(self):
+        for endpoint in (relations.create_relation, relations.update_relation):
+            request = FakeRequest(payload=VALID_PAYLOAD)
+            request.json = AsyncMock(side_effect=ValueError("invalid JSON"))
+            with self.subTest(endpoint=endpoint.__name__), patch.object(relations.database, "get_db") as db:
+                response = await endpoint(request=request)
+            self.assertEqual(response.status_code, 400)
+            db.assert_not_called()
+
+    async def test_relation_reads_deny_access_before_loading_edges(self):
+        for endpoint in (relations.list_entity_relations, relations.list_relations, relations.get_relation):
+            for permission in (None, DENIED):
+                cursor = FakeCursor([permission])
+                with self.subTest(endpoint=endpoint.__name__, permission=permission), \
+                        patch.object(relations.database, "get_db", return_value=FakeConnection(cursor)):
+                    response = await endpoint(request=FakeRequest())
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(len(cursor.queries), 1)
+
+    async def test_relation_reads_handle_a_world_without_versions(self):
+        for endpoint in (relations.list_entity_relations, relations.list_relations, relations.get_relation):
+            cursor = FakeCursor([ALLOWED, None])
+            with self.subTest(endpoint=endpoint.__name__), \
+                    patch.object(relations.database, "get_db", return_value=FakeConnection(cursor)):
+                response = await endpoint(request=FakeRequest())
+            if endpoint is relations.get_relation:
+                self.assertEqual(response.status_code, 404)
+            else:
+                self.assertEqual(response, {"relations": [], "version": None})
+
+    async def test_historical_world_relations_keep_version_and_entity_filter(self):
+        cursor = FakeCursor([ALLOWED, [CURRENT_RELATION]])
+        with patch.object(relations.database, "get_db", return_value=FakeConnection(cursor)):
+            response = await relations.list_relations(request=FakeRequest(query_params={"version": "2", "entity_id": "10"}))
+        self.assertEqual(response, {"relations": [CURRENT_RELATION], "version": 2})
+        self.assertEqual(cursor.queries[-1][1], (2, 1, 10, 10, 10))
+        self.assertIn("rb.version <= %s", cursor.queries[-1][0])
+        self.assertEqual(len(cursor.queries), 2)
+
+
 class RelationPayloadTest(unittest.TestCase):
+    def test_rejects_non_object_payloads_and_invalid_labels(self):
+        for payload in (None, [], "invalid", {**VALID_PAYLOAD, "relation_type": "  "},
+                        {**VALID_PAYLOAD, "relation_type": 5},
+                        {**VALID_PAYLOAD, "relation_type": "x" * 81},
+                        {**VALID_PAYLOAD, "directed": 1}):
+            with self.subTest(payload=payload):
+                result, error = relations.read_relation_payload(payload)
+                self.assertIsNone(result)
+                self.assertIsInstance(error, str)
+
+    def test_rgb_boundaries_and_maximum_label_length_are_valid(self):
+        for color in (0, 0xFFFFFF):
+            result, error = relations.read_relation_payload({**VALID_PAYLOAD, "color": color, "relation_type": "x" * 80})
+            self.assertIsNone(error)
+            self.assertEqual(result["color"], color)
+            self.assertEqual(len(result["relation_type"]), 80)
+
     def test_accepts_defaults_for_direction_and_color(self):
         relation, error = relations.read_relation_payload(
             {"entity_1": 10, "entity_2": 20, "relation_type": "ally"}
@@ -182,6 +256,39 @@ class RelationPayloadTest(unittest.TestCase):
 
 
 class EntityRelationsPayloadTest(unittest.TestCase):
+    def test_rejects_malformed_relation_lists(self):
+        for payload in (None, {}, "invalid", [{}] * 51, [None], ["invalid"]):
+            with self.subTest(payload=payload):
+                result, error = relations.read_entity_relations_payload(payload)
+                self.assertIsNone(result)
+                self.assertIsInstance(error, str)
+
+    def test_invalid_relation_fields_identify_the_offending_field(self):
+        row = {"other_entity_id": 20, "relation_type": "ally"}
+        fields = {
+            "relation_id": [True, 0, -1, "9"],
+            "other_entity_id": [True, 0, -1, "20"],
+            "direction": [None, "sideways"],
+            "relation_type": [None, "", "  ", "x" * 81],
+            "directed": [None, 1, "true"],
+            "color": [True, -1, 0x1000000, "red"],
+        }
+        for field, values in fields.items():
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    result, error = relations.read_entity_relations_payload([{**row, field: value}])
+                    self.assertIsNone(result)
+                    self.assertIn(field, error)
+
+    def test_maximum_relation_count_and_incoming_direction_are_valid(self):
+        rows = [{"other_entity_id": i, "relation_type": "  member  of ", "direction": "incoming"}
+                for i in range(1, 51)]
+        result, error = relations.read_entity_relations_payload(rows)
+        self.assertIsNone(error)
+        self.assertEqual(len(result), 50)
+        self.assertEqual(result[0]["direction"], "incoming")
+        self.assertEqual(result[0]["relation_type"], "member of")
+
     def test_accepts_new_and_existing_relation_rows(self):
         payload, error = relations.read_entity_relations_payload(
             [

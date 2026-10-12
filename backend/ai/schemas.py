@@ -74,7 +74,7 @@ class UpdateEntityFields(PartialUpdate):
 
 
 class PatchFields(AISchema):
-    section: str = Field(min_length=1, max_length=200000, description="Exact original Markdown section copied verbatim from the current description, including its heading and content. Must occur exactly once.")
+    section: str = Field(min_length=1, max_length=200000, description="Exact unique Markdown heading (including # markers) to replace its entire section, or an exact original passage copied from the current description. Must identify one section unambiguously.")
     replacement_section: str = Field(min_length=1, max_length=200000, description="Complete replacement Markdown for that section only, including its heading. Do not repeat other sections.")
 
 
@@ -96,6 +96,28 @@ class RelationCreationArguments(AISchema):
         )
 
 
+class RelationCreationBatchArguments(AISchema):
+    relations: list[RelationCreationArguments] = Field(
+        min_length=1, max_length=50,
+        description="All requested new relationships from the current entity. Include multiple entries when requested or appropriate; do not stop at one. Use existing same-world entity IDs.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_single_relationship(cls, value):
+        # Keep older single-relationship function calls compatible.
+        if isinstance(value, dict) and "relations" not in value:
+            return {"relations": [value]}
+        return value
+
+    @model_validator(mode="after")
+    def unique_relationships(self) -> Self:
+        identities = [relation.identity() for relation in self.relations]
+        if len(identities) != len(set(identities)):
+            raise ValueError("Duplicate relationship proposals.")
+        return self
+
+
 class RelationUpdateArguments(PartialUpdate):
     identifier_fields = frozenset({"relation_key"})
     relation_key: str = Field(min_length=1, max_length=200, description="Exact key of the saved or unsaved relationship to update.")
@@ -105,7 +127,7 @@ class RelationUpdateArguments(PartialUpdate):
 
 
 class CreateEntityArguments(EntityFields):
-    relations: list[RelationCreationArguments] = Field(max_length=50, description="Relationships from the NEW entity to existing same-world entities. Include at least one when choices exist; use [] only for an empty world or unavailable context. Reviewed together with the entity.")
+    relations: list[RelationCreationArguments] = Field(max_length=50, description="All relevant relationships from the NEW entity to existing same-world entities. Include multiple when appropriate and honor the requested count, rather than stopping at one. Include at least one when choices exist; use [] only for an empty world or unavailable context. Reviewed together with the entity.")
 
     @model_validator(mode="after")
     def unique_relationships(self) -> Self:

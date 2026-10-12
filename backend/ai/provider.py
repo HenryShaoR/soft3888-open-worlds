@@ -48,7 +48,7 @@ class AIProvider(ABC):
         except KeyError:
             raise AIError(502, "AI requested an unsupported function.") from None
 
-    def dispatch_function(self, call: dict | FunctionCall, context: dict | AIContext) -> dict:
+    def dispatch_function(self, call: dict | FunctionCall, context: dict | AIContext) -> dict | list[dict]:
         try:
             validated = FunctionCall.model_validate(call)
         except ValidationError:
@@ -84,5 +84,9 @@ class AIProvider(ABC):
         for call in calls:
             self._tool_for(call).validate_calls(calls)
         if calls:
-            return {"response": "", "proposals": [self.dispatch_function(call, context) for call in calls]}
+            proposals = []
+            for call in calls:
+                result = self.dispatch_function(call, context)
+                proposals.extend(result if isinstance(result, list) else [result])
+            return {"response": "", "proposals": proposals}
         return {"response": result.text, "proposals": []}

@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 import sys
 import unittest
@@ -18,6 +19,48 @@ from util import auth_dependency_fakes
 
 with auth_dependency_fakes():
     from endpoint import worlds
+
+
+class WorldImageRegistrationTest(unittest.TestCase):
+    def test_empty_cover_is_not_registered_or_uploaded(self):
+        for source in (None, "", "  "):
+            cursor = FakeCursor()
+            with self.subTest(source=source), patch.object(worlds, "store_image") as store:
+                self.assertIsNone(worlds.get_or_create_image_hash(cursor, source, 7))
+            self.assertEqual(cursor.queries, [])
+            store.assert_not_called()
+
+    def test_base64_cover_is_compressed_and_registered_by_content_hash(self):
+        cursor = FakeCursor()
+        source = "data:image/png;base64,dGVzdA=="
+        compressed = b"compressed-webp"
+        digest = hashlib.sha256(compressed).hexdigest()
+        with patch.object(worlds, "process_and_compress_image", return_value=(compressed, 10, 10)) as compress, \
+                patch.object(worlds, "store_image") as store:
+            result = worlds.get_or_create_image_hash(cursor, source, 7)
+        self.assertEqual(result, digest)
+        compress.assert_called_once_with(source)
+        store.assert_called_once_with(key=f"images/{digest}.webp", data=compressed, content_type="image/webp")
+        self.assertEqual(cursor.queries[0][1], (digest, f"images/{digest}.webp", 7))
+
+    def test_existing_storage_key_reuses_registered_image(self):
+        cursor = FakeCursor(fetch_results=[{"image_hash": "existing-hash"}])
+        with patch.object(worlds, "store_image") as store:
+            result = worlds.get_or_create_image_hash(cursor, "images/cover.webp", 7)
+        self.assertEqual(result, "existing-hash")
+        self.assertEqual(len(cursor.queries), 1)
+        store.assert_not_called()
+
+    def test_new_storage_keys_register_without_reuploading(self):
+        for key, digest in ((f"images/{'a' * 64}.webp", "a" * 64),
+                            ("images/legacy.webp", hashlib.sha256(b"images/legacy.webp").hexdigest())):
+            cursor = FakeCursor(fetch_results=[None])
+            with self.subTest(key=key), patch.object(worlds, "store_image") as store:
+                result = worlds.get_or_create_image_hash(cursor, key, 7)
+            self.assertEqual(result, digest)
+            self.assertEqual(cursor.queries[-1][1], (digest, key, 7))
+            self.assertIn("ON CONFLICT", cursor.queries[-1][0])
+            store.assert_not_called()
 
 
 class FakeRequest:
@@ -484,6 +527,31 @@ class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
 
 
 class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_similar_world_lookup_requires_access_to_source_world(self):
+        cursor = FakeCursor(fetch_results=[None])
+        with patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
+            response = await worlds.get_worlds(request=FakeRequest(user_id=7, query_params={"similar_to": "42"}))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(len(cursor.queries), 1)
+        self.assertEqual(cursor.queries[0][1], (42, 7))
+        self.assertIn("check_world_access", cursor.queries[0][0])
+
+    async def test_similar_world_lookup_normalizes_source_tags(self):
+        for tags, expected in ((None, "[]"), ('["magic"]', '["magic"]'), (["magic"], '["magic"]')):
+            cursor = FakeCursor(fetch_results=[{"genre": None, "tags": tags}, []])
+            with self.subTest(tags=tags), patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
+                response = await worlds.get_worlds(request=FakeRequest(query_params={"similar_to": "42"}))
+            self.assertEqual(response["worlds"], [])
+            self.assertIn(expected, cursor.queries[-1][1])
+            self.assertIn("world_similarity", cursor.queries[-1][0])
+
+    async def test_similarity_order_requires_source_and_invalid_order_is_rejected(self):
+        for params in ({"order_by": '["similarity"]'}, {"order": "sideways"}):
+            with self.subTest(params=params), patch.object(worlds.database, "get_db") as db:
+                response = await worlds.get_worlds(request=FakeRequest(query_params=params))
+            self.assertEqual(response.status_code, 400)
+            db.assert_not_called()
+
     async def test_get_worlds_default_parameters(self):
         worlds_rows = [
             {

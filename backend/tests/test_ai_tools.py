@@ -73,6 +73,54 @@ class AIToolsTest(unittest.TestCase):
         self.assertIn("Moon Archive → Keeper", result["content"])
         self.assertNotIn("entity_id", result["base"])
 
+    def test_relationship_batch_returns_independent_proposals_without_mutating_context(self):
+        context = self.relation_context()
+        before = copy.deepcopy(context)
+        proposals = self.tools["relation_creation"].build_proposal({"relations": [
+            {"other_entity_id": 20, "relation_type": "home", "directed": True, "direction": "incoming"},
+            {"other_entity_id": 30, "relation_type": "rival"},
+        ]}, context)
+        self.assertEqual(len(proposals), 2)
+        self.assertIn("Moon Archive → Keeper", proposals[0]["content"])
+        self.assertIn("Keeper ↔ Rival", proposals[1]["content"])
+        self.assertEqual([p["arguments"]["other_entity_id"] for p in proposals], [20, 30])
+        for proposal in proposals:
+            self.assertEqual(proposal["base"], {"world_id": "1", "entity_id": "10", "relation": None})
+        self.assertEqual(context, before)
+
+    def test_relationship_batch_validates_all_items_before_returning(self):
+        context = self.relation_context()
+        first = {"other_entity_id": 20, "relation_type": "ally"}
+        for invalid, status in (({"other_entity_id": 999, "relation_type": "ally"}, 422),
+                                ({"other_entity_id": 30, "relation_type": "toolong"}, 502),
+                                ({"other_entity_id": 10, "relation_type": "ally"}, 422)):
+            with self.subTest(invalid=invalid):
+                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal(
+                    {"relations": [first, invalid]}, context), status)
+
+    def test_relationship_batch_rejects_empty_duplicate_and_oversized_lists(self):
+        row = {"other_entity_id": 30, "relation_type": "ally"}
+        for rows in ([], [row, row], [row] * 51):
+            with self.subTest(count=len(rows)):
+                self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal(
+                    {"relations": rows}, self.relation_context()))
+
+    def test_relationship_batch_respects_remaining_capacity(self):
+        context = self.relation_context()
+        existing = context["relation"]["relations"][0]
+        context["relation"]["relations"] = [{**existing, "key": f"saved-{i}"} for i in range(49)]
+        rows = [{"other_entity_id": 20, "relation_type": "home"}, {"other_entity_id": 30, "relation_type": "rival"}]
+        self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"relations": rows}, context), 422)
+        result = self.tools["relation_creation"].build_proposal({"relations": rows[:1]}, context)
+        self.assertEqual(result["arguments"]["relation_type"], "home")
+
+    def test_batch_schema_exposes_an_array_of_relationships_to_ai(self):
+        schema = self.tools["relation_creation"].parameters_schema
+        self.assertEqual(schema["required"], ["relations"])
+        self.assertEqual(schema["properties"]["relations"]["minItems"], 1)
+        self.assertEqual(schema["properties"]["relations"]["maxItems"], 50)
+        self.assertEqual(schema["$defs"]["RelationCreationArguments"]["properties"]["relation_type"]["maxLength"], 5)
+
     def test_relation_creation_rejects_missing_self_unknown_cross_world_and_duplicate_targets(self):
         context = self.relation_context()
         for other, status in ((10, 422), (999, 422), (-1, 502), (None, 502), ([], 502),
@@ -230,6 +278,57 @@ class AIToolsTest(unittest.TestCase):
             self.assert_ai_error(lambda: self.tools[f"patch_{target}"].build_proposal({
                 "section": "a", "replacement_section": "ab",
             }, context))
+
+    def test_heading_patch_resolves_full_section_including_subsections(self):
+        for target in ("world", "entity"):
+            description = "## History\nOld story.\n\n### Origins\nFirst settlers.\n\n## Culture\nKeep this."
+            self.context[target]["description"] = description
+            result = self.tools[f"patch_{target}"].build_proposal({
+                "section": "## History", "replacement_section": "## History\nNew story.",
+            }, self.context)
+            section = "## History\nOld story.\n\n### Origins\nFirst settlers."
+            self.assertEqual(result["arguments"]["section"], section)
+            self.assertEqual(description.replace(section, result["content"], 1),
+                             "## History\nNew story.\n\n## Culture\nKeep this.")
+            self.assertEqual(self.context[target]["description"], description)
+
+    def test_patch_resolves_whitespace_differences_to_exact_editor_text(self):
+        self.world["description"] = "## History\r\n\r\nOld  story.\r\n\r\n## Culture\r\nKeep this."
+        result = self.tools["patch_world"].build_proposal({
+            "section": "## History\nOld story.", "replacement_section": "## History\nNew story.",
+        }, self.context)
+        self.assertEqual(result["arguments"]["section"], "## History\r\n\r\nOld  story.")
+
+    def test_heading_patch_ignores_fenced_headings(self):
+        for fence in ("```", "~~~"):
+            with self.subTest(fence=fence):
+                section = f"## History\nStory.\n{fence}md\n## Culture\nExample.\n{fence}"
+                self.world["description"] = f"{section}\n\n## Culture\nKeep this."
+                result = self.tools["patch_world"].build_proposal({
+                    "section": "## History", "replacement_section": "## History\nNew story.",
+                }, self.context)
+                self.assertEqual(result["arguments"]["section"], section)
+
+    def test_patch_does_not_guess_duplicate_headings_or_paraphrased_passages(self):
+        for description, section in (
+            ("## History\nFirst.\n## History\nSecond.", "## History"),
+            ("## History\nOld story.", "## History\nDifferent story."),
+            ("Old  story.\nOld\nstory.", "Old story."),
+            ("aaa", "aa"),
+            ("```md\n## History\n```", "## History"),
+        ):
+            with self.subTest(description=description, section=section):
+                self.world["description"] = description
+                self.assert_ai_error(lambda: self.tools["patch_world"].build_proposal({
+                    "section": section, "replacement_section": "New lore",
+                }, self.context), 422)
+
+    def test_full_passage_can_disambiguate_repeated_headings(self):
+        self.world["description"] = "## History\nFirst.\n\n## History\nSecond."
+        result = self.tools["patch_world"].build_proposal({
+            "section": "## History\nSecond.", "replacement_section": "## History\nRevised.",
+        }, self.context)
+        self.assertEqual(result["arguments"]["section"], "## History\nSecond.")
 
     def test_all_tools_map_non_object_arguments_to_ai_errors(self):
         for tool in self.tools.values():

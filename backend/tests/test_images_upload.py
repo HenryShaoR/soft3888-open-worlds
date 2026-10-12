@@ -97,6 +97,30 @@ class FakeRequest:
 
 
 class ImagesUploadTestCase(unittest.IsolatedAsyncioTestCase):
+    async def test_invalid_json_image_input_does_not_write_to_storage(self):
+        for payload in (None, {}, {"image": 42}, {"image": "a"}):
+            with self.subTest(payload=payload), patch.object(images, "store_image") as store, \
+                    patch.object(images.database, "get_db") as db:
+                response = await images.upload_image(FakeRequest(payload=payload, headers={"content-type": "application/json"}), file=None)
+            self.assertEqual(response.status_code, 400)
+            store.assert_not_called()
+            db.assert_not_called()
+
+    async def test_oversized_upload_is_rejected_before_processing(self):
+        with patch.object(images, "MAX_FILE_SIZE_BYTES", 4), \
+                patch.object(images, "process_and_compress_image") as process:
+            response = await images.upload_image(FakeRequest(), file=FakeUploadFile("large.png", b"12345"))
+        self.assertEqual(response.status_code, 413)
+        process.assert_not_called()
+
+    async def test_storage_failure_does_not_register_an_image_in_database(self):
+        with patch.object(images, "store_image", side_effect=OSError("storage unavailable")), \
+                patch.object(images.database, "get_db") as db:
+            response = await images.upload_image(FakeRequest(), file=FakeUploadFile("test.png", create_test_image_bytes()))
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("Failed to store", json.loads(response.body)["error"])
+        db.assert_not_called()
+
     def setUp(self):
         self.mock_cursor = FakeCursor([])
         self.mock_conn = FakeDatabaseConnection(self.mock_cursor)

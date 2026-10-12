@@ -10,6 +10,16 @@ from psycopg_pool import ConnectionPool
 
 
 class DatabasePoolTest(unittest.TestCase):
+    def test_health_probe_queries_database_and_returns_true(self):
+        conn = self.connection()
+        with patch.object(self.database, "get_db", return_value=conn):
+            self.assertTrue(self.database.test_connection())
+        conn.cursor.return_value.__enter__.return_value.execute.assert_called_once_with("SELECT version();")
+
+    def test_health_probe_returns_false_on_connection_failure(self):
+        with patch.object(self.database, "get_db", side_effect=OperationalError("offline")), patch("builtins.print"):
+            self.assertFalse(self.database.test_connection())
+
     def setUp(self):
         path = Path(__file__).resolve().parents[1] / "database/database.py"
         spec = importlib.util.spec_from_file_location("_database_pool_test", path)

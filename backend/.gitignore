@@ -1,6 +1,4 @@
 .venv
 .env
 __pycache__
-
-tests/reports
-database/data.sql
+/tests/reports/

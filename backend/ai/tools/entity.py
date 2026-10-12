@@ -26,6 +26,8 @@ For create_entity, include relationships when same-world choices exist, using
 context.relation.entities (and the current saved entity if available). Use [] when
 there are no choices. Bundle them in relations so they are reviewed with the new
 entity; do not also call relation_creation. Labels must be at most 5 letters.
+Include multiple relevant relationships when the context supports them, and honor
+the user's requested number when possible. Do not stop after the first connection.
 On /home, explain that the user needs to create a world first."""
 
     def validate_calls(self, calls: list[FunctionCall]) -> None:
@@ -55,7 +57,7 @@ On /home, explain that the user needs to create a world first."""
 class PatchEntityTool(PatchDocumentTool, EntityTool):
     name = "patch_entity"
     description_type = EntityDescription
-    description = "Replace exactly one section of the current entity description. Copy section verbatim and return only replacement_section."
+    description = "Replace one section of the current entity description. Set section to its exact unique Markdown heading or an exact original passage; return only that section's replacement."
 
 
 class UpdateEntityTool(EntityTool):

@@ -130,6 +130,27 @@ test("relation_update accept preserves edge identity, endpoints and unrequested 
   assert.equal(current.relations[0].relation_type, "guards");
 });
 
+test("multiple relationship proposals from one response can be reviewed independently", () => {
+  for (const mode of ["accept", "append"]) {
+    const current = relationContext();
+    const before = structuredClone(current);
+    const proposals = [creation(), relationProposal("create", {
+      other_entity_id: 20, relation_type: "home", directed: false,
+      direction: "outgoing", color: "#8d74ff",
+    })].map(parseProposal);
+    let rows = current.relations;
+    for (const proposal of proposals) {
+      rows = applyRelationProposal({ ...current, relations: rows }, proposal, mode);
+    }
+    assert.equal(rows.length, 3);
+    assert.deepEqual(rows[0], before.relations[0]);
+    assert.deepEqual(rows.slice(1).map(({ other_entity_id, relation_type }) => [other_entity_id, relation_type]),
+      [[30, "ally"], [20, "home"]]);
+    assert.equal(new Set(rows.map((row) => row.key)).size, 3);
+    assert.deepEqual(current, before);
+  }
+});
+
 test("relation_update append retains the original edge and adds a separately saveable draft", () => {
   const current = relationContext();
   const change = relationProposal("update", { relation_key: "existing-5", relation_type: "hosts" });

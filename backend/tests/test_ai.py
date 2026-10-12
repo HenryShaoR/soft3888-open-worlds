@@ -190,6 +190,26 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(child["base"], {"world_id": "1", "relation": None})
         self.assertIn("New keeper ↔ Archive", child["content"])
 
+    async def test_one_relationship_function_call_returns_multiple_reviewable_changes(self):
+        self.add_relationship_context()
+        self.payload["context"]["relation"]["entities"].append({"id": 30, "name": "Council", "entity_type": "faction"})
+        calls = [
+            {"name": "relation_creation", "args": {"relations": [
+                {"other_entity_id": 20, "relation_type": "home"},
+                {"other_entity_id": 30, "relation_type": "ally"},
+            ]}},
+            {"name": "update_entity", "args": {"tags": ["Guide", "Diplomat"]}},
+        ]
+        self.mock_provider(provider_response(text="", calls=calls))
+        result = await ai.chat(request=request_for(self.payload))
+        self.assertEqual(result["response"], "")
+        self.assertEqual([proposal["function"] for proposal in result["proposals"]],
+                         ["relation_creation", "relation_creation", "update_entity"])
+        self.assertEqual([proposal["arguments"]["other_entity_id"] for proposal in result["proposals"][:2]], [20, 30])
+        for proposal in result["proposals"][:2]:
+            self.assertEqual(proposal["base"]["entity_id"], "10")
+            self.assertNotIn("relations", proposal["arguments"])
+
     async def test_provider_request_runs_off_the_event_loop_thread(self):
         event_loop_thread = threading.get_ident()
         provider_threads = []
