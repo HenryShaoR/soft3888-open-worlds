@@ -516,7 +516,7 @@ export default function CreateWorldPage() {
         navigate(`/worlds/${worldId}`);
         return;
       }
-      if (!isUpdateCurrentMode && !newVersionName.trim()) {
+      if (!isCollaborator && !isUpdateCurrentMode && !newVersionName.trim()) {
         const errorMsg = "Please provide a version name or choose to update the current version directly.";
         setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
         showToast(errorMsg, "error");
@@ -528,6 +528,7 @@ export default function CreateWorldPage() {
         return;
       }
       if (
+        !isCollaborator &&
         !isUpdateCurrentMode &&
         originalWorld?.version_name &&
         newVersionName.trim().toLowerCase() === originalWorld.version_name.trim().toLowerCase()
