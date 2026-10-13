@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 from util import auth_dependency_fakes
 from ai.exceptions import AIError
-from ai.image_provider import AIImageResponse, ImageGenerationError, OpenAIImageProvider
+from ai.image_provider import AIImageResponse, OpenAIImageProvider
 from ai.provider import AIProvider
 
 
@@ -34,6 +34,10 @@ with auth_dependency_fakes():
     session = load("image_test_session", ROOT / "utils/session.py")
     with patch.dict(sys.modules, {"utils.session": session}):
         routes = load("ai.image_routes_test", ROOT / "ai/image_routes.py")
+
+
+def provider_response(status, **kwargs):
+    return httpx.Response(status, request=httpx.Request("POST", "https://api.openai.com/v1/images/generations"), **kwargs)
 
 
 def image_bytes():
@@ -59,10 +63,10 @@ class ImageProviderTests(unittest.TestCase):
         transport = patch("httpx.Client.post")
         self.post = transport.start()
         self.addCleanup(transport.stop)
-        self.post.return_value = httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(image_bytes()).decode()}]})
+        self.post.return_value = provider_response(200, json={"data": [{"b64_json": base64.b64encode(image_bytes()).decode()}]})
 
     def generate(self):
-        return self.provider.generate("Additional art direction: watercolor", {"title": "Moonsea", "description": "Twin moons"}, system_prompt=routes.COVER_PROMPT, functions=[], history=[])
+        return self.provider.generate("Additional art direction: watercolor", {"title": "Moonsea", "description": "Twin moons"}, system_prompt=routes.COVER_PROMPT)
 
     def test_inherits_provider_and_sends_model_quality_and_context(self):
         self.assertIsInstance(self.provider, AIProvider)
@@ -93,68 +97,20 @@ class ImageProviderTests(unittest.TestCase):
     def test_provider_errors_are_safe_and_not_retried(self):
         for upstream, expected in [(400, 502), (401, 503), (403, 503), (429, 429), (500, 502), (504, 504)]:
             self.post.reset_mock()
-            self.post.return_value = httpx.Response(upstream, text="test-secret sensitive prompt")
+            self.post.return_value = provider_response(upstream, text="test-secret sensitive prompt")
             with self.subTest(status=upstream), self.assertRaises(AIError) as error:
                 self.generate()
             self.assertEqual(error.exception.status_code, expected)
             self.assertNotIn("test-secret", str(error.exception))
             self.assertEqual(self.post.call_count, 1)
 
-    def test_upstream_bad_requests_distinguish_billing_content_and_configuration(self):
-        for code, param, status, message in [
-            ("billing_hard_limit_reached", None, 503, "billing"),
-            ("insufficient_quota", None, 503, "billing"),
-            ("content_policy_violation", None, 422, "art direction"),
-            ("model_not_found", "model", 503, "model access"),
-            ("unsupported_value", "output_format", 503, "output_format"),
-            ("invalid_value", "quality", 503, "quality"),
-        ]:
-            self.post.return_value = httpx.Response(400, json={"error": {
-                "code": code, "param": param, "message": "test-secret Twin moons",
-            }})
-            with self.subTest(code=code, param=param), self.assertLogs("ai.image_provider", level="WARNING") as logs, self.assertRaises(AIError) as error:
+    def test_missing_model_never_calls_upstream(self):
+        for model in ("", "   "):
+            with self.subTest(model=model), patch.dict(os.environ, {"OPENAI_IMAGE_MODEL": model}), self.assertRaises(AIError) as error:
                 self.generate()
-            self.assertEqual(error.exception.status_code, status)
-            self.assertIn(message, str(error.exception))
-            self.assertNotIn("test-secret", str(error.exception) + str(logs.output))
-            self.assertNotIn("Twin moons", str(error.exception) + str(logs.output))
-
-    def test_untrusted_metadata_is_not_logged(self):
-        self.post.return_value = httpx.Response(400, json={"error": {
-            "code": "test-secret", "param": {"private": "world"}, "message": "test-secret",
-        }})
-        with self.assertLogs("ai.image_provider", level="WARNING") as logs, self.assertRaises(AIError):
-            self.generate()
-        self.assertNotIn("test-secret", str(logs.output))
-        self.assertIn('"code": "unknown"', str(logs.output))
-        self.assertIn('"param": "unknown"', str(logs.output))
-
-    def test_diagnostics_capture_provider_reason_and_request_id_without_secrets(self):
-        self.post.return_value = httpx.Response(400, headers={"x-request-id": "req_test_123"}, json={"error": {
-            "code": "moderation_blocked", "type": "image_generation_user_error", "param": None,
-            "message": "Your request was rejected by the safety system. Input: Twin moons. Key: test-secret",
-        }})
-        with self.assertLogs("ai.image_provider", level="WARNING") as logs, self.assertRaises(ImageGenerationError) as failure:
-            self.generate()
-        details = failure.exception.diagnostics
-        self.assertEqual(details["request_id"], "req_test_123")
-        self.assertEqual(details["code"], "moderation_blocked")
-        self.assertEqual(details["type"], "image_generation_user_error")
-        self.assertEqual(details["model"], "gpt-image-2.5-sunburst")
-        self.assertIn("rejected by the safety system", details["provider_message"])
-        self.assertEqual(len(details["prompt_sha256"]), 64)
-        self.assertGreater(details["prompt_characters"], 0)
-        self.assertIn(details["diagnostic_id"], str(logs.output))
-        for secret in ("test-secret", "Twin moons", "Moonsea"):
-            self.assertNotIn(secret, json.dumps(details) + str(logs.output))
-
-    def test_non_json_error_still_has_safe_diagnostic_reference(self):
-        self.post.return_value = httpx.Response(502, text="private gateway content")
-        with self.assertLogs("ai.image_provider", level="WARNING"), self.assertRaises(ImageGenerationError) as failure:
-            self.generate()
-        self.assertIsNone(failure.exception.diagnostics["provider_message"])
-        self.assertTrue(failure.exception.diagnostics["diagnostic_id"])
-        self.assertNotIn("private gateway", json.dumps(failure.exception.diagnostics))
+            self.assertEqual(error.exception.status_code, 503)
+            self.assertIn("OPENAI_IMAGE_MODEL", str(error.exception))
+        self.post.assert_not_called()
 
     def test_transport_timeout(self):
         self.post.side_effect = httpx.ReadTimeout("secret")
@@ -187,6 +143,8 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Watercolor", args[0])
         self.assertEqual(args[1], {"title": self.payload["title"], "description": self.payload["description"]})
         self.assertEqual(kwargs["system_prompt"], routes.COVER_PROMPT)
+        self.assertNotIn("functions", kwargs)
+        self.assertNotIn("history", kwargs)
         self.mocks["store_generated_cover"].assert_called_once_with(image_bytes(), 7)
 
     async def test_optional_input_uses_default_prompt(self):
@@ -217,14 +175,6 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_provider_failure_does_not_store(self):
         self.mocks["generate"].side_effect = AIError(503, "Unavailable")
         self.assertEqual((await routes.generate_cover(request(self.payload))).status_code, 503)
-        self.mocks["store_generated_cover"].assert_not_called()
-
-    async def test_provider_diagnostics_reach_frontend(self):
-        details = {"diagnostic_id": "test-id", "request_id": "req_test", "code": "moderation_blocked"}
-        self.mocks["generate"].side_effect = ImageGenerationError(422, "Content rejected", details)
-        response = await routes.generate_cover(request(self.payload))
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(json.loads(response.body), {"error": "Content rejected", "diagnostics": details})
         self.mocks["store_generated_cover"].assert_not_called()
 
     async def test_deadline(self):

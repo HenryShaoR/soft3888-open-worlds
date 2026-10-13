@@ -12,7 +12,7 @@ from utils.images import process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
 from .exceptions import AIError
-from .image_provider import ImageGenerationError, OpenAIImageProvider
+from .image_provider import OpenAIImageProvider
 from .schemas import AISchema, WorldTitle
 
 router = APIRouter(tags=["AI"])
@@ -89,13 +89,11 @@ async def generate_cover(request: Request):
                 image_provider.generate,
                 "Illustrate this world.\nAdditional art direction: " + (body.additional_input.strip() or "Choose an evocative visual style that suits the world."),
                 {"title": body.title, "description": body.description},
-                system_prompt=COVER_PROMPT, functions=[], history=[],
+                system_prompt=COVER_PROMPT,
             )
         # Storage is outside the provider deadline so it is not cancelled midway.
         return await asyncio.to_thread(store_generated_cover, result.image, request.state.user_id)
     except TimeoutError:
         return JSONResponse(status_code=504, content={"error": image_provider.TIMEOUT_MESSAGE})
-    except ImageGenerationError as error:
-        return JSONResponse(status_code=error.status_code, content={"error": str(error), "diagnostics": error.diagnostics})
     except AIError as error:
         return JSONResponse(status_code=error.status_code, content={"error": str(error)})

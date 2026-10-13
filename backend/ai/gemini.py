@@ -9,7 +9,7 @@ from google import genai
 from google.genai import errors, types
 
 from .exceptions import AIError
-from .provider import AIProvider, AIResponse
+from .provider import ChatAIProvider, AIResponse
 
 
 load_dotenv()
@@ -18,10 +18,12 @@ DEFAULT_MODEL = "gemini-3.1-flash-lite"
 logger = logging.getLogger(__name__)
 
 
-class Gemini(AIProvider):
+class Gemini(ChatAIProvider):
     """Google Gen AI SDK implementation of the AI strategy."""
     
-    def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict], history: list[dict]) -> AIResponse:
+    def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict] | None = None, history: list[dict] | None = None) -> AIResponse:
+        functions = self.function_declarations if functions is None else functions
+        history = history or []
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
             raise AIError(503, "AI is not configured on the server.")

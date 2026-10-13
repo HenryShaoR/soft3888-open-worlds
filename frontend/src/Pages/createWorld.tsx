@@ -89,7 +89,7 @@ export default function CreateWorldPage() {
   // UI / Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingCover, setIsGeneratingCover] = useState(false);
-  const [coverGenerationError, setCoverGenerationError] = useState<{ message: string; diagnostics?: unknown } | null>(null);
+  const [coverGenerationError, setCoverGenerationError] = useState<string | null>(null);
   const [isCoverPromptOpen, setIsCoverPromptOpen] = useState(false);
   const [coverAdditionalInput, setCoverAdditionalInput] = useState("");
   const [pendingCover, setPendingCover] = useState<{ s3_key: string; image_url: string } | null>(null);
@@ -129,7 +129,7 @@ export default function CreateWorldPage() {
       if (!response.ok) {
         const message = typeof result.error === "string" ? result.error : "Could not generate a cover. Please try again.";
         if (coverRequestRef.current === controller) {
-          setCoverGenerationError({ message, diagnostics: result.diagnostics });
+          setCoverGenerationError(message);
         }
         throw new Error(message);
       }
@@ -902,13 +902,7 @@ export default function CreateWorldPage() {
                     {isGeneratingCover && <p role="status" className="text-xs text-[#b6a0ff]">Painting your world. This may take a few minutes.</p>}
                     {coverGenerationError && (
                       <div role="alert" className="rounded-lg border border-red-400/25 bg-red-400/5 p-3 text-xs text-red-200">
-                        <p>{coverGenerationError.message}</p>
-                        {Boolean(coverGenerationError.diagnostics) && (
-                          <details className="mt-2">
-                            <summary className="cursor-pointer font-semibold">Error details for troubleshooting</summary>
-                            <pre className="mt-2 max-h-64 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[11px] text-[#ccc6db]">{JSON.stringify(coverGenerationError.diagnostics, null, 2)}</pre>
-                          </details>
-                        )}
+                        <p>{coverGenerationError}</p>
                       </div>
                     )}
                   </div>

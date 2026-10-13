@@ -22,8 +22,8 @@ continue to bundle multiple relationships in `create_entity.relations`.
 - `tools/world.py`, `tools/entity.py`, `tools/relation.py`: the eight commands.
   Entity creation bundles relationships belonging to the new draft.
 - `tools/__init__.py`: `default_tools()` is the explicit registration point.
-- `provider.py`: the abstract `AIProvider`, provider-neutral `AIResponse`, prompt
-  assembly and command dispatch. It contains no world/entity/relationship rules.
+- `provider.py`: the shared abstract `AIProvider`, provider-neutral `AIResponse`,
+  and `ChatAIProvider` for chat prompt assembly and command dispatch. It contains no world/entity/relationship rules.
 - `gemini.py`: Google SDK transport, schema formatting, response extraction and
   safe provider error mapping. The lowercase filename follows Python naming conventions.
 - `routes.py`: authentication, Pydantic request parsing, timeouts and HTTP errors.
@@ -78,8 +78,10 @@ AI tests use fake credentials and mocked SDK HTTP transport. They do not call Ge
 
 `OpenAIImageProvider(AIProvider)` implements `generate()` and `extract_response()`
 with `AIImageResponse`, an `AIResponse` subtype carrying image bytes. The image
-route consumes `generate()` directly; `respond()` remains the text/tool chat
-orchestrator. Gemini chat configuration and behavior are unchanged.
+route consumes `generate(prompt, context, system_prompt=...)` directly.
+`ChatAIProvider(AIProvider)` owns tools, history and `respond()`; Gemini inherits
+that chat-specific class. Chat generation still accepts optional `functions`
+and `history`, while image generation does not. Gemini behavior is unchanged.
 
 Set these server-only values in `backend/.env` (the template is
 `backend/.env.example`):
@@ -91,7 +93,7 @@ OPENAI_IMAGE_QUALITY=low
 ```
 
 The provider reads the model and quality from the environment for each request,
-with the same defaults when omitted. `.env.example` documents configuration;
+`OPENAI_IMAGE_MODEL` is required, and quality defaults to `low`. `.env.example` documents configuration;
 it is not loaded as a credentials file. No additional dependency is needed: the
 adapter uses `httpx` and the
 [OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate).
@@ -122,18 +124,3 @@ or Escape leaves the existing cover untouched. The world is saved separately.
 Rejected images are not attached to the world; like unused uploads, they remain
 in image storage. While generation runs, duplicate requests, cover edits, reset
 and submission are blocked. Failures preserve the current cover.
-
-### Image-generation diagnostics
-
-An upstream failure returns `{error, diagnostics}` and logs the same diagnostic
-object as one JSON line. Diagnostics include a local diagnostic ID, OpenAI's
-`x-request-id`, upstream status/code/type/parameter, a redacted provider message,
-model/quality/size/format, and the assembled prompt's character count and SHA-256.
-Raw credentials, request headers, and the assembled prompt are not included.
-Known input strings and API keys echoed in provider messages are redacted before
-truncation. Non-JSON error bodies are not exposed. The frontend keeps a selectable
-“Error details for troubleshooting” panel below the generation input.
-
-These details report what the provider returned; they do not infer which words
-triggered moderation. Changing additional art direction still includes the world
-context in the request. A generic provider rejection may not explain its trigger.
