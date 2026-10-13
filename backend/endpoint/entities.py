@@ -3,7 +3,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from database import database, resolve_image_url
-from endpoint.worlds import get_or_create_image_hash
+from endpoint.worlds import (
+    get_or_create_image_hash,
+    get_pending_version,
+    get_target_edit_version,
+    parse_requested_version,
+    resolve_world_version,
+)
 from endpoint.relations import read_entity_relations_payload, sync_entity_relations
 from utils.cache import (
     delete_cache_pattern,
@@ -236,7 +242,7 @@ async def create_entity(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -380,8 +386,7 @@ async def list_entities(request: Request):
         offset = int(request.query_params.get("offset") or 0)
         if limit < 1 or offset < 0:
             raise ValueError
-        requested_version = request.query_params.get("version")
-        requested_version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(request.query_params.get("version"))
     except (ValueError, TypeError):
         return JSONResponse(
             status_code=400,
@@ -398,9 +403,16 @@ async def list_entities(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            version = requested_version
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, err = resolve_world_version(
+                cursor,
+                world_id,
+                user_id,
+                requested_version,
+                for_edit=request.query_params.get("for_edit") == "true",
+            )
+            if err:
+                return JSONResponse(status_code=403, content={"error": err})
+
             if version is None:
                 return {"entities": [], "version": None}
 
@@ -500,8 +512,7 @@ async def get_entity(request: Request):
         )
 
     try:
-        requested_version = request.query_params.get("version")
-        requested_version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(request.query_params.get("version"))
     except (ValueError, TypeError):
         return JSONResponse(status_code=400, content={"error": "Invalid version"})
 
@@ -545,9 +556,10 @@ async def get_entity(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            version = requested_version
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, err = resolve_world_version(cursor, world_id, user_id, requested_version)
+            if err:
+                return JSONResponse(status_code=403, content={"error": err})
+
             if version is None:
                 return JSONResponse(
                     status_code=404,
@@ -555,6 +567,18 @@ async def get_entity(request: Request):
                 )
 
             entity = load_entity(cursor, world_id, entity_id, version)
+
+            # If not found in approved version and version wasn't explicitly pinned to historical,
+            # allow editors to load newly added entities from the pending draft
+            if (not entity or not entity["is_active"]) and requested_version is None:
+                cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS can_edit;", (world_id, user_id))
+                if bool((cursor.fetchone() or {}).get("can_edit")):
+                    pending_info = get_pending_version(cursor, world_id)
+                    if pending_info and pending_info["version"] != version:
+                        pending_entity = load_entity(cursor, world_id, entity_id, pending_info["version"])
+                        if pending_entity and pending_entity["is_active"]:
+                            entity = pending_entity
+                            version = pending_info["version"]
 
             can_delete = False
             if entity and entity["is_active"] and requested_version is None:
@@ -698,7 +722,7 @@ async def update_entity(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -855,7 +879,7 @@ async def delete_entity(request: Request):
                     content={"error": "You are not authorized to delete this entity"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,

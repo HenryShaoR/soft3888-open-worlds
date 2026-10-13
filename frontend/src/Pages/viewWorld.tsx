@@ -35,11 +35,14 @@ import { Modal } from "../Components/UI/Modal";
 import { ActionMenu } from "../Components/UI/ActionMenu";
 import { MarkdownEditor } from "../Components/Markdown/MarkdownEditor.tsx";
 import { EntityCard, EntityCardSkeleton } from "../Components/World/EntityCard";
-import { apiGet, invalidateApiCache } from "../utils/apiCache";
+import { apiGet, apiMutate, invalidateApiCache } from "../utils/apiCache";
 import { WorldKnowledgeGraph } from "../Components/World/WorldKnowledgeGraph";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
 import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
 import { HistoricalSnapshotBanner } from "../Components/World/HistoricalSnapshotBanner";
+import { PendingVersionBanner } from "../Components/World/PendingVersionBanner";
+import { DraftPreviewBanner } from "../Components/World/DraftPreviewBanner";
+import { VersionDiffModal } from "../Components/World/VersionDiffModal";
 import { VersionTabHeader } from "../Components/World/VersionTabHeader";
 import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
 import {
@@ -76,6 +79,15 @@ export interface ApiWorldDetails {
   user_role?: "owner" | "collaborator" | "viewer" | "guest" | "none";
   version_edited_at: string;
   version_edited_by: number | null;
+  has_pending_version?: boolean;
+  pending_version?: {
+    version: number;
+    version_name: string;
+    notes?: string | null;
+    edited_at?: string;
+    edited_by?: number | null;
+  } | null;
+  is_viewing_pending?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -182,6 +194,40 @@ export default function ViewWorldPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
   const [revertingVersion, setRevertingVersion] = useState<ApiWorldVersion | null>(null);
+  const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
+  const [isPendingActionLoading, setIsPendingActionLoading] = useState(false);
+
+  const handleDiscardDraft = async () => {
+    if (!world) return;
+    if (!window.confirm("Are you sure you want to discard this pending draft? Collaborator changes will be permanently removed.")) return;
+    setIsPendingActionLoading(true);
+    try {
+      const res = await apiMutate(`${API_URL}/worlds/${world.world_id}/discard`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || "Failed to discard draft");
+      }
+      showToast("Pending draft discarded", "info");
+      if (versionQuery === "pending") {
+        setSearchParams({});
+      }
+      setRefreshTrigger((prev) => prev + 1);
+    } catch (err: any) {
+      showToast(err.message || "Failed to discard draft", "error");
+    } finally {
+      setIsPendingActionLoading(false);
+    }
+  };
+
+  const handleToggleDraftPreview = () => {
+    if (versionQuery === "pending") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ version: "pending" });
+    }
+  };
 
   // Fetch world details and versions
   useEffect(() => {
@@ -446,7 +492,11 @@ export default function ViewWorldPage() {
 
   // Edit World Action
   const handleEditWorld = () => {
-    navigate(`/worlds/${worldId}/edit`);
+    if (!isCreator || world?.has_pending_version) {
+      navigate(`/worlds/${worldId}/edit?version=pending`);
+    } else {
+      navigate(`/worlds/${worldId}/edit`);
+    }
   };
 
   // Revert Historical Snapshot Action
@@ -674,6 +724,26 @@ export default function ViewWorldPage() {
 
         {/* Hero Content Container */}
         <div className="relative mx-auto max-w-[1500px] px-6 pt-6 pb-10 lg:px-10">
+          {/* Collaborator Approval & Pending Version Banner (Yellow Banner) */}
+          {canEditWorld && world && (world.has_pending_version || world.is_viewing_pending || versionQuery === "pending") && (
+            <PendingVersionBanner
+              worldId={world.world_id}
+              isOwner={isCreator}
+              isViewingPending={Boolean(world.is_viewing_pending || versionQuery === "pending")}
+              onReviewDiff={() => setIsDiffModalOpen(true)}
+              onApprove={() => setIsDiffModalOpen(true)}
+              onDiscard={isCreator ? handleDiscardDraft : undefined}
+              onTogglePreview={handleToggleDraftPreview}
+              onEditDraft={() => navigate(`/worlds/${worldId}/edit?version=pending`)}
+              isActionLoading={isPendingActionLoading}
+            />
+          )}
+
+          {/* Draft Preview Banner (Additional Banner when previewing) */}
+          {(versionQuery === "pending" || Boolean(world?.is_viewing_pending)) && (
+            <DraftPreviewBanner onExitPreview={handleToggleDraftPreview} />
+          )}
+
           {/* Breadcrumb Navigation & Top Action Buttons */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
             <Link
@@ -837,7 +907,7 @@ export default function ViewWorldPage() {
       {/* ========================================================================= */}
       <main className="mx-auto max-w-[1500px] px-6 py-8 lg:px-10">
         {/* Historical Snapshot Alert Banner */}
-        {versionQuery && world && (
+        {versionQuery && versionQuery !== "pending" && world && (
           <HistoricalSnapshotBanner
             versionIdentifier={versionQuery}
             versionName={world.version_name || versionQuery}
@@ -846,6 +916,8 @@ export default function ViewWorldPage() {
             onRevert={handleOpenHistoricalRevert}
           />
         )}
+
+
         {/* ======================================================================= */}
         {/* TAB 1: LORE & OVERVIEW                                                  */}
         {/* ======================================================================= */}
@@ -1011,7 +1083,10 @@ export default function ViewWorldPage() {
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => navigate(`/worlds/${worldId}/entities/new`)}
+                    onClick={() => {
+                      const isDraft = versionQuery === "pending" || world?.has_pending_version || !isCreator;
+                      navigate(`/worlds/${worldId}/entities/new${isDraft ? "?version=pending" : ""}`);
+                    }}
                     leftIcon={<Plus className="h-3.5 w-3.5" />}
                   >
                     New Entry
@@ -1049,7 +1124,10 @@ export default function ViewWorldPage() {
                     variant="primary"
                     size="sm"
                     className="mt-4"
-                    onClick={() => navigate(`/worlds/${worldId}/entities/new`)}
+                    onClick={() => {
+                      const isDraft = versionQuery === "pending" || world?.has_pending_version || !isCreator;
+                      navigate(`/worlds/${worldId}/entities/new${isDraft ? "?version=pending" : ""}`);
+                    }}
                     leftIcon={<Plus className="h-3.5 w-3.5" />}
                   >
                     Create First Entry
@@ -1349,6 +1427,28 @@ export default function ViewWorldPage() {
             setSearchParams({});
             setRefreshTrigger((prev) => prev + 1);
             setRevertingVersion(null);
+          }}
+        />
+      )}
+
+      {/* Version Difference & Approval Modal */}
+      {canEditWorld && world && (
+        <VersionDiffModal
+          isOpen={isDiffModalOpen}
+          onClose={() => setIsDiffModalOpen(false)}
+          worldId={world.world_id}
+          isOwner={isCreator}
+          onApproveSuccess={() => {
+            if (versionQuery === "pending") {
+              setSearchParams({});
+            }
+            setRefreshTrigger((prev) => prev + 1);
+          }}
+          onDiscardSuccess={() => {
+            if (versionQuery === "pending") {
+              setSearchParams({});
+            }
+            setRefreshTrigger((prev) => prev + 1);
           }}
         />
       )}

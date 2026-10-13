@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS versions (
     edited_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     edited_by       BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
+    is_approved     BOOLEAN NOT NULL DEFAULT TRUE,
+
     UNIQUE (world_id, version_name)
 );
 
@@ -221,6 +223,7 @@ CREATE INDEX IF NOT EXISTS idx_images_uploaded_by ON images(uploaded_by);
 CREATE INDEX IF NOT EXISTS idx_worlds_creator_id ON worlds(creator_id);
 CREATE INDEX IF NOT EXISTS idx_versions_world_id ON versions(world_id, version DESC);
 CREATE INDEX IF NOT EXISTS idx_versions_edited_by ON versions(edited_by);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_world_single_pending_version ON versions(world_id) WHERE is_approved = FALSE;
 
 -- World Blobs (Lookup, Tag search, and Fuzzy Name Search)
 CREATE INDEX IF NOT EXISTS idx_worlds_blobs_version ON worlds_blobs(version);
@@ -286,6 +289,7 @@ INNER JOIN LATERAL (
     SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
     FROM versions v
     WHERE v.world_id = w.world_id
+      AND v.is_approved = TRUE
     ORDER BY v.version DESC
     LIMIT 1
 ) v ON TRUE
@@ -319,6 +323,7 @@ INNER JOIN LATERAL (
     SELECT v.version
     FROM versions v
     WHERE v.world_id = e.world_id
+      AND v.is_approved = TRUE
     ORDER BY v.version DESC
     LIMIT 1
 ) v ON TRUE
@@ -351,6 +356,7 @@ INNER JOIN LATERAL (
     SELECT v.version
     FROM versions v
     WHERE v.world_id = er.world_id
+      AND v.is_approved = TRUE
     ORDER BY v.version DESC
     LIMIT 1
 ) v ON TRUE

@@ -36,6 +36,7 @@ import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
 import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
 import { HistoricalSnapshotBanner } from "../Components/World/HistoricalSnapshotBanner";
+import { DraftPreviewBanner } from "../Components/World/DraftPreviewBanner";
 import { VersionTabHeader } from "../Components/World/VersionTabHeader";
 import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
 import { WorldCard } from "../Components/World/WorldCard";
@@ -201,7 +202,8 @@ function EntityDetails() {
   useEffect(() => {
     if (!worldId) return;
     const controller = new AbortController();
-    fetchWorldEntities(API_URL, worldId, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), versionQuery ?? undefined)
+    const draftVersion = (versionQuery === "pending" || Boolean(world?.has_pending_version) || (Boolean(world?.user_role) && world?.user_role !== "owner")) ? "pending" : (versionQuery ?? undefined);
+    fetchWorldEntities(API_URL, worldId, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), draftVersion)
       .then((entities) => {
         if (controller.signal.aborted) return;
         setRelationEntities(entities);
@@ -542,7 +544,10 @@ function EntityDetails() {
                       {
                         label: "Edit Entry",
                         icon: <Edit3 className="h-4 w-4" />,
-                        onClick: () => navigate(`/worlds/${worldId}/entities/${entityId}/edit`),
+                        onClick: () => {
+                          const isDraft = versionQuery === "pending" || Boolean(world?.has_pending_version) || (Boolean(world?.user_role) && world?.user_role !== "owner");
+                          navigate(`/worlds/${worldId}/entities/${entityId}/edit${isDraft ? "?version=pending" : ""}`);
+                        },
                       },
                     ]
                     : []),
@@ -656,12 +661,17 @@ function EntityDetails() {
       {/* ========================================================================= */}
       <main className="mx-auto max-w-[1500px] px-6 py-8 lg:px-10">
         {/* Historical Snapshot Alert Banner */}
-        {versionQuery && entity && (
+        {versionQuery && versionQuery !== "pending" && entity && (
           <HistoricalSnapshotBanner
             versionIdentifier={versionQuery}
             versionName={world?.version_name || versionQuery}
             targetType="character"
           />
+        )}
+
+        {/* Draft Preview Banner */}
+        {versionQuery === "pending" && (
+          <DraftPreviewBanner onExitPreview={() => setSearchParams({})} />
         )}
 
         {/* ======================================================================= */}

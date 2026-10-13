@@ -5,6 +5,11 @@ from database import database
 from utils.cache import delete_cache_pattern, entity_pattern, world_pattern
 from utils.logger import log_endpoint
 from utils.session import require_session
+from endpoint.worlds import (
+    get_target_edit_version,
+    parse_requested_version,
+    resolve_world_version,
+)
 
 
 router = APIRouter()
@@ -460,8 +465,7 @@ async def list_entity_relations(request: Request):
     try:
         world_id = int(request.path_params["world_id"])
         entity_id = int(request.path_params["entity_id"])
-        requested_version = request.query_params.get("version")
-        version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(request.query_params.get("version"))
     except (KeyError, ValueError, TypeError):
         return JSONResponse(
             status_code=400,
@@ -481,8 +485,10 @@ async def list_entity_relations(request: Request):
                     content={"error": "You are not authorized to access this entity"},
                 )
 
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, err = resolve_world_version(cursor, world_id, user_id, requested_version)
+            if err:
+                return JSONResponse(status_code=403, content={"error": err})
+
             if version is None:
                 return {"relations": [], "version": None}
 
@@ -501,8 +507,7 @@ async def list_relations(request: Request):
     user_id = request.state.user_id
     try:
         world_id = int(request.path_params["world_id"])
-        requested_version = request.query_params.get("version")
-        version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(request.query_params.get("version"))
         requested_entity = request.query_params.get("entity_id")
         entity_id = int(requested_entity) if requested_entity else None
     except (KeyError, ValueError, TypeError):
@@ -524,8 +529,10 @@ async def list_relations(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, err = resolve_world_version(cursor, world_id, user_id, requested_version)
+            if err:
+                return JSONResponse(status_code=403, content={"error": err})
+
             if version is None:
                 return {"relations": [], "version": None}
 
@@ -675,7 +682,7 @@ async def update_relation(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -782,7 +789,7 @@ async def delete_relation(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -881,7 +888,7 @@ async def create_relation(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,

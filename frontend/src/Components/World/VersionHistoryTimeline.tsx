@@ -30,6 +30,7 @@ export interface VersionItem {
   image_hash?: string | null;
   image_url?: string | null;
   is_active?: boolean;
+  is_approved?: boolean;
 }
 
 export interface VersionHistoryTimelineProps {
@@ -139,7 +140,13 @@ export function VersionHistoryTimeline({
                     </span>
                   </span>
 
-                  {isLatest && (
+                  {ver.is_approved === false && (
+                    <Badge variant="amber" size="sm">
+                      Draft (Pending Review)
+                    </Badge>
+                  )}
+
+                  {isLatest && ver.is_approved !== false && (
                     <Badge variant="purple" size="sm">
                       Latest
                     </Badge>
