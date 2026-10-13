@@ -6,6 +6,8 @@ import {
   BookOpen,
   Sparkles,
   ArrowLeft,
+  ArrowUpRight,
+  LoaderCircle,
   Image as ImageIcon,
   ShieldCheck,
   Dices,
@@ -20,6 +22,7 @@ import { useAIEditor } from "../Context/Chatbot";
 import type { AIDocument } from "../utils/aiChanges";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
+import { Modal } from "../Components/UI/Modal";
 import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
 import { ImagePicker } from "../Components/Form/ImagePicker";
@@ -32,6 +35,7 @@ import {
   CATEGORIES,
   NAME_INSPIRATIONS,
   DEFAULT_LORE,
+  isDefaultLore,
 } from "../Components/World/worldConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
@@ -84,6 +88,85 @@ export default function CreateWorldPage() {
 
   // UI / Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGeneratingCover, setIsGeneratingCover] = useState(false);
+  const [coverGenerationError, setCoverGenerationError] = useState<{ message: string; diagnostics?: unknown } | null>(null);
+  const [isCoverPromptOpen, setIsCoverPromptOpen] = useState(false);
+  const [coverAdditionalInput, setCoverAdditionalInput] = useState("");
+  const [pendingCover, setPendingCover] = useState<{ s3_key: string; image_url: string } | null>(null);
+  const [isCoverPreviewLoaded, setIsCoverPreviewLoaded] = useState(false);
+  const [coverPreviewError, setCoverPreviewError] = useState(false);
+  const coverGenerateButtonRef = useRef<HTMLButtonElement>(null);
+  const coverRequestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    coverRequestRef.current?.abort();
+    coverRequestRef.current = null;
+  }, [worldId]);
+
+  const handleGenerateCover = async () => {
+    if (coverRequestRef.current || isSubmitting || pendingCover) return;
+    if (name.trim().length < 3 || name.trim().length > 80) {
+      showToast("Give your world a name between 3 and 80 characters first.", "info");
+      return;
+    }
+    const controller = new AbortController();
+    coverRequestRef.current = controller;
+    setIsGeneratingCover(true);
+    setCoverGenerationError(null);
+    const timeout = window.setTimeout(() => controller.abort(), 195000);
+    try {
+      const response = await fetch(`${API_URL}/ai/images/generate`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          title: name.trim(), additional_input: coverAdditionalInput.trim(),
+          description: isDefaultLore(description) ? "" : description.slice(0, 12000),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        const message = typeof result.error === "string" ? result.error : "Could not generate a cover. Please try again.";
+        if (coverRequestRef.current === controller) {
+          setCoverGenerationError({ message, diagnostics: result.diagnostics });
+        }
+        throw new Error(message);
+      }
+      if (typeof result.s3_key !== "string" || typeof result.image_url !== "string") {
+        throw new Error("The generated cover could not be loaded. Please try again.");
+      }
+      if (coverRequestRef.current !== controller) return;
+      setIsCoverPreviewLoaded(false);
+      setCoverPreviewError(false);
+      setPendingCover({ s3_key: result.s3_key, image_url: result.image_url });
+    } catch (error) {
+      if (coverRequestRef.current !== controller) return;
+      showToast(controller.signal.aborted
+        ? "Cover generation timed out. Please try again."
+        : error instanceof Error ? error.message : "Could not generate a cover. Please try again.", "error");
+    } finally {
+      window.clearTimeout(timeout);
+      if (coverRequestRef.current === controller) {
+        coverRequestRef.current = null;
+        setIsGeneratingCover(false);
+      }
+    }
+  };
+  const dismissCoverPreview = () => {
+    setPendingCover(null);
+    coverGenerateButtonRef.current?.focus();
+  };
+
+  const acceptCoverPreview = () => {
+    if (!pendingCover || !isCoverPreviewLoaded) return;
+    setSelectedFile(null);
+    setS3Key(pendingCover.s3_key);
+    setImageUrl(pendingCover.image_url);
+    dismissCoverPreview();
+    showToast("Cover accepted. Save your world to keep it.", "success");
+  };
+
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -166,8 +249,12 @@ export default function CreateWorldPage() {
   }, [isEditMode, worldId, API_URL, user?.user_id, navigate, showToast]);
 
   const handleResetForm = () => {
+    if (coverRequestRef.current) return;
     setName("");
     setCategory("Fantasy");
+    setIsCoverPromptOpen(false);
+    setCoverAdditionalInput("");
+    setPendingCover(null);
     setTags(["Fantasy", "Lore"]);
     setImageUrl("");
     setS3Key(null);
@@ -249,6 +336,7 @@ export default function CreateWorldPage() {
   };
 
   const executeSubmit = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
+    if (coverRequestRef.current) return;
     const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
     const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
     const effectiveIsVersionNameChanged =
@@ -591,6 +679,7 @@ export default function CreateWorldPage() {
                   variant="outline"
                   size="sm"
                   onClick={handleResetForm}
+                  disabled={isGeneratingCover || isSubmitting}
                 >
                   Reset Form
                 </Button>
@@ -760,13 +849,89 @@ export default function CreateWorldPage() {
                   >
                     <ImagePicker
                       value={imageUrl}
-                      onChange={(url) => setImageUrl(url)}
+                      onChange={(url) => { setImageUrl(url); setS3Key(null); }}
+                      disabled={isGeneratingCover || isSubmitting}
                       selectedFile={selectedFile}
                       onFileChange={(file) => setSelectedFile(file)}
                     />
                   </FormField>
-
                 </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-[#a78bfa]/20 bg-gradient-to-r from-[#8d74ff]/10 via-[#a78bfa]/5 to-transparent px-3 py-1.5">
+                  <span className="inline-flex items-center gap-2 text-[11px] font-medium tracking-wide text-[#aaa3bd]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" aria-hidden="true" />
+                    A little AI magic
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsCoverPromptOpen((open) => !open)}
+                    aria-expanded={isCoverPromptOpen}
+                    aria-controls="cover-ai-prompt"
+                    disabled={isGeneratingCover || isSubmitting}
+                    aria-busy={isGeneratingCover}
+                    className="group disabled:cursor-wait disabled:opacity-60 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#d5c7ff] transition-colors hover:bg-[#8d74ff]/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bfa]/70 motion-reduce:transition-none"
+                  >
+                    <span aria-live="polite">{isGeneratingCover ? "Dreaming up your cover…" : "Dream up a Cover"}</span>
+                    {isGeneratingCover ? <LoaderCircle className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none motion-reduce:transition-none" aria-hidden="true" />}
+                  </button>
+                </div>
+                {isCoverPromptOpen && (
+                  <div id="cover-ai-prompt" className="mt-3 space-y-3 rounded-xl border border-[#a78bfa]/20 bg-[#111520] p-4">
+                    <label htmlFor="cover-additional-input" className="block text-xs font-semibold text-[#d5c7ff]">
+                      Add your creative direction <span className="font-normal text-[#8b909f]">(optional)</span>
+                    </label>
+                    <textarea
+                      id="cover-additional-input"
+                      autoFocus
+                      value={coverAdditionalInput}
+                      onChange={(event) => setCoverAdditionalInput(event.target.value)}
+                      disabled={isGeneratingCover || isSubmitting}
+                      maxLength={2000}
+                      rows={3}
+                      placeholder="A misty skyline at dusk, watercolor textures, a soft violet palette…"
+                      aria-describedby="cover-prompt-help"
+                      className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-[#efedf4] placeholder:text-[#6c707e] focus:border-[#a78bfa]/60 focus:outline-none focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-60"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p id="cover-prompt-help" className="text-xs text-[#8b909f]">Inspired by your world’s title and lore. Review before applying.</p>
+                      <Button ref={coverGenerateButtonRef} type="button" size="sm" onClick={handleGenerateCover}
+                        isLoading={isGeneratingCover} disabled={isSubmitting || Boolean(pendingCover)}
+                        leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}>
+                        {isGeneratingCover ? "Creating your cover…" : "Generate Cover"}
+                      </Button>
+                    </div>
+                    {isGeneratingCover && <p role="status" className="text-xs text-[#b6a0ff]">Painting your world. This may take a few minutes.</p>}
+                    {coverGenerationError && (
+                      <div role="alert" className="rounded-lg border border-red-400/25 bg-red-400/5 p-3 text-xs text-red-200">
+                        <p>{coverGenerationError.message}</p>
+                        {Boolean(coverGenerationError.diagnostics) && (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer font-semibold">Error details for troubleshooting</summary>
+                            <pre className="mt-2 max-h-64 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[11px] text-[#ccc6db]">{JSON.stringify(coverGenerationError.diagnostics, null, 2)}</pre>
+                          </details>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <Modal isOpen={Boolean(pendingCover)} onClose={dismissCoverPreview}
+                  title="Your imagined world" description="Review your generated artwork before making it your cover." maxWidth="3xl">
+                  {pendingCover && (
+                    <div className="space-y-4">
+                      <div className="overflow-hidden rounded-xl border border-white/10 bg-black/30">
+                        <img src={pendingCover.image_url} alt="AI-generated world cover awaiting your review"
+                          onLoad={() => setIsCoverPreviewLoaded(true)}
+                          onError={() => { setCoverPreviewError(true); setIsCoverPreviewLoaded(false); }}
+                          className="max-h-[55vh] w-full object-contain" />
+                      </div>
+                      {coverPreviewError && <p role="alert" className="text-sm text-red-400">The preview could not load. Reject this image and try again.</p>}
+                      {!isCoverPreviewLoaded && !coverPreviewError && <p role="status" className="text-xs text-[#aaa3bd]">Loading your preview…</p>}
+                      <div className="flex flex-wrap justify-end gap-3">
+                        <Button type="button" variant="outline" autoFocus onClick={dismissCoverPreview}>Reject this Cover Image</Button>
+                        <Button type="button" onClick={acceptCoverPreview} disabled={!isCoverPreviewLoaded || coverPreviewError}>Accept this Cover Image</Button>
+                      </div>
+                    </div>
+                  )}
+                </Modal>
               </Card>
 
 
@@ -913,6 +1078,7 @@ export default function CreateWorldPage() {
                       variant="primary"
                       size="lg"
                       isLoading={isSubmitting}
+                      disabled={isGeneratingCover}
                       className="w-full"
                       leftIcon={isEditMode ? <Save className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
                     >

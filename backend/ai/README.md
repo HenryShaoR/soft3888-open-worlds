@@ -73,3 +73,67 @@ node --experimental-strip-types --test frontend/tests/aiChanges.test.mjs
 ```
 
 AI tests use fake credentials and mocked SDK HTTP transport. They do not call Gemini.
+
+## World cover generation
+
+`OpenAIImageProvider(AIProvider)` implements `generate()` and `extract_response()`
+with `AIImageResponse`, an `AIResponse` subtype carrying image bytes. The image
+route consumes `generate()` directly; `respond()` remains the text/tool chat
+orchestrator. Gemini chat configuration and behavior are unchanged.
+
+Set these server-only values in `backend/.env` (the template is
+`backend/.env.example`):
+
+```dotenv
+OPENAI_IMAGE_API_KEY=sk-proj-your-openai-image-api-key
+OPENAI_IMAGE_MODEL=gpt-image-2.5-sunburst
+OPENAI_IMAGE_QUALITY=low
+```
+
+The provider reads the model and quality from the environment for each request,
+with the same defaults when omitted. `.env.example` documents configuration;
+it is not loaded as a credentials file. No additional dependency is needed: the
+adapter uses `httpx` and the
+[OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate).
+It requests one 1536×1024 WebP image, with a 180-second generation deadline and no
+automatic retries.
+
+Authenticated, non-guest clients can call `POST /ai/images/generate` with:
+
+```json
+{"title":"Moonsea", "description":"A city beneath twin moons.", "additional_input":"Watercolor, violet dusk, no people."}
+```
+
+`additional_input` is optional and limited to 2,000 characters. The backend
+writes the cover-art prompt and appends this art direction. The context contains
+only the world title and description (up to 12,000 characters).
+
+The route validates input, limits each user to five generation attempts per hour
+using Redis, sanitizes/compresses the image, stores it in S3 and registers it in
+the images table. It returns `{s3_key, image_url, image_hash}` using the same shape
+as `/images/upload`. PostgreSQL, Redis and S3 must be configured. Provider and
+storage failures return safe `{error}` messages without upstream response text.
+
+“Dream up a Cover” expands an optional art-direction textarea. “Generate Cover”
+sends the current title and first 12,000 lore characters, excluding untouched
+starter lore. A popup previews the result. “Accept this Cover Image” applies its
+storage key and URL to the draft; “Reject this Cover Image”, closing the popup,
+or Escape leaves the existing cover untouched. The world is saved separately.
+Rejected images are not attached to the world; like unused uploads, they remain
+in image storage. While generation runs, duplicate requests, cover edits, reset
+and submission are blocked. Failures preserve the current cover.
+
+### Image-generation diagnostics
+
+An upstream failure returns `{error, diagnostics}` and logs the same diagnostic
+object as one JSON line. Diagnostics include a local diagnostic ID, OpenAI's
+`x-request-id`, upstream status/code/type/parameter, a redacted provider message,
+model/quality/size/format, and the assembled prompt's character count and SHA-256.
+Raw credentials, request headers, and the assembled prompt are not included.
+Known input strings and API keys echoed in provider messages are redacted before
+truncation. Non-JSON error bodies are not exposed. The frontend keeps a selectable
+“Error details for troubleshooting” panel below the generation input.
+
+These details report what the provider returned; they do not infer which words
+triggered moderation. Changing additional art direction still includes the world
+context in the request. A generic provider rejection may not explain its trigger.

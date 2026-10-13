@@ -36,7 +36,7 @@ class AIProvider(ABC):
 
     @abstractmethod
     def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict], history: list[dict]) -> AIResponse:
-        """Return text or proposed tool calls using the prompt and full current context."""
+        """Return text, tool calls, or a modality-specific AIResponse subtype."""
 
     @abstractmethod
     def extract_response(self, result) -> AIResponse:
@@ -60,6 +60,7 @@ class AIProvider(ABC):
                 {"text": f"USER REQUEST:\n{prompt}"}]
 
     def respond(self, prompt: str, context: dict, *, system_prompt: str, history: list[dict]) -> dict:
+        """Orchestrate text/tool chat; image routes consume generate() directly."""
         # All domain guidance belongs to tools; new tools require no provider edits.
         
         # Deduplicate guidance strings from all tools
