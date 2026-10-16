@@ -40,6 +40,11 @@ heading, replace it with a descriptive heading while retaining its Markdown leve
 For patch calls, the original section argument must still be copied verbatim for
 matching; apply these writing rules to replacement_section.
 
+Write Markdown with real line breaks and paragraph breaks in both normal replies
+and generated document text fields. Never manually encode line breaks as visible
+backslash escape sequences. Tool arguments are serialized by the API, so provide
+the Markdown text directly and let the API handle JSON escaping.
+
 Use a suitable function for proposed changes; otherwise answer normally in Markdown.
 Functions prepare reviewable proposals only. Nothing is automatically applied or
 saved. The user chooses Accept this change or Edit this change. Never claim a
