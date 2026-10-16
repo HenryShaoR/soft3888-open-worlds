@@ -2,11 +2,11 @@
 
 `POST /ai/chat` accepts `{prompt, context, history}` and returns either a Markdown
 `response` or reviewable `proposals`. Tools never save changes. The existing
-Accept/Append workflow and function names remain unchanged.
+Accept/Edit workflow and function names remain unchanged.
 
 `relation_creation` accepts a `relations` array, allowing multiple relationships
 in a single function call. Each entry becomes a separate reviewable proposal with
-its own Accept/Append actions. Older single-relationship arguments remain valid.
+its own Accept/Edit actions. Older single-relationship arguments remain valid.
 The batch must contain unique relationships using valid same-world targets and fit within the entity's
 50-relationship limit; labels remain limited to five letters. New entity drafts
 continue to bundle multiple relationships in `create_entity.relations`.
@@ -43,7 +43,7 @@ and constraints without a custom reference-inlining implementation. See the
 3. Register an instance in `default_tools()` and add command tests.
 
 No provider or route changes are required to register another command. A new
-proposal type may also need support in the frontend's Accept/Append handlers.
+proposal type may also need support in the frontend's Accept/Edit handlers.
 
 ## Compatibility and verification
 
@@ -55,7 +55,7 @@ ambiguous document targets return 422. Patch tools accept either a unique Markdo
 heading (resolved to its entire section and subsections) or an original passage.
 Whitespace-only copying differences are tolerated; duplicate or changed passages
 are rejected. Proposals always contain the exact original editor text so the
-frontend can still reject stale edits when accepting or appending a change.
+frontend can still reject stale edits when accepting or editing a change.
 
 Timeout responses remain 504, with the configured 60-second browser/backend
 deadline. Gemini 500/502/503 responses are retried once after a short delay, using

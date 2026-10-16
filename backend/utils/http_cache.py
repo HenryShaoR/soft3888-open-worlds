@@ -12,10 +12,10 @@ import re
 
 
 PRIVATE_MAX_AGE = (
-    (re.compile(r"^/worlds/\d+/entities/\d+/relations$"), 30),
-    (re.compile(r"^/worlds/\d+/entities/\d+/versions$"), 60),
-    (re.compile(r"^/worlds/\d+/entities/\d+$"), 30),
-    (re.compile(r"^/worlds/\d+/entities$"), 30),
+    (re.compile(r"^/worlds/\d+/entities/\d+/relations$"), None),
+    (re.compile(r"^/worlds/\d+/entities/\d+/versions$"), None),
+    (re.compile(r"^/worlds/\d+/entities/\d+$"), None),
+    (re.compile(r"^/worlds/\d+/entities$"), None),
     (re.compile(r"^/worlds/\d+/relations/\d+$"), 30),
     (re.compile(r"^/worlds/\d+/relations$"), 30),
     (re.compile(r"^/worlds/\d+/versions$"), 60),
@@ -32,6 +32,11 @@ def cache_control_for(method: str, status_code: int, path: str) -> str:
 
     for pattern, max_age in PRIVATE_MAX_AGE:
         if pattern.match(path):
+            # Entity lists and details change when entities or world versions
+            # are written. Keep validators, but force browsers to revalidate so
+            # a successful mutation cannot leave these views stale for 30s.
+            if max_age is None:
+                return "private, no-cache"
             return f"private, max-age={max_age}"
 
     return "no-store"
