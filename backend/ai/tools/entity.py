@@ -36,8 +36,8 @@ On /home, explain that the user needs to create a world first."""
             raise AIError(502, "Include new entity relationships inside create_entity so they can be reviewed together. Try again.")
 
     def check_context(self, context: AIContext) -> None:
-        if context.page.rstrip("/") == "/home":
-            raise AIError(422, "You need to create a world first.")
+        if context.world is None or context.world.id is None:
+            raise AIError(422, "Create or save a world before creating an entity.")
 
     def execute(self, arguments: CreateEntityArguments, context: AIContext) -> dict:
         current = context.relation
