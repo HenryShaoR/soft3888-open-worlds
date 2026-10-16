@@ -63,6 +63,9 @@ export interface AIDocumentProposal {
   function: string;
   target: AITarget;
   operation: "create" | "patch" | "update";
+  batch_id?: string;
+  batch_index?: number;
+  batch_count?: number;
   arguments: Record<string, string | string[]>;
   content: string;
   base: AIDocument | null;

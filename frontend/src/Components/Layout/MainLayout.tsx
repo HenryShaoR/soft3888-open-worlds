@@ -173,11 +173,13 @@ export default function MainLayout({
       if (!response.ok) throw new Error(data?.error || data?.detail || `Could not create ${isWorld ? "world" : "entity"}.`);
       if (!isWorld && worldId) notifyWorldContentChanged(worldId);
       const entityHasRelations = !isWorld && proposal.relationships?.length;
-      showToast(isWorld
-        ? "World created successfully."
-        : entityHasRelations
-          ? `Entity and ${entityHasRelations} relationship${entityHasRelations === 1 ? "" : "s"} created successfully.`
-          : "Entity created successfully.", "success");
+      if (!proposal.batch_id) {
+        showToast(isWorld
+          ? "World created successfully."
+          : entityHasRelations
+            ? `Entity and ${entityHasRelations} relationship${entityHasRelations === 1 ? "" : "s"} created successfully.`
+            : "Entity created successfully.", "success");
+      }
       if (isWorld && data?.world?.world_id) navigate(`/worlds/${data.world.world_id}`);
       return;
     }

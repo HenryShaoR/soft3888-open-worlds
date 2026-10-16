@@ -137,6 +137,21 @@ class CreateEntityArguments(EntityFields):
         return self
 
 
+class CreateEntitiesArguments(AISchema):
+    entities: list[CreateEntityArguments] = Field(
+        min_length=2,
+        max_length=20,
+        description="Two to twenty distinct new entities. Provide each entity's name, type, tags, Markdown description, and optional relationships to existing same-world entities.",
+    )
+
+    @model_validator(mode="after")
+    def unique_entity_names(self) -> Self:
+        names = [entity.name.strip().casefold() for entity in self.entities]
+        if len(names) != len(set(names)):
+            raise ValueError("Batch entities must have distinct names.")
+        return self
+
+
 # Context describes unfinished forms, so blank names and descriptions are valid.
 # Do not trim it: patches and proposal bases must match the editor exactly.
 class DocumentContext(AISchema):

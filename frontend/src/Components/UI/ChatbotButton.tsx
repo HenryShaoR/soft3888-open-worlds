@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, BotMessageSquare, LoaderCircle, Sparkles, X } from "lucide-react";
 import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
+import { useToast } from "../../Context/Toast";
 import Button from "./Button.tsx";
 
 const AI_REQUEST_TIMEOUT_MS = 60000;
@@ -25,14 +26,22 @@ interface ChatMessage {
   content: string;
   proposal?: AIProposal;
   applied?: ApplyMode;
+  batchId?: string;
 }
 
 export function ChatbotButton(props: ChatbotButtonProps) {
+  const { showToast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingMessageIds, setPendingMessageIds] = useState<string[]>([]);
+  const [pendingBatchIds, setPendingBatchIds] = useState<string[]>([]);
+  const pendingMessageIdsRef = useRef(new Set<string>());
+  const pendingBatchIdsRef = useRef(new Set<string>());
   const requestRef = useRef<AbortController | null>(null);
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
   const panelId = useId();
@@ -138,7 +147,13 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         throw new Error("The AI returned an empty response. Please try again.");
       }
       const replies: ChatMessage[] = proposals.length
-        ? proposals.map((proposal) => ({ id: crypto.randomUUID(), role: "assistant", content: proposal.content, proposal }))
+        ? proposals.map((proposal) => ({
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: proposal.content,
+            proposal,
+            ...(proposal.target !== "relation" && proposal.batch_id ? { batchId: proposal.batch_id } : {}),
+          }))
         : [{ id: crypto.randomUUID(), role: "assistant", content: result.response }];
       setMessages((previous) => [...previous, ...replies]);
     } catch (failure) {
@@ -159,20 +174,58 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     }
   };
 
-  const applyChange = async (message: ChatMessage, mode: ApplyMode) => {
-    if (!message.proposal || message.applied) return;
+  const applyChange = async (message: ChatMessage, mode: ApplyMode): Promise<boolean> => {
+    const currentMessage = messagesRef.current.find((item) => item.id === message.id);
+    if (!currentMessage?.proposal) return false;
+    if (currentMessage.applied) return true;
+    if (pendingMessageIdsRef.current.has(message.id)) return false;
+    pendingMessageIdsRef.current.add(message.id);
+    setPendingMessageIds([...pendingMessageIdsRef.current]);
     try {
-      const createAnother = message.proposal.target !== "relation" && message.proposal.operation === "create" && props.context?.[message.proposal.target]?.id;
-      const directCreate = mode === "accept" && message.proposal.target !== "relation" && message.proposal.operation === "create";
-      const handler = createAnother || directCreate ? props.onApply : props.handlers?.[message.proposal.target] ?? props.onApply;
+      const createAnother = currentMessage.proposal.target !== "relation" && currentMessage.proposal.operation === "create" && props.context?.[currentMessage.proposal.target]?.id;
+      const directCreate = mode === "accept" && currentMessage.proposal.target !== "relation" && currentMessage.proposal.operation === "create";
+      const handler = createAnother || directCreate ? props.onApply : props.handlers?.[currentMessage.proposal.target] ?? props.onApply;
       if (!handler) throw new Error("Open a creation or edit form to apply this change.");
-      await handler(message.proposal, mode);
+      await handler(currentMessage.proposal, mode);
       setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, applied: mode } : item));
       setError(null);
+      return true;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not apply this change.");
+      return false;
+    } finally {
+      pendingMessageIdsRef.current.delete(message.id);
+      setPendingMessageIds([...pendingMessageIdsRef.current]);
     }
   };
+
+  const acceptAll = async (batchId: string) => {
+    if (pendingBatchIdsRef.current.has(batchId)) return;
+    const remaining = messages.filter((message) => message.batchId === batchId && !message.applied);
+    if (!remaining.length || remaining.some((message) => pendingMessageIdsRef.current.has(message.id))) return;
+
+    pendingBatchIdsRef.current.add(batchId);
+    setPendingBatchIds([...pendingBatchIdsRef.current]);
+    try {
+      let acceptedCount = 0;
+      for (const message of remaining) {
+        const accepted = await applyChange(message, "accept");
+        if (!accepted) break;
+        acceptedCount += 1;
+      }
+      if (acceptedCount === remaining.length) {
+        showToast(`${acceptedCount} entities created successfully.`, "success");
+      }
+    } finally {
+      pendingBatchIdsRef.current.delete(batchId);
+      setPendingBatchIds([...pendingBatchIdsRef.current]);
+    }
+  };
+
+  const lastBatchMessageIds = new Map<string, string>();
+  for (const message of messages) {
+    if (message.batchId) lastBatchMessageIds.set(message.batchId, message.id);
+  }
 
   return (
     <div
@@ -254,7 +307,8 @@ export function ChatbotButton(props: ChatbotButtonProps) {
           ) : (
             <div role="log" aria-label="AI conversation" aria-live="polite" className="space-y-4">
               {messages.map((message) => (
-                <div key={message.id} className={message.role === "user"
+                <Fragment key={message.id}>
+                <div className={message.role === "user"
                   ? "ml-6 rounded-2xl rounded-br-md border border-[#8d74ff]/20 bg-[#8d74ff]/10 px-4 py-3"
                   : "rounded-2xl rounded-bl-md border border-white/[0.08] bg-white/[0.025] px-4 py-3"}>
                   <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">
@@ -274,12 +328,12 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       {message.proposal.target === "relation" && message.proposal.operation === "update" && (
                         <p className="w-full text-xs text-[#9599a6]">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
                       )}
-                      <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
+                      <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
                         onClick={() => applyChange(message, "accept")}
                         className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
-                        Accept this change
+                        {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
                       </Button>
-                      <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
+                      <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
                         onClick={() => applyChange(message, "edit")}
                         className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
                         Edit this change
@@ -290,6 +344,26 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                     </div>
                   )}
                 </div>
+                {message.batchId && lastBatchMessageIds.get(message.batchId) === message.id && (() => {
+                  const batchMessages = messages.filter((item) => item.batchId === message.batchId);
+                  const allHandled = batchMessages.every((item) => Boolean(item.applied));
+                  const batchIsPending = pendingBatchIds.includes(message.batchId);
+                  const messageIsPending = batchMessages.some((item) => pendingMessageIds.includes(item.id));
+                  return (
+                    <div className="rounded-2xl rounded-bl-md border border-[#8d74ff]/30 bg-[#8d74ff]/[0.06] px-4 py-3">
+                      <Button
+                        type="button"
+                        disabled={allHandled || batchIsPending || messageIsPending || isSubmitting}
+                        onClick={() => acceptAll(message.batchId!)}
+                        className="w-full rounded-lg bg-[#8d74ff] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#a18cff] disabled:opacity-40"
+                      >
+                        {batchIsPending ? "Accepting entities…" : "Accept all"}
+                      </Button>
+                      {allHandled && <p role="status" className="mt-2 text-center text-xs text-emerald-300">All batch proposals have been handled.</p>}
+                    </div>
+                  );
+                })()}
+                </Fragment>
               ))}
             </div>
           )}
