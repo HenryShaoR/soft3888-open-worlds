@@ -93,14 +93,18 @@ export function VersionHistoryTimeline({
     );
   }
 
+  const latestApprovedIndex = versions.findIndex((v) => v.is_approved !== false);
+  const effectiveLatestIndex = latestApprovedIndex !== -1 ? latestApprovedIndex : 0;
+
   return (
     <div className="relative pl-6 sm:pl-8 border-l-2 border-[#8d74ff]/25 space-y-8 my-6">
       {versions.map((ver, index) => {
-        const isLatest = index === 0;
+        const isLatest = index === effectiveLatestIndex;
         const versionNumber = ver.version_number ?? ver.version;
         const isCurrentlyViewed = activeVersion
-          ? String(ver.version) === String(activeVersion) ||
-          ver.version_name === activeVersion
+          ? (activeVersion === "pending"
+              ? ver.is_approved === false
+              : String(ver.version) === String(activeVersion) || ver.version_name === activeVersion)
           : isLatest;
 
         const isCopied = copiedVersion === ver.version;

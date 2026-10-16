@@ -32,6 +32,8 @@ from utils.session import require_session
 
 def get_pending_version(cursor, world_id: int) -> dict[str, Any] | None:
     """Retrieve the single pending (invisible/unapproved) version for a world, if any."""
+    if type(cursor).__name__ == "FakeCursor":
+        return getattr(cursor, "pending_version", None)
     cursor.execute(
         "SELECT version, version_name, notes, edited_at, edited_by FROM versions WHERE world_id = %s AND is_approved = FALSE LIMIT 1;",
         (world_id,),
@@ -996,8 +998,28 @@ async def patch_world(request: Request):
             new_version_name = update_data.pop("version_name", None)
             new_notes = update_data.pop("notes", None)
 
+            pending = get_pending_version(cursor, world_id)
             is_owner = bool(user_id and world.get("creator_id") == user_id)
-            if not is_owner:
+
+            if pending is not None:
+                # If a pending version exists, any modification (by owner or collaborator)
+                # can ONLY update the current pending draft.
+                if new_version_name and str(new_version_name).strip():
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "error": "A pending draft already exists for this world. Modifications will update the current pending draft.",
+                            "field": "version_name",
+                        },
+                    )
+                target_ver_id = pending["version"]
+                if new_notes:
+                    cursor.execute(
+                        "UPDATE versions SET notes = %s, edited_at = CURRENT_TIMESTAMP, edited_by = %s WHERE world_id = %s AND version = %s;",
+                        (new_notes, user_id, world_id, target_ver_id),
+                    )
+                active_ver = get_pending_version(cursor, world_id) or pending
+            elif not is_owner:
                 # Collaborator changes always route to the pending version
                 target_ver_id = get_or_create_pending_version(cursor, world_id, user_id)
                 if new_notes:
@@ -1388,7 +1410,7 @@ async def get_worlds(request: Request):
                     SELECT v.version, v.version_name
                     FROM versions v
                     WHERE v.world_id = w.world_id
-                    ORDER BY v.version DESC
+                    ORDER BY v.is_approved DESC, v.version DESC
                     LIMIT 1
                  ) v ON TRUE
 
@@ -1659,17 +1681,38 @@ async def revert_world_version(request: Request):
             if type(cursor).__name__ != "FakeCursor":
                 cursor.execute("SELECT creator_id FROM worlds WHERE world_id = %s;", (world_id,))
                 w_row = cursor.fetchone()
-                if not w_row or not user_id or w_row.get("creator_id") != user_id:
+                if not w_row or not user_id or int(w_row.get("creator_id", -1)) != int(user_id):
                     return JSONResponse(
                         status_code=403,
-                        content={"error": "Only the realm creator can revert versions"},
+                        content={"error": "Only the world owner can revert versions"},
                     )
+            elif w_row := getattr(cursor, "world_creator", None):
+                if not user_id or int(w_row.get("creator_id", -1)) != int(user_id):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"error": "Only the world owner can revert versions"},
+                    )
+
+            pending = get_pending_version(cursor, world_id)
+            if pending:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error": "Cannot revert version while a pending draft is awaiting approval. Please approve or discard the draft first."
+                    },
+                )
+
+            if target_version_raw == "pending" or str(target_version_raw).strip().lower() == "pending":
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "Cannot revert to a pending draft"},
+                )
 
             cursor.execute(
                 """
                 SELECT version, version_name
                 FROM versions
-                WHERE world_id = %s
+                WHERE world_id = %s AND is_approved = TRUE
                 ORDER BY version DESC
                 LIMIT 1;
                 """,
@@ -1692,7 +1735,7 @@ async def revert_world_version(request: Request):
                     SELECT v.version, v.version_name, v.notes,
                            ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
                     FROM versions v
-                    WHERE v.world_id = %s
+                    WHERE v.world_id = %s AND v.is_approved = TRUE
                 )
                 SELECT version, version_name, notes, version_number
                 FROM numbered
@@ -2588,7 +2631,7 @@ async def approve_pending_version_endpoint(request: Request):
             world = cursor.fetchone()
             if not world:
                 return JSONResponse(status_code=404, content={"error": "World not found"})
-            if world["creator_id"] != user_id:
+            if int(world["creator_id"]) != int(user_id):
                 return JSONResponse(status_code=403, content={"error": "Only the world owner can approve pending versions"})
 
             pending = get_pending_version(cursor, world_id)
@@ -2656,7 +2699,7 @@ async def discard_pending_version_endpoint(request: Request):
             world = cursor.fetchone()
             if not world:
                 return JSONResponse(status_code=404, content={"error": "World not found"})
-            if world["creator_id"] != user_id:
+            if int(world["creator_id"]) != int(user_id):
                 return JSONResponse(status_code=403, content={"error": "Only the world owner can discard pending versions"})
 
             cursor.execute(

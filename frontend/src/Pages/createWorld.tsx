@@ -14,6 +14,8 @@ import {
   Check,
   Save,
   Clock,
+  AlertTriangle,
+  GitCompare,
 } from "lucide-react";
 
 import { useToast, useAuth } from "../Context";
@@ -104,6 +106,7 @@ export default function CreateWorldPage() {
   }, [user?.user_id, originalWorld]);
 
   const isCollaborator = Boolean(isEditMode && !isOwner);
+  const hasPendingDraft = Boolean(isEditMode && (originalWorld?.has_pending_version || versionParam === "pending"));
 
   // Load existing world details in Edit Mode
   useEffect(() => {
@@ -151,9 +154,8 @@ export default function CreateWorldPage() {
           return;
         }
 
-        // If user is collaborator and realm has pending draft, ensure we load pending draft content
-        const userIsOwner = Boolean(user?.user_id && Number(loaded.creator_id) === Number(user.user_id));
-        if (!userIsOwner && loaded.has_pending_version && versionParam !== "pending") {
+        // If realm has pending draft, ensure we load pending draft content (for both owner and collaborator)
+        if (loaded.has_pending_version && versionParam !== "pending") {
           try {
             const pendingRes = await fetch(`${API_URL}/worlds/${worldId}?version=pending`, {
               credentials: "include",
@@ -364,7 +366,7 @@ export default function CreateWorldPage() {
         patchPayload.is_private = isPrivate;
       }
 
-      if (!isCollaborator && effectiveIsVersionNameChanged) {
+      if (!isCollaborator && !hasPendingDraft && effectiveIsVersionNameChanged) {
         patchPayload.version_name = effectiveVersionName.trim();
       }
 
@@ -375,7 +377,7 @@ export default function CreateWorldPage() {
       // If no fields changed at all
       if (Object.keys(patchPayload).length === 0 && !selectedFile) {
         showToast("No changes were made.", "info");
-        navigate(`/worlds/${worldId}`);
+        navigate(hasPendingDraft ? `/worlds/${worldId}?version=pending` : `/worlds/${worldId}`);
         return;
       }
 
@@ -412,8 +414,13 @@ export default function CreateWorldPage() {
           // ignore confetti error
         }
 
-        if (isCollaborator) {
-          showToast("Changes pushed to draft! Awaiting owner approval. 🚀", "success");
+        if (hasPendingDraft || isCollaborator) {
+          showToast(
+            isOwner
+              ? "Draft updated successfully! Changes saved to pending review. ✨"
+              : "Changes pushed to draft! Awaiting owner approval. 🚀",
+            "success"
+          );
           navigate(`/worlds/${worldId}?version=pending`);
         } else {
           showToast(
@@ -652,25 +659,41 @@ export default function CreateWorldPage() {
           </div>
         </div>
 
-        {/* Collaborator Draft Notice Banner */}
-        {isCollaborator && (
-          <div className="mb-8 rounded-2xl border border-sky-500/40 bg-gradient-to-r from-sky-500/15 via-[#131b2c] to-indigo-500/10 p-4 sm:p-5 shadow-lg backdrop-blur-xl flex items-start gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-500/40 bg-sky-500/20 text-sky-300">
-              <Clock className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="rounded-md bg-sky-500/20 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 border border-sky-500/40">
-                  Collaborator Mode
-                </span>
-                <span className="text-xs font-mono font-medium text-white/90">
-                  Editing Invisible Draft
-                </span>
+        {/* Pending Draft Notice Banner */}
+        {(hasPendingDraft || isCollaborator) && (
+          <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-[#181528] to-purple-500/10 p-4 sm:p-5 backdrop-blur-xl shadow-[0_8px_32px_rgba(245,158,11,0.12)]">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/20 text-amber-300">
+                <AlertTriangle className="h-5 w-5" />
               </div>
-              <p className="mt-1 text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                You are modifying this realm as a collaborator. All changes will be saved directly into the invisible pending draft version and will await review and approval from the realm owner before becoming live.
-              </p>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    Pending Draft
+                  </span>
+                  <span className="text-xs font-semibold text-white/90">
+                    {isOwner ? "Updating Pending Review Draft" : "Collaborator Draft Mode"}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
+                  {isOwner
+                    ? "A pending draft exists for this realm. Any modifications will update the current draft awaiting review."
+                    : "You are modifying this realm as a collaborator. All changes will be saved directly into the invisible pending draft version and will await review and approval from the realm owner."}
+                </p>
+              </div>
             </div>
+            {worldId && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate(`/worlds/${worldId}/diff`)}
+                leftIcon={<GitCompare className="h-3.5 w-3.5" />}
+                className="text-xs border-amber-500/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 shrink-0 cursor-pointer"
+              >
+                View Diff
+              </Button>
+            )}
           </div>
         )}
 
@@ -979,9 +1002,10 @@ export default function CreateWorldPage() {
                     contentTypeName="world"
                     isUpdateCurrentMode={isUpdateCurrentMode}
                     onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
-                    showUpdateCurrentOption={isEditMode && !isCollaborator}
+                    showUpdateCurrentOption={isEditMode && !isCollaborator && !hasPendingDraft}
                     isCreateMode={!isEditMode}
                     isCollaborator={isCollaborator}
+                    hasPendingDraft={hasPendingDraft}
                   />
                 }
 

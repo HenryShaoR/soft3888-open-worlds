@@ -568,27 +568,15 @@ async def get_entity(request: Request):
 
             entity = load_entity(cursor, world_id, entity_id, version)
 
-            # If not found in approved version and version wasn't explicitly pinned to historical,
-            # allow editors to load newly added entities from the pending draft
-            if (not entity or not entity["is_active"]) and requested_version is None:
-                cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS can_edit;", (world_id, user_id))
-                if bool((cursor.fetchone() or {}).get("can_edit")):
-                    pending_info = get_pending_version(cursor, world_id)
-                    if pending_info and pending_info["version"] != version:
-                        pending_entity = load_entity(cursor, world_id, entity_id, pending_info["version"])
-                        if pending_entity and pending_entity["is_active"]:
-                            entity = pending_entity
-                            version = pending_info["version"]
-
             can_delete = False
-            if entity and entity["is_active"] and requested_version is None:
+            if entity and entity["is_active"] and (requested_version is None or requested_version == "pending"):
                 cursor.execute(
                     "SELECT check_entity_access(%s, %s, 'delete') AS allowed;",
                     (entity_id, user_id),
                 )
                 delete_permission = cursor.fetchone()
                 can_delete = bool(
-                    delete_permission and delete_permission["allowed"]
+                    delete_permission and (delete_permission.get("allowed") if isinstance(delete_permission, dict) else delete_permission[0])
                 )
 
     if not entity or not entity["is_active"]:

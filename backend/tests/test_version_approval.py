@@ -62,6 +62,17 @@ class VersionApproveEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 403)
         self.assertEqual(json.loads(res.body), {"error": "Only the world owner can approve pending versions"})
 
+    async def test_approve_forbidden_for_collaborator(self):
+        # Even if requester is a collaborator with edit permissions, non-creator is blocked
+        cursor = FakeCursor(fetch_results=[{"creator_id": 10}])
+        conn = FakeConnection(cursor)
+        req = FakeRequest(user_id="25", path_params={"world_id": "42"}, payload={"version_name": "v2.0"})
+
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            res = await worlds.approve_pending_version_endpoint(request=req)
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(json.loads(res.body), {"error": "Only the world owner can approve pending versions"})
+
     async def test_approve_no_pending_version_is_404(self):
         # World creator is 1, requester is 1, but no pending version found
         cursor = FakeCursor(fetch_results=[{"creator_id": 1}])
@@ -140,5 +151,70 @@ class VersionDiscardEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(conn.commit_count, 1)
 
 
+class OwnerPendingModificationTest(unittest.IsolatedAsyncioTestCase):
+    async def test_owner_patch_world_rejects_version_name_when_pending_exists(self):
+        cursor = FakeCursor(fetch_results=[
+            {"creator_id": 1, "can_edit": True},
+            {"version": 1, "version_name": "v1.0", "name": "Realm"},
+        ])
+        cursor.pending_version = {"version": 2, "version_name": "Pending Review", "notes": ""}
+        conn = FakeConnection(cursor)
+        req = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42"},
+            payload={"name": "New Name", "version_name": "v1.1"},
+        )
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            res = await worlds.patch_world(request=req)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("A pending draft already exists", json.loads(res.body)["error"])
+
+    async def test_owner_revert_blocked_when_pending_exists(self):
+        cursor = FakeCursor(fetch_results=[
+            {"allowed": True},
+            {"creator_id": 1},
+        ])
+        cursor.pending_version = {"version": 2, "version_name": "Pending Review", "notes": ""}
+        conn = FakeConnection(cursor)
+        req = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42"},
+            payload={"target_version": 1},
+        )
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            res = await worlds.revert_world_version(request=req)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("pending draft", json.loads(res.body)["error"])
+
+    async def test_collaborator_revert_blocked(self):
+        cursor = FakeCursor(fetch_results=[{"allowed": True}])
+        cursor.world_creator = {"creator_id": 1}
+        conn = FakeConnection(cursor)
+        req = FakeRequest(
+            user_id=2,  # Collaborator
+            path_params={"world_id": "42"},
+            payload={"target_version": 1},
+        )
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            res = await worlds.revert_world_version(request=req)
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("Only the world owner can revert versions", json.loads(res.body)["error"])
+
+    async def test_revert_pending_draft_blocked(self):
+        cursor = FakeCursor(fetch_results=[{"allowed": True}])
+        cursor.world_creator = {"creator_id": 1}
+        conn = FakeConnection(cursor)
+        req = FakeRequest(
+            user_id=1,
+            path_params={"world_id": "42"},
+            payload={"target_version": "pending"},
+        )
+        with patch.object(worlds.database, "get_db", return_value=conn):
+            res = await worlds.revert_world_version(request=req)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Cannot revert to a pending draft", json.loads(res.body)["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
+

@@ -279,7 +279,13 @@ export function RevertVersionModal({
   targetVersion,
   onSuccess,
 }: RevertVersionModalProps) {
-  if (!targetVersion) return null;
+  if (
+    !targetVersion ||
+    targetVersion.is_approved === false ||
+    targetVersion.version_name?.toLowerCase().includes("pending")
+  ) {
+    return null;
+  }
 
   const versionNumber = targetVersion.version_number ?? targetVersion.version;
 

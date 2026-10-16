@@ -576,8 +576,8 @@ export default function CreateEntityPage() {
     setIsSaving(true);
 
     try {
-      // 1. If a new version checkpoint is requested (owner only), patch world first
-      if (!isCollaborator && isVersionNameChanged) {
+      // 1. If a new version checkpoint is requested (owner only and not in draft mode), patch world first
+      if (!isCollaborator && !isDraftMode && isVersionNameChanged) {
         const patchRes = await apiMutate(`${API_URL}/worlds/${worldId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -1585,9 +1585,10 @@ export default function CreateEntityPage() {
                   contentTypeName={entityType || "character"}
                   isUpdateCurrentMode={isUpdateCurrentMode}
                   onIsUpdateCurrentModeChange={setIsUpdateCurrentMode}
-                  showUpdateCurrentOption={!isCollaborator}
+                  showUpdateCurrentOption={!isCollaborator && !isDraftMode}
                   isCreateMode={!isEditMode}
                   isCollaborator={isCollaborator}
+                  hasPendingDraft={isDraftMode}
                 />
 
                 {/* Readiness Checklist Card */}

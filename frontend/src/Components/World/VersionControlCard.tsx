@@ -19,6 +19,7 @@ export interface VersionControlCardProps {
   showUpdateCurrentOption?: boolean;
   isCreateMode?: boolean;
   isCollaborator?: boolean;
+  hasPendingDraft?: boolean;
 }
 
 export function VersionControlCard({
@@ -36,6 +37,7 @@ export function VersionControlCard({
   showUpdateCurrentOption = true,
   isCreateMode = false,
   isCollaborator = false,
+  hasPendingDraft = false,
 }: VersionControlCardProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [prevError, setPrevError] = useState<string | undefined>(error);
@@ -82,7 +84,11 @@ export function VersionControlCard({
           </h3>
         </div>
         <div className="flex items-center gap-2">
-          {isCollaborator ? (
+          {hasPendingDraft ? (
+            <Badge variant="amber" size="sm">
+              Pending Draft
+            </Badge>
+          ) : isCollaborator ? (
             <Badge variant="amber" size="sm">
               Collaborator Draft
             </Badge>
@@ -122,7 +128,17 @@ export function VersionControlCard({
             </div>
           )}
 
-          {isCollaborator && (
+          {hasPendingDraft ? (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1.5 text-xs">
+              <div className="flex items-center gap-2 text-amber-300 font-bold">
+                <Clock className="h-4 w-4" />
+                <span>Updating Current Pending Draft</span>
+              </div>
+              <p className="text-neutral-300 leading-relaxed text-[11px]">
+                A pending draft exists for this realm. Any modifications will update the pending draft directly without creating a new checkpoint version. The official release version name will be designated upon review and approval.
+              </p>
+            </div>
+          ) : isCollaborator ? (
             <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3.5 space-y-1.5 text-xs">
               <div className="flex items-center gap-2 text-sky-300 font-bold">
                 <Clock className="h-4 w-4" />
@@ -132,10 +148,10 @@ export function VersionControlCard({
                 Your changes will be saved into an invisible draft version. You cannot publish a live version or amend existing versions directly; the world owner must review and approve these changes.
               </p>
             </div>
-          )}
+          ) : null}
 
           {/* Strategy Selector (New Version vs Update Current) */}
-          {!isCollaborator && showUpdateCurrentOption && onIsUpdateCurrentModeChange && (
+          {!isCollaborator && !hasPendingDraft && showUpdateCurrentOption && onIsUpdateCurrentModeChange && (
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold text-[#8e93a4] uppercase tracking-wider">
                 Version Strategy
@@ -181,7 +197,7 @@ export function VersionControlCard({
           )}
 
           {/* Mode-Specific Content */}
-          {!isCollaborator && (isUpdateCurrentMode ? (
+          {!isCollaborator && !hasPendingDraft && (isUpdateCurrentMode ? (
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs text-amber-200/90 flex items-start gap-2.5">
               <RefreshCw className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5 leading-relaxed">
