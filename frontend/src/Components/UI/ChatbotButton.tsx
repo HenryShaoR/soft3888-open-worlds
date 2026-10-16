@@ -272,7 +272,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                   {message.proposal && (
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
                       {message.proposal.target === "relation" && message.proposal.operation === "update" && (
-                        <p className="w-full text-xs text-[#9599a6]">Accept applies this relationship change to the draft. Edit opens the relationship editor.</p>
+                        <p className="w-full text-xs text-[#9599a6]">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
                       )}
                       <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
                         onClick={() => applyChange(message, "accept")}
@@ -350,7 +350,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
             </div>
           </div>
           <p id={`${panelId}-availability`} className="mt-2.5 text-center text-[11px] text-[#9599a6]">
-            Accept creates new worlds and entities immediately. Other changes apply to a draft; Edit opens the form.
+            Accept creates new worlds and entities immediately, and saves relationship changes. Other updates apply to drafts; Edit opens the form.
           </p>
         </form>
       </section>

@@ -20,6 +20,10 @@ const SEARCHABLE_PATHS = new Set([
   "/worlds/recent",
 ]);
 
+function notifyWorldContentChanged(worldId: string) {
+  window.dispatchEvent(new CustomEvent("openworld:world-content-changed", { detail: { worldId } }));
+}
+
 function isSearchablePath(pathname: string): boolean {
   return SEARCHABLE_PATHS.has(pathname) || /^\/users\/[^/]+$/.test(pathname);
 }
@@ -91,6 +95,45 @@ export default function MainLayout({
     const context = chatbotProps.context ?? {};
     const worldId = context.world?.id;
 
+    if (mode === "accept" && proposal.target === "relation") {
+      if (!worldId || worldId !== proposal.base.world_id || !proposal.base.entity_id) {
+        throw new Error("Open the entity this relationship belongs to, then accept the change.");
+      }
+      const args = proposal.arguments;
+      const isCreate = proposal.operation === "create";
+      const relationId = proposal.base.relation?.relation_id;
+      if (!isCreate && !relationId) {
+        throw new Error("This relationship is not saved yet. Open the entity editor to apply it.");
+      }
+      const url = isCreate
+        ? `${API_URL}/worlds/${worldId}/relations`
+        : `${API_URL}/worlds/${worldId}/relations/${relationId}`;
+      const body = isCreate
+        ? {
+            entity_1: args.direction === "incoming" ? args.other_entity_id : Number(proposal.base.entity_id),
+            entity_2: args.direction === "incoming" ? Number(proposal.base.entity_id) : args.other_entity_id,
+            relation_type: args.relation_type,
+            directed: args.directed,
+            color: Number.parseInt((args.color ?? "#8d74ff").replace(/^#/, ""), 16),
+          }
+        : {
+            ...(args.relation_type !== undefined ? { relation_type: args.relation_type } : {}),
+            ...(args.directed !== undefined ? { directed: args.directed } : {}),
+            ...(args.color !== undefined ? { color: Number.parseInt(args.color.replace(/^#/, ""), 16) } : {}),
+          };
+      const response = await apiMutate(url, {
+        method: isCreate ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || data?.detail || "Could not save this relationship.");
+      notifyWorldContentChanged(worldId);
+      showToast(isCreate ? "Relationship created." : "Relationship updated.", "success");
+      return;
+    }
+
     if (mode === "accept" && proposal.target !== "relation" && proposal.operation === "create") {
       const isWorld = proposal.target === "world";
       const payload = isWorld
@@ -128,7 +171,13 @@ export default function MainLayout({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || data?.detail || `Could not create ${isWorld ? "world" : "entity"}.`);
-      showToast(isWorld ? "World created successfully." : "Entity created successfully.", "success");
+      if (!isWorld && worldId) notifyWorldContentChanged(worldId);
+      const entityHasRelations = !isWorld && proposal.relationships?.length;
+      showToast(isWorld
+        ? "World created successfully."
+        : entityHasRelations
+          ? `Entity and ${entityHasRelations} relationship${entityHasRelations === 1 ? "" : "s"} created successfully.`
+          : "Entity created successfully.", "success");
       if (isWorld && data?.world?.world_id) navigate(`/worlds/${data.world.world_id}`);
       return;
     }

@@ -133,6 +133,15 @@ export default function ViewWorldPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
+  useEffect(() => {
+    const refreshChangedWorld = (event: Event) => {
+      const changedWorldId = (event as CustomEvent<{ worldId?: string }>).detail?.worldId;
+      if (changedWorldId === worldId) setRefreshTrigger((current) => current + 1);
+    };
+    window.addEventListener("openworld:world-content-changed", refreshChangedWorld);
+    return () => window.removeEventListener("openworld:world-content-changed", refreshChangedWorld);
+  }, [worldId]);
+
   // Versions state
   const [versionsList, setVersionsList] = useState<ApiWorldVersion[]>([]);
   const [isLoadingVersions, setIsLoadingVersions] = useState<boolean>(false);
