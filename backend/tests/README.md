@@ -34,3 +34,9 @@ The script can also be run directly from any directory:
 ```sh
 python3 /path/to/OpenWorld/backend/tests/generate_report.py
 ```
+
+The linear-version regression suite also runs real PostgreSQL transactions in an
+isolated schema. The normal backend test runner's `OPENWORLD_TEST_DATABASE_URL`
+enables it; `OPENWORLD_TEST_DSN` can point it at a separate dedicated test database.
+It verifies publication/edit races, draft visibility, image snapshots and migration
+backfill/rerun. Do not point test database variables at production.

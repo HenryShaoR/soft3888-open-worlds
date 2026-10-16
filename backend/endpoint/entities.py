@@ -1,11 +1,12 @@
-from database import get_presigned_url
+from services.snapshots import replace_image_set
+from services.versions import read_snapshot
+from services.versions import version_transaction, version_errors, touch_version, read_context, VersionError
+from endpoint.worlds import get_or_create_image_hash
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from database import database, resolve_image_url
-from endpoint.worlds import (
-    get_or_create_image_hash,
-    get_pending_version,
+from services.versions import (
     get_target_edit_version,
     parse_requested_version,
     resolve_world_version,
@@ -13,10 +14,7 @@ from endpoint.worlds import (
 from endpoint.relations import read_entity_relations_payload, sync_entity_relations
 from utils.cache import (
     delete_cache_pattern,
-    entity_key,
     entity_pattern,
-    get_cache,
-    set_cache,
     world_pattern,
 )
 from utils.logger import log_endpoint
@@ -85,21 +83,6 @@ LATEST_ENTITY_BLOB = """
 """
 
 
-def latest_world_version(cursor, world_id: int) -> int | None:
-    cursor.execute(
-        """
-        SELECT version
-        FROM versions
-        WHERE world_id = %s
-        ORDER BY version DESC
-        LIMIT 1;
-        """,
-        (world_id,),
-    )
-    row = cursor.fetchone()
-    return row["version"] if row else None
-
-
 def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
     cursor.execute(
         """
@@ -107,7 +90,7 @@ def entity_images(cursor, entity_id: int, version: int) -> list[dict]:
         FROM entities_images ei
                  INNER JOIN images img ON img.image_hash = ei.image_hash
         WHERE ei.entity_id = %s
-          AND ei.version <= %s
+          AND ei.version = (SELECT MAX(version) FROM entity_image_sets WHERE entity_id = ei.entity_id AND version <= %s)
         ORDER BY ei.entity_image_id;
         """,
         (entity_id, version),
@@ -198,6 +181,7 @@ def read_entity_payload(payload: dict) -> tuple[dict | None, str | None]:
 @router.post("/worlds/{world_id}/entities")
 @log_endpoint
 @require_session
+@version_errors
 async def create_entity(request: Request):
     user_id = request.state.user_id
 
@@ -232,7 +216,7 @@ async def create_entity(request: Request):
         if error:
             return JSONResponse(status_code=400, content={"error": error})
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id) as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
@@ -248,6 +232,8 @@ async def create_entity(request: Request):
                     status_code=409,
                     content={"error": "This world has no version to attach the entity to"},
                 )
+
+            ensure_unique_name(cursor, world_id, version, entity["name"], None)
 
             cursor.execute(
                 """
@@ -287,18 +273,8 @@ async def create_entity(request: Request):
             )
             entity_blob = cursor.fetchone()
 
-            for image_url in entity["images"]:
-                image_hash = get_or_create_image_hash(cursor, image_url, user_id)
-                if not image_hash:
-                    continue
-                cursor.execute(
-                    """
-                    INSERT INTO entities_images (entity_id, version, image_hash)
-                    VALUES (%s, %s, %s)
-                    ON CONFLICT (entity_id, version, image_hash) DO NOTHING;
-                    """,
-                    (entity_id, version, image_hash),
-                )
+            hashes = [get_or_create_image_hash(cursor, url, user_id) for url in entity["images"]]
+            replace_image_set(cursor, entity_id, version, [h for h in hashes if h])
 
             if requested_relations is not None:
                 try:
@@ -329,11 +305,13 @@ async def create_entity(request: Request):
             cursor.execute("SELECT username FROM users WHERE user_id = %s;", (user_id,))
             user_row = cursor.fetchone()
             creator_username = user_row["username"] if user_row else None
+            version_context = touch_version(cursor, world_id, version, user_id)
             conn.commit()
 
             delete_cache_pattern(world_pattern(world_id))
 
     return {
+        "version_context": version_context,
         "entity": {
             "entity_id": entity_id,
             "world_id": entity_meta["world_id"],
@@ -357,6 +335,7 @@ async def create_entity(request: Request):
 @router.get("/worlds/{world_id}/entities")
 @log_endpoint
 @require_session
+@version_errors
 async def list_entities(request: Request):
     user_id = request.state.user_id
 
@@ -393,7 +372,7 @@ async def list_entities(request: Request):
             content={"error": "Invalid limit, offset or version"},
         )
 
-    with database.get_db() as conn:
+    with read_snapshot() as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT check_world_access(%s, %s, 'view') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
@@ -499,6 +478,7 @@ def load_entity(cursor, world_id: int, entity_id: int, version: int) -> dict | N
 @router.get("/worlds/{world_id}/entities/{entity_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def get_entity(request: Request):
     user_id = request.state.user_id
 
@@ -516,37 +496,7 @@ async def get_entity(request: Request):
     except (ValueError, TypeError):
         return JSONResponse(status_code=400, content={"error": "Invalid version"})
 
-    cache_k = entity_key(world_id, entity_id, requested_version, user_id)
-    cached_result = get_cache(cache_k)
-    if cached_result is not None:
-        # Permission flags must also refresh when a collaborator's role changes.
-        with database.get_db() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    "SELECT check_entity_access(%s, %s, 'view') AS allowed, "
-                    "check_entity_access(%s, %s, 'delete') AS can_delete;",
-                    (entity_id, user_id, entity_id, user_id),
-                )
-                permission = cursor.fetchone()
-
-        if not permission or not permission.get("allowed"):
-            return JSONResponse(
-                status_code=403,
-                content={"error": "You are not authorized to access this world"},
-            )
-
-        cached_result["can_delete"] = bool(
-            requested_version is None
-            and cached_result["entity"].get("is_active")
-            and permission.get("can_delete")
-        )
-        for image in cached_result["entity"]["images"]:
-            if image.get("s3_key", None) is not None:
-                image["image_url"] = get_presigned_url(image["s3_key"])
-
-        return cached_result
-
-    with database.get_db() as conn:
+    with read_snapshot() as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
@@ -556,7 +506,8 @@ async def get_entity(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            version, err = resolve_world_version(cursor, world_id, user_id, requested_version)
+            version, err = resolve_world_version(cursor, world_id, user_id, requested_version,
+                                                 for_edit=request.query_params.get("for_edit") == "true")
             if err:
                 return JSONResponse(status_code=403, content={"error": err})
 
@@ -567,6 +518,7 @@ async def get_entity(request: Request):
                 )
 
             entity = load_entity(cursor, world_id, entity_id, version)
+            version_context = read_context(cursor, world_id, version)
 
             can_delete = False
             if entity and entity["is_active"] and (requested_version is None or requested_version == "pending"):
@@ -585,14 +537,14 @@ async def get_entity(request: Request):
             content={"error": "Unable to find the entity"},
         )
 
-    result = {"entity": entity, "version": version, "can_delete": can_delete}
-    set_cache(cache_k, result)
+    result = {"entity": entity, "version": version, "can_delete": can_delete, "version_context": version_context}
     return result
 
 
 @router.get("/worlds/{world_id}/entities/{entity_id}/versions")
 @log_endpoint
 @require_session
+@version_errors
 async def list_entity_versions(request: Request):
     user_id = request.state.user_id
 
@@ -605,7 +557,7 @@ async def list_entity_versions(request: Request):
             content={"error": "Missing/invalid world or entity ID"},
         )
 
-    with database.get_db() as conn:
+    with read_snapshot() as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT check_entity_access(%s, %s, 'view') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
@@ -626,7 +578,7 @@ async def list_entity_versions(request: Request):
                            v.world_id,
                            ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
                     FROM versions v
-                    WHERE v.world_id = %s
+                    WHERE v.world_id = %s AND (v.is_approved OR check_world_access(v.world_id, %s, 'edit'))
                 )
                 SELECT wv.version,
                        wv.version_number,
@@ -642,10 +594,11 @@ async def list_entity_versions(request: Request):
                        eb.is_active
                 FROM world_versions wv
                 JOIN entities_blobs eb ON eb.version = wv.version AND eb.entity_id = %s
+                JOIN entities e ON e.entity_id = eb.entity_id AND e.world_id = wv.world_id
                 LEFT JOIN users u ON u.user_id = wv.edited_by
                 ORDER BY wv.version DESC;
                 """,
-                (world_id, entity_id),
+                (world_id, user_id, entity_id),
             )
             versions = cursor.fetchall()
             for v in versions:
@@ -661,6 +614,7 @@ async def list_entity_versions(request: Request):
 @router.patch("/worlds/{world_id}/entities/{entity_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def update_entity(request: Request):
     """Edits an entity in the world's current version.
 
@@ -700,7 +654,7 @@ async def update_entity(request: Request):
         if error:
             return JSONResponse(status_code=400, content={"error": error})
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id) as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT check_entity_access(%s, %s, 'edit') AS allowed;", (entity_id, user_id))
             permission = cursor.fetchone()
@@ -740,6 +694,8 @@ async def update_entity(request: Request):
             if error:
                 return JSONResponse(status_code=400, content={"error": error})
 
+            ensure_unique_name(cursor, world_id, version, entity["name"], entity_id)
+
             cursor.execute(
                 """
                 INSERT INTO entities_blobs (entity_id, version, name, description,
@@ -770,26 +726,8 @@ async def update_entity(request: Request):
             )
 
             if "images" in payload:
-                cursor.execute(
-                    """
-                    DELETE FROM entities_images
-                    WHERE entity_id = %s
-                      AND version = %s;
-                    """,
-                    (entity_id, version),
-                )
-                for image_url in entity["images"]:
-                    image_hash = get_or_create_image_hash(cursor, image_url, user_id)
-                    if not image_hash:
-                        continue
-                    cursor.execute(
-                        """
-                        INSERT INTO entities_images (entity_id, version, image_hash)
-                        VALUES (%s, %s, %s)
-                        ON CONFLICT (entity_id, version, image_hash) DO NOTHING;
-                        """,
-                        (entity_id, version, image_hash),
-                    )
+                hashes = [get_or_create_image_hash(cursor, url, user_id) for url in entity["images"]]
+                replace_image_set(cursor, entity_id, version, [h for h in hashes if h])
 
             if requested_relations is not None:
                 try:
@@ -825,17 +763,19 @@ async def update_entity(request: Request):
             )
 
             updated = load_entity(cursor, world_id, entity_id, version)
+            version_context = touch_version(cursor, world_id, version, user_id)
             conn.commit()
 
             delete_cache_pattern(entity_pattern(world_id, entity_id))
             delete_cache_pattern(world_pattern(world_id))
 
-    return {"entity": updated, "version": version}
+    return {"entity": updated, "version": version, "version_context": version_context}
 
 
 @router.delete("/worlds/{world_id}/entities/{entity_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def delete_entity(request: Request):
     user_id = request.state.user_id
 
@@ -854,7 +794,7 @@ async def delete_entity(request: Request):
             content={"error": "Missing/invalid world or entity ID"},
         )
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id) as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_entity_access(%s, %s, 'delete') AS allowed;",
@@ -910,13 +850,19 @@ async def delete_entity(request: Request):
                        lr.directed,
                        lr.color,
                        FALSE
-                FROM latest_relations lr
+                FROM entities_relations er
+                JOIN LATERAL (
+                    SELECT er.world_id, er.entity_1, er.entity_2, rb.*
+                    FROM entities_relations_blobs rb
+                    WHERE rb.relation_id = er.relation_id AND rb.version <= %s
+                    ORDER BY rb.version DESC LIMIT 1
+                ) lr ON TRUE
                 WHERE lr.world_id = %s
                   AND (lr.entity_1 = %s OR lr.entity_2 = %s)
                   AND lr.is_active
                 ON CONFLICT (relation_id, version) DO UPDATE SET is_active = FALSE;
                 """,
-                (version, world_id, entity_id, entity_id),
+                (version, version, world_id, entity_id, entity_id),
             )
             cursor.execute(
                 """
@@ -943,9 +889,22 @@ async def delete_entity(request: Request):
                 """,
                 (world_id,),
             )
+            version_context = touch_version(cursor, world_id, version, user_id)
             conn.commit()
 
             delete_cache_pattern(entity_pattern(world_id, entity_id))
             delete_cache_pattern(world_pattern(world_id))
 
-    return {"success": True}
+    return {"success": True, "version_context": version_context}
+
+
+def ensure_unique_name(cursor, world_id, version, name, entity_id=None):
+    cursor.execute(
+        "SELECT 1 FROM entities e JOIN LATERAL (SELECT name, is_active FROM entities_blobs "
+        "WHERE entity_id = e.entity_id AND version <= %s ORDER BY version DESC LIMIT 1) eb ON TRUE "
+        "WHERE e.world_id = %s AND eb.is_active AND lower(btrim(eb.name)) = lower(btrim(%s)) "
+        "AND (%s::bigint IS NULL OR e.entity_id != %s) LIMIT 1;",
+        (version, world_id, name, entity_id, entity_id),
+    )
+    if cursor.fetchone():
+        raise VersionError(409, "ENTITY_NAME_EXISTS", "An active entity already has this name")

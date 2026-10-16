@@ -62,7 +62,7 @@ def can_edit_comment(comment: CommentOwnership, user_id: int | None) -> bool:
 _LATEST_VERSION = """
     WITH latest_version AS (
         SELECT version FROM versions
-        WHERE world_id = %s
+        WHERE world_id = %s AND is_approved = TRUE
         ORDER BY version DESC
         LIMIT 1
     )

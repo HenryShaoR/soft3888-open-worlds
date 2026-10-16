@@ -2370,3 +2370,18 @@ FastAPI endpoint decorator providing asynchronous API auditing and logging.
   2. Protects sensitive parameters (`password`, `code`) by hashing values with SHA-256 before persistence.
   3. Truncates long string values (>200 chars) with SHA-256 fingerprints to prevent database bloat while maintaining auditability.
   4. Queues non-blocking insert into the PostgreSQL `api_logs` table via `BackgroundTasks`.
+
+## Linear versioning preconditions
+
+World PATCH, entity/relation content mutations, approval, discard, and revert
+require `If-Match: <version_context.write_token>` from the loaded snapshot.
+Missing tokens return `428 VERSION_REQUIRED`; stale tokens return
+`409 VERSION_CHANGED`. GET `version=pending` never creates a draft. World/entity
+GET `for_edit=true` selects the pending snapshot if one exists, otherwise the
+current release, and requires edit permission.
+
+Only owners can approve/discard/revert. A pending version blocks creating a
+separate release or reverting (`409 PENDING_EXISTS`). Owners may amend the
+current release only when no pending version exists. Approval publishes the
+entire reviewed pending revision. See the
+[complete contract](Collaborative_Editing_Implementation_Plan.md) for examples.

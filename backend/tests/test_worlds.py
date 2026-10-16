@@ -16,6 +16,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from util import auth_dependency_fakes
+from version_test_support import VersionServiceUnitMixin
 
 with auth_dependency_fakes():
     from endpoint import worlds
@@ -109,12 +110,17 @@ class FakeCursor:
         if self.fetch_results is not None:
             res = self.fetch_results.pop(0) if self.fetch_results else None
             if res is not None and isinstance(res, dict):
+                res.setdefault("revision", 0)
+                res.setdefault("is_approved", True)
                 res.setdefault("can_view", True)
                 res.setdefault("can_edit", True)
                 res.setdefault("can_delete", True)
             return res
         if self.returned_world is not None and isinstance(self.returned_world, dict):
             res = dict(self.returned_world)
+            res.setdefault("version", 1)
+            res.setdefault("revision", 0)
+            res.setdefault("is_approved", True)
             res.setdefault("can_view", True)
             res.setdefault("can_edit", True)
             res.setdefault("can_delete", True)
@@ -152,7 +158,9 @@ class FakeConnection:
         pass
 
 
-class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+class CreateWorldEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_create_world_success_with_genre(self):
         world_meta = {
             "world_id": 101,
@@ -209,6 +217,9 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
             "is_private": False,
         }
 
+        expected_world["version_context"] = {
+            "version": 1, "revision": 0, "is_approved": True, "write_token": '"101:1:0"',
+        }
         self.assertEqual(response, {"world": expected_world})
         self.assertEqual(len(cursor.queries), 4)  # images, worlds, versions, worlds_blobs
         self.assertIn("INSERT INTO images", cursor.queries[0][0])
@@ -238,7 +249,9 @@ class CreateWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "You are not logged in"})
 
 
-class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+class GetWorldEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_get_world_success(self):
         world_row = {
             "world_id": 42,
@@ -275,7 +288,7 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("creator_username", sql_query)
         self.assertIn("LEFT JOIN users", sql_query)
         self.assertIn("INNER JOIN LATERAL", sql_query)
-        self.assertEqual(params, (1, 1, 42))
+        self.assertEqual(params, (1, 1, 1, 1, 42))
 
         # The client needs this to offer editing to collaborators, not just the creator
         permission_query, permission_params = cursor.queries[1]
@@ -326,8 +339,8 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response["world"]["name"], "Aethelgard v1.0")
         sql_query, params = cursor.queries[0]
-        self.assertIn("v.version <= %s", sql_query)
-        self.assertEqual(params, (1, 1, 1, 42))
+        self.assertIn("v.version = %s", sql_query)
+        self.assertEqual(params, (1, 1, 1, 1, 42))
 
     async def test_get_world_with_version_query_param_string(self):
         world_row = {
@@ -358,8 +371,8 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response["world"]["name"], "Aethelgard v1.0")
         sql_query, params = cursor.queries[0]
-        self.assertIn("version_name = %s", sql_query)
-        self.assertEqual(params, (1, 1, "v1.0", 42))
+        self.assertIn("v.version = %s", sql_query)
+        self.assertEqual(params, (1, 1, 1, 1, 42))
 
     async def test_get_world_missing_or_invalid_id(self):
         request_missing = FakeRequest(user_id=1, path_params={})
@@ -450,7 +463,9 @@ class GetWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         )
 
 
-class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
+class GetWorldVersionsEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_get_world_versions_success(self):
         versions_rows = [
             {
@@ -526,7 +541,9 @@ class GetWorldVersionsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "Missing/invalid world ID"})
 
 
-class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
+class GetWorldsEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_similar_world_lookup_requires_access_to_source_world(self):
         cursor = FakeCursor(fetch_results=[None])
         with patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
@@ -884,7 +901,9 @@ class GetWorldsEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "Invalid editable value"})
 
 
-class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+class DeleteWorldEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_delete_world_success(self):
         cursor = FakeCursor(fetch_results=[{"creator_id": 1, "can_delete": True}, []])
         connection = FakeConnection(cursor)
@@ -983,7 +1002,9 @@ class DeleteWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(connection.commit_count, 0)
 
 
-class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+class PatchWorldEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_patch_world_partial_success_updates_current_version_in_place(self):
         world_meta = {"creator_id": 1, "created_at": "2026-08-24T00:00:00", "views": 5}
         current_state = {
@@ -1007,7 +1028,7 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         }
         updated_meta = {"world_id": 42, "creator_id": 1, "views": 5, "updated_at": "2026-08-24T01:00:00"}
 
-        cursor = FakeCursor(fetch_results=[world_meta, current_state, new_blob_row, updated_meta])
+        cursor = FakeCursor(fetch_results=[world_meta, current_state, current_state, new_blob_row, updated_meta])
         connection = FakeConnection(cursor)
         payload = {"name": "Updated Realm", "genre": "Sci-Fi"}
         request = FakeRequest(payload=payload, user_id=1, path_params={"world_id": "42"})
@@ -1136,8 +1157,8 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(response, JSONResponse)
         self.assertEqual(response.status_code, 409)
         self.assertEqual(json.loads(response.body), {
-            "error": "Version name 'v1.0' already exists for this world",
-            "field": "version_name",
+            "error": "Release name already exists",
+            "code": "NAME_EXISTS",
         })
 
     async def test_patch_world_empty_payload_returns_current_world(self):
@@ -1230,7 +1251,9 @@ class PatchWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(response.body), {"error": "You are not authorized to edit this world"})
 
 
-class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
+class ToggleLikeWorldEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_toggle_like_world_returns_401_for_guest_user(self):
         request = FakeRequest(user_id=None, path_params={"world_id": "42"})
         response = await worlds.toggle_like_world(request=request)
@@ -1312,7 +1335,9 @@ class ToggleLikeWorldEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(delete_params, (42, 1))
 
 
-class WorldAccessEndpointsTest(unittest.IsolatedAsyncioTestCase):
+class WorldAccessEndpointsTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_get_world_access_success(self):
         cursor = FakeCursor(
             fetch_results=[

@@ -11,6 +11,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from util import auth_dependency_fakes
+from version_test_support import VersionServiceUnitMixin
 
 with auth_dependency_fakes():
     from endpoint import entities
@@ -202,7 +203,9 @@ class PayloadValidationTest(unittest.TestCase):
         self.assertIsNotNone(error)
 
 
-class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
+class CreateEntityTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def _call(self, payload=VALID_PAYLOAD, results=None, world_id="1", user_id=1):
         cursor = FakeCursor(results if results is not None else happy_path_results())
         connection = FakeConnection(cursor)
@@ -289,7 +292,7 @@ class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
 
         linked = [q for q, _ in result.cursor.queries if "INSERT INTO entities_images" in q]
         self.assertEqual(len(linked), 2)
-        self.assertIn("ON CONFLICT (entity_id, version, image_hash) DO NOTHING", linked[0])
+        self.assertTrue(any("INSERT INTO entity_image_sets" in q for q, _ in result.cursor.queries))
 
     async def test_entities_without_images_link_nothing(self):
         result = await self._call()
@@ -311,7 +314,9 @@ class CreateEntityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.connection.rollback_count, 1)
 
 
-class ListEntitiesTest(unittest.IsolatedAsyncioTestCase):
+class ListEntitiesTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def _call(self, results=None, query_params=None, world_id="1", user_id=1):
         cursor = FakeCursor(results if results is not None else [ALLOWED, VERSION_3, []])
         connection = FakeConnection(cursor)
@@ -428,7 +433,9 @@ EXISTING_ENTITY = {
 }
 
 
-class GetEntityTest(unittest.IsolatedAsyncioTestCase):
+class GetEntityTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def _call(self, results=None, world_id="1", entity_id="42", user_id=1,
                     query_params=None):
         cursor = FakeCursor(results if results is not None else [])
@@ -518,7 +525,9 @@ class GetEntityTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.cursor.queries, [])
 
 
-class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
+class UpdateEntityTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def _call(self, payload=None, results=None, world_id="1", entity_id="42",
                     user_id=1):
         if results is None:
@@ -647,7 +656,9 @@ class UpdateEntityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.connection.commit_count, 1)
 
 
-class ListEntityVersionsTest(unittest.IsolatedAsyncioTestCase):
+class ListEntityVersionsTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def _call(
         self,
         world_id: str = "1",
@@ -704,7 +715,9 @@ class ListEntityVersionsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.response.status_code, 403)
 
 
-class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
+class DeleteEntityTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def _call(self, results=None, world_id="1", entity_id="42", user_id=1):
         if results is None:
             results = [ALLOWED, VERSION_3, EXISTING_ENTITY, None]
@@ -725,7 +738,7 @@ class DeleteEntityTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_delete_entity_success(self):
         result = await self._call()
-        self.assertEqual(result.response, {"success": True})
+        self.assertTrue(result.response["success"])
         self.assertEqual(result.connection.commit_count, 1)
 
         permission_query, permission_params = result.cursor.queries[0]
