@@ -22,9 +22,10 @@ class CreateEntityTool(EntityTool):
     description = "Propose a complete new entity draft. Include relationships to existing same-world entities in relations, not separate relation_creation calls."
     argument_error = "AI returned invalid document fields or relationships."
     system_prompt_guidance = EntityTool.system_prompt_guidance + """
-For create_entity, include relationships when same-world choices exist, using
-context.relation.entities (and the current saved entity if available). Use [] when
-there are no choices. Bundle them in relations so they are reviewed with the new
+For create_entity, prefer to include relationships when same-world choices exist, using
+context.relation.entities (and the current saved entity if available), but relationships
+are optional. If no relationship is appropriate or provided, create the entity without
+relationships. Bundle any relationships in relations so they are reviewed with the new
 entity; do not also call relation_creation. Labels must be at most 5 letters.
 Include multiple relevant relationships when the context supports them, and honor
 the user's requested number when possible. Do not stop after the first connection.
@@ -42,8 +43,6 @@ On /home, explain that the user needs to create a world first."""
         current = context.relation
         if current is None and arguments.relations:
             raise AIError(422, "Wait for this world's relationship choices to load, or open the entity creation form and try again.")
-        if current and (current.entities or (context.entity and context.entity.id)) and not arguments.relations:
-            raise AIError(502, "AI omitted the new entity's relationships. Try again to create the entity with relationships.")
         proposal = self.proposal(arguments.model_dump(exclude={"relations"}), context)
         if arguments.relations:
             bundled = [relationship_proposal("relation_creation", "create", item.model_dump(), context,
