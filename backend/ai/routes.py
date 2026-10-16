@@ -8,7 +8,8 @@ from pydantic import ValidationError
 
 from .exceptions import AIError
 from .gemini import Gemini
-from .provider import AIProvider
+from .image_routes import router as image_router
+from .provider import ChatAIProvider
 from .schemas import ChatRequest
 from .tools import default_tools
 from utils.logger import log_endpoint
@@ -16,7 +17,8 @@ from utils.session import require_session
 
 
 router = APIRouter(prefix="/ai", tags=["AI"])
-ai_strategy: AIProvider = Gemini(tools=default_tools())
+router.include_router(image_router)
+ai_strategy: ChatAIProvider = Gemini(tools=default_tools())
 
 SYSTEM_PROMPT = """You are OpenWorld's worldbuilding assistant.
 The final user message contains current page/document context as JSON followed by
