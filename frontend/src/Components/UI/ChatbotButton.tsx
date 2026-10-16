@@ -15,8 +15,8 @@ const SUGGESTED_PROMPTS = [
 
 export interface ChatbotButtonProps {
   context?: AIContext;
-  handlers?: Partial<Record<AITarget | "relation", (proposal: AIProposal, mode: ApplyMode) => void>>;
-  onApply?: (proposal: AIProposal, mode: ApplyMode) => void;
+  handlers?: Partial<Record<AITarget | "relation", (proposal: AIProposal, mode: ApplyMode) => void | Promise<void>>>;
+  onApply?: (proposal: AIProposal, mode: ApplyMode) => void | Promise<void>;
 }
 
 interface ChatMessage {
@@ -113,7 +113,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
           prompt: text,
           context: props.context ?? {},
           history: messages.slice(-12).map(({ role, content, applied }) => ({
-            role, content: `${applied ? `[User ${applied === "accept" ? "accepted" : "appended"} this proposal]\n` : ""}${content}`.slice(0, 8000),
+            role, content: `${applied ? `[User ${applied === "accept" ? "accepted" : "chose to edit"} this proposal]\n` : ""}${content}`.slice(0, 8000),
           })),
         }),
       });
@@ -159,13 +159,14 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     }
   };
 
-  const applyChange = (message: ChatMessage, mode: ApplyMode) => {
+  const applyChange = async (message: ChatMessage, mode: ApplyMode) => {
     if (!message.proposal || message.applied) return;
     try {
       const createAnother = message.proposal.target !== "relation" && message.proposal.operation === "create" && props.context?.[message.proposal.target]?.id;
-      const handler = createAnother ? props.onApply : props.handlers?.[message.proposal.target] ?? props.onApply;
+      const directCreate = mode === "accept" && message.proposal.target !== "relation" && message.proposal.operation === "create";
+      const handler = createAnother || directCreate ? props.onApply : props.handlers?.[message.proposal.target] ?? props.onApply;
       if (!handler) throw new Error("Open a creation or edit form to apply this change.");
-      handler(message.proposal, mode);
+      await handler(message.proposal, mode);
       setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, applied: mode } : item));
       setError(null);
     } catch (failure) {
@@ -271,7 +272,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                   {message.proposal && (
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
                       {message.proposal.target === "relation" && message.proposal.operation === "update" && (
-                        <p className="w-full text-xs text-[#9599a6]">Accept updates this relationship. Append keeps it and adds a separate relationship.</p>
+                        <p className="w-full text-xs text-[#9599a6]">Accept applies this relationship change to the draft. Edit opens the relationship editor.</p>
                       )}
                       <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
                         onClick={() => applyChange(message, "accept")}
@@ -279,12 +280,12 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                         Accept this change
                       </Button>
                       <Button type="button" disabled={Boolean(message.applied) || isSubmitting}
-                        onClick={() => applyChange(message, "append")}
+                        onClick={() => applyChange(message, "edit")}
                         className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
-                        Append this change
+                        Edit this change
                       </Button>
                       {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
-                        {message.applied === "accept" ? "Accepted" : "Appended"} to the draft.
+                        {message.applied === "accept" ? "Accepted" : "Opened for editing"}.
                       </p>}
                     </div>
                   )}
@@ -349,7 +350,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
             </div>
           </div>
           <p id={`${panelId}-availability`} className="mt-2.5 text-center text-[11px] text-[#9599a6]">
-            Changes apply only when you accept or append them. Save using the form.
+            Accept creates new worlds and entities immediately. Other changes apply to a draft; Edit opens the form.
           </p>
         </form>
       </section>

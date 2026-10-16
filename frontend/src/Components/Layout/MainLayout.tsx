@@ -9,6 +9,7 @@ import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
 import { parseSearchParams } from "../../utils/worldSearch";
 import { UserAvatar } from "../UI/UserAvatar";
 import Logo from "../../assets/react.svg";
+import { apiMutate } from "../../utils/apiCache";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -85,10 +86,53 @@ export default function MainLayout({
   const isGuest = authUser?.is_guest === true;
   const isAuthenticatedUser = Boolean(user?.userId) && !isGuest;
 
-  const openAIChange = (proposal: AIProposal, mode: ApplyMode) => {
+  const openAIChange = async (proposal: AIProposal, mode: ApplyMode) => {
     if (!isAuthenticatedUser) throw new Error("Log in to apply AI changes.");
     const context = chatbotProps.context ?? {};
     const worldId = context.world?.id;
+
+    if (mode === "accept" && proposal.target !== "relation" && proposal.operation === "create") {
+      const isWorld = proposal.target === "world";
+      const payload = isWorld
+        ? {
+            name: proposal.arguments.title,
+            genre: proposal.arguments.genre,
+            tags: proposal.arguments.tags,
+            description: proposal.arguments.description,
+            image_url: "",
+            is_private: false,
+          }
+        : {
+            name: proposal.arguments.name,
+            entity_type: proposal.arguments.entity_type,
+            tags: proposal.arguments.tags,
+            description: proposal.arguments.description,
+            images: [],
+            ...(proposal.relationships?.length ? {
+              relations: proposal.relationships.map((relation) => ({
+                other_entity_id: relation.arguments.other_entity_id,
+                direction: relation.arguments.direction,
+                relation_type: relation.arguments.relation_type,
+                directed: relation.arguments.directed,
+                color: Number.parseInt((relation.arguments.color ?? "#8d74ff").replace(/^#/, ""), 16),
+              })),
+            } : {}),
+          };
+      const url = isWorld ? `${API_URL}/worlds/new` : worldId ? `${API_URL}/worlds/${worldId}/entities` : null;
+      if (!url) throw new Error("Create or open a world before accepting a new entity.");
+      const response = await apiMutate(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || data?.detail || `Could not create ${isWorld ? "world" : "entity"}.`);
+      showToast(isWorld ? "World created successfully." : "Entity created successfully.", "success");
+      if (isWorld && data?.world?.world_id) navigate(`/worlds/${data.world.world_id}`);
+      return;
+    }
+
     const destinations = {
       create_world: "/worlds/new",
       create_entity: worldId ? `/worlds/${worldId}/entities/new` : null,
@@ -103,7 +147,7 @@ export default function MainLayout({
     if (!destination) throw new Error("Open or save the relevant world or entity first, then apply this change.");
     navigate(destination, { state: { aiChange: {
       proposal: proposal.target !== "relation" && proposal.operation === "create" ? { ...proposal, base: null } : proposal,
-      mode,
+      mode: "edit",
     } } });
   };
 

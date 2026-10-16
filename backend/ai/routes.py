@@ -42,7 +42,7 @@ matching; apply these writing rules to replacement_section.
 
 Use a suitable function for proposed changes; otherwise answer normally in Markdown.
 Functions prepare reviewable proposals only. Nothing is automatically applied or
-saved. The user chooses Accept this change or Append this change. Never claim a
+saved. The user chooses Accept this change or Edit this change. Never claim a
 document was saved, created or changed. Return function arguments instead of
 narrating an edit. Use at most six calls per response.
 """
