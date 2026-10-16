@@ -6,7 +6,6 @@ import {
   Sparkles,
   ArrowLeft,
   BookOpen,
-  Image as ImageIcon,
   CheckCircle2,
   AlertCircle,
   Save,
@@ -23,6 +22,7 @@ import {
 import { useToast } from "../Context";
 import { useAIEditor } from "../Context/Chatbot";
 import { relationDraftFromApi, type AIDocument, type AIRelationContext, type AIRelationDraft } from "../utils/aiChanges";
+import { CoverArtCard } from "../Components/Form/CoverArtCard";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
 import { ColorPicker } from "../Components/World/ColorPicker";
@@ -142,8 +142,8 @@ export default function CreateEntityPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
   const [s3KeyMap, setS3KeyMap] = useState<Record<string, string>>({});
-  const [imageDraft, setImageDraft] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isGeneratingCover, setIsGeneratingCover] = useState(false);
 
   // Versioning State
   const [newVersionName, setNewVersionName] = useState("");
@@ -408,34 +408,9 @@ export default function CreateEntityPage() {
     setErrors((current) => ({ ...current, relations: "" }));
   };
 
-  // Image addition via URL
-  const handleAddImageUrl = () => {
-    const url = imageDraft.trim();
-    if (!url) return;
-
-    if (images.length >= MAX_ENTITY_IMAGES) {
-      setErrors((prev) => ({
-        ...prev,
-        images: `You can attach at most ${MAX_ENTITY_IMAGES} images.`,
-      }));
-      return;
-    }
-
-    if (images.includes(url)) {
-      setErrors((prev) => ({
-        ...prev,
-        images: "That image is already attached.",
-      }));
-      return;
-    }
-
-    setImages([...images, url]);
-    setImageDraft("");
-    setErrors((prev) => ({ ...prev, images: "" }));
-  };
-
   // Image Upload handler - uploads directly to backend /images/upload and stores s3_key
   const handleUploadFile = async (file: File) => {
+    if (isSaving || isGeneratingCover || isUploadingImage) return;
     if (images.length >= MAX_ENTITY_IMAGES) {
       showToast(`Maximum limit of ${MAX_ENTITY_IMAGES} images reached.`, "error");
       return;
@@ -536,6 +511,7 @@ export default function CreateEntityPage() {
   };
 
   const executeSave = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
+    if (isGeneratingCover || isUploadingImage) return;
     const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
     const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
 
@@ -1002,18 +978,30 @@ export default function CreateEntityPage() {
               {/* ------------------------------------------------------------- */}
               {/* SECTION 3: Visual Imagery & Gallery                           */}
               {/* ------------------------------------------------------------- */}
-              <Card
+              <CoverArtCard
                 id="imagery"
                 title="3. Visual Imagery & Gallery"
                 subtitle={`Attach concept art, portraits, maps, or sketches (up to ${MAX_ENTITY_IMAGES}).`}
-                icon={<ImageIcon className="h-5 w-5" />}
+                key={`${worldId}-${entityId ?? "new"}`}
+                target="entity"
+                name={name}
+                description={description}
+                disabled={isSaving || isUploadingImage}
+                generationDisabled={images.length >= MAX_ENTITY_IMAGES}
+                onGeneratingChange={setIsGeneratingCover}
+                onAccept={(cover) => {
+                  if (images.length >= MAX_ENTITY_IMAGES) return false;
+                  setImages((current) => [cover.image_url, ...current.filter((url) => url !== cover.image_url)]);
+                  setS3KeyMap((current) => ({ ...current, [cover.image_url]: cover.s3_key }));
+                  setErrors((current) => ({ ...current, images: "" }));
+                }}
                 action={
                   <span className="text-xs font-semibold text-[#8c91a0]">
                     {images.length}/{MAX_ENTITY_IMAGES}
                   </span>
                 }
               >
-                {/* Upload Zone & URL Input */}
+                {/* Upload Zone */}
                 <div className="space-y-4">
                   {/* Drag & Drop File Zone */}
                   <div
@@ -1056,37 +1044,6 @@ export default function CreateEntityPage() {
                     <span className="text-[11px] text-[#7d8294] mt-0.5">
                       Supports JPG, PNG, WebP, GIF (Max 10MB)
                     </span>
-                  </div>
-
-                  {/* URL Paste Option */}
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#6f7384]">
-                        <Link2 className="h-4 w-4" />
-                      </div>
-                      <input
-                        type="url"
-                        value={imageDraft}
-                        onChange={(e) => setImageDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleAddImageUrl();
-                          }
-                        }}
-                        placeholder="...or paste an external artwork image URL and press Enter"
-                        className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-[#5c606e] outline-none hover:bg-white/[0.06] focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleAddImageUrl}
-                      disabled={!imageDraft.trim() || images.length >= MAX_ENTITY_IMAGES}
-                    >
-                      Attach
-                    </Button>
                   </div>
 
                   {errors.images && (
@@ -1147,7 +1104,7 @@ export default function CreateEntityPage() {
                     </div>
                   )}
                 </div>
-              </Card>
+              </CoverArtCard>
 
               {/* ------------------------------------------------------------- */}
 
@@ -1620,6 +1577,7 @@ export default function CreateEntityPage() {
                       variant="primary"
                       size="lg"
                       isLoading={isSaving}
+                      disabled={isGeneratingCover || isUploadingImage}
                       className="w-full"
                       leftIcon={isEditMode ? <Save className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
                     >

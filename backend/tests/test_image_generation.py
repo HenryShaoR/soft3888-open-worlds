@@ -151,6 +151,29 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
         await routes.generate_cover(request({"title": "Moonsea"}))
         self.assertIn("evocative visual style", self.mocks["generate"].call_args.args[0])
 
+    async def test_entity_cover_uses_entity_context_and_prompt(self):
+        payload = {"target": "entity", "title": "A" * 120, "description": "An ancient guardian"}
+        result = await routes.generate_cover(request(payload))
+        self.assertIn("image_url", result)
+        args, kwargs = self.mocks["generate"].call_args
+        self.assertIn("Illustrate this entity", args[0])
+        self.assertEqual(args[1], {"title": payload["title"], "description": payload["description"]})
+        self.assertEqual(kwargs["system_prompt"], routes.ENTITY_COVER_PROMPT)
+
+    async def test_title_limits_depend_on_artwork_target(self):
+        self.assertIn("image_url", await routes.generate_cover(request({"target": "entity", "title": "A"})))
+        self.mocks["generate"].reset_mock()
+        for payload in (
+            {"title": "AB"},
+            {"target": "world", "title": "A" * 81},
+            {"target": "entity", "title": "A" * 121},
+            {"target": "entity", "title": " "},
+            {"target": "unknown", "title": "Moonsea"},
+        ):
+            with self.subTest(payload=payload):
+                self.assertEqual((await routes.generate_cover(request(payload))).status_code, 400)
+        self.mocks["generate"].assert_not_called()
+
     async def test_authentication_precedes_generation(self):
         result = await routes.generate_cover(request(self.payload, cookie=False))
         self.assertEqual(result.status_code, 401)
