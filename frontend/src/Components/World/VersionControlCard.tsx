@@ -124,7 +124,7 @@ export function VersionControlCard({
           {!hasContentChanges && (
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs text-[#8e93a4] flex items-center gap-2">
               <AlertCircle className="h-4 w-4 text-[#8d74ff] shrink-0" />
-              <span>Modify {contentTypeName} lore or details to unlock checkpoint versioning.</span>
+              <span>No {contentTypeName} changes yet. {hasPendingDraft || isCollaborator ? "You can still update draft notes." : "You can still update notes or create a release."}</span>
             </div>
           )}
 
@@ -145,7 +145,7 @@ export function VersionControlCard({
                 <span>Collaborator Mode: Push for Approval</span>
               </div>
               <p className="text-neutral-300 leading-relaxed text-[11px]">
-                Your changes will be saved into an invisible draft version. You cannot publish a live version or amend existing versions directly; the world owner must review and approve these changes.
+                Your first save creates a shared draft if none exists. Owners and collaborators can edit it; the owner approves the entire draft to publish it.
               </p>
             </div>
           ) : null}
@@ -160,7 +160,6 @@ export function VersionControlCard({
                 <button
                   type="button"
                   onClick={() => onIsUpdateCurrentModeChange(false)}
-                  disabled={!hasContentChanges}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
                     !isUpdateCurrentMode
                       ? "bg-[#8d74ff] text-white shadow-md shadow-[#8d74ff]/30 font-bold"
@@ -182,7 +181,6 @@ export function VersionControlCard({
                     onIsUpdateCurrentModeChange(true);
                     onVersionNameChange("");
                   }}
-                  disabled={!hasContentChanges}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
                     isUpdateCurrentMode
                       ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-md font-bold"
@@ -214,23 +212,14 @@ export function VersionControlCard({
               id="newVersionName"
               label={showUpdateCurrentOption ? "New Version Name" : "Initial Version Name"}
               error={activeError}
-              description={
-                hasContentChanges
-                  ? "Specify a version name to create a new version checkpoint for this update."
-                  : `Disabled: no changes made to ${contentTypeName}.`
-              }
+              description="Specify a version name to create a new release."
             >
               <input
                 id="newVersionName"
                 type="text"
                 value={newVersionName}
                 onChange={(e) => onVersionNameChange(e.target.value)}
-                disabled={!hasContentChanges}
-                placeholder={
-                  hasContentChanges
-                    ? "e.g. v1.5.2 or Season-2"
-                    : `Make changes to ${contentTypeName} to enable`
-                }
+                placeholder="e.g. v1.5.2 or Season-2"
                 className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/[0.04]"
               />
             </FormField>
@@ -239,7 +228,7 @@ export function VersionControlCard({
           <FormField
             id="versionNotes"
             label={
-              isCollaborator
+              hasPendingDraft || isCollaborator
                 ? "Submission Notes for Owner Review"
                 : isUpdateCurrentMode
                 ? `Changelog for ${currentVersionName}`
@@ -248,26 +237,17 @@ export function VersionControlCard({
                 : `Changelog for New Version`
             }
             description={
-              isCollaborator
+              hasPendingDraft || isCollaborator
                 ? "Explain the purpose of your edits for the owner to review before approving."
-                : hasContentChanges
-                ? isUpdateCurrentMode
+                : isUpdateCurrentMode
                   ? `Update the changelog notes for current active version ${currentVersionName}.`
-                  : "Write release notes or summary for this new version checkpoint."
-                : `Disabled: no changes made to ${contentTypeName}.`
+                  : "Write release notes or a summary for this new version."
             }
           >
-            <div
-              className={
-                !hasContentChanges
-                  ? "opacity-40 pointer-events-none cursor-not-allowed select-none transition-opacity duration-200"
-                  : ""
-              }
-            >
+            <div>
               <MarkdownEditor
                 value={versionNotes}
                 onChange={(newMd) => onVersionNotesChange(newMd)}
-                disabled={!hasContentChanges}
                 placeholder={isCollaborator ? "Describe your edits for the owner to review..." : "List key updates, lore additions, or balance changes..."}
                 minHeight="120px"
               />
@@ -277,8 +257,8 @@ export function VersionControlCard({
       ) : (
         <div className="pt-1 text-xs text-[#808494] flex items-center justify-between">
           <span>
-            {isCollaborator
-              ? "Will push to draft for owner approval"
+            {hasPendingDraft || isCollaborator
+              ? "Will save to draft for owner approval"
               : !hasContentChanges
               ? "No changes made yet"
               : isUpdateCurrentMode

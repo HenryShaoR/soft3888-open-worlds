@@ -1,5 +1,7 @@
-import { useState, useId } from "react";
-import { apiMutate } from "../../utils/apiCache";
+import { useState, useId, useEffect } from "react";
+import { versionMutate, requireVersion, VersionConflictError, type VersionContext } from "../../utils/versioning";
+import type { ApiWorldDetails } from "../../Pages/viewWorld";
+import { apiGet } from "../../utils/apiCache";
 import {
   RotateCcw,
   AlertTriangle,
@@ -49,18 +51,38 @@ function RevertFormContent({
     () =>
       `Reverted to historical version ${targetVersion.version_name} (snapshot #${versionNumber}).`
   );
+  const [currentContext, setCurrentContext] = useState<VersionContext | null>(null);
+  const [currentRelease, setCurrentRelease] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ world: ApiWorldDetails }>(`${API_URL}/worlds/${worldId}?for_edit=true`)
+      .then(({ world }) => {
+        if (cancelled) return;
+        if (world.user_role !== "owner") throw new Error("Only the owner can revert a version.");
+        const context = requireVersion(world.version_context);
+        if (!context.is_approved || world.has_pending_version) throw new Error("Resolve the pending draft before reverting.");
+        setCurrentContext(context);
+        setCurrentRelease(world.version_name);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setErrorMessage(error instanceof Error ? error.message : "Could not load the current release.");
+      });
+    return () => { cancelled = true; };
+  }, [API_URL, worldId]);
+
   const handleConfirmRevert = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentContext || isSubmitting) return;
     setIsSubmitting(true);
     setErrorMessage(null);
 
     try {
-      const response = await apiMutate(`${API_URL}/worlds/${worldId}/revert`, {
+      const response = await versionMutate(`${API_URL}/worlds/${worldId}/revert`, currentContext, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -90,7 +112,8 @@ function RevertFormContent({
       onClose();
     } catch (err) {
       console.error("Revert version error:", err);
-      const msg = "A network error occurred while reverting";
+      if (err instanceof VersionConflictError) setCurrentContext(null);
+      const msg = (err instanceof Error ? err.message : "Could not revert this version.") + " Close and reopen this dialog to review the current release.";
       setErrorMessage(msg);
       showToast(msg, "error");
     } finally {
@@ -100,6 +123,7 @@ function RevertFormContent({
 
   return (
     <form onSubmit={handleConfirmRevert} className="space-y-6">
+      {currentRelease && <p className="text-sm text-amber-200">This creates a new release after {currentRelease}.</p>}
       {/* 2-Column Responsive Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* ================================================================= */}
@@ -254,7 +278,7 @@ function RevertFormContent({
             type="submit"
             variant="primary"
             size="sm"
-            disabled={isSubmitting || !versionName.trim()}
+            disabled={isSubmitting || !currentContext || !versionName.trim()}
             leftIcon={
               isSubmitting ? (
                 <Spinner spinnerClassName="h-3.5 w-3.5" containerClassName="h-3.5 w-3.5" />
@@ -280,9 +304,8 @@ export function RevertVersionModal({
   onSuccess,
 }: RevertVersionModalProps) {
   if (
-    !targetVersion ||
-    targetVersion.is_approved === false ||
-    targetVersion.version_name?.toLowerCase().includes("pending")
+    !isOpen || !targetVersion ||
+    targetVersion.is_approved === false
   ) {
     return null;
   }

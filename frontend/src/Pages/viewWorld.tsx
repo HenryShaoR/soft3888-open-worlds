@@ -56,7 +56,10 @@ import { CommentsSection } from "../Components/World/CommentsSection";
 import AccessSharingModal from "../Components/World/AccessSharingModal";
 import RevertVersionModal from "../Components/World/RevertVersionModal";
 
+import type { VersionContext } from "../utils/versioning";
+
 export interface ApiWorldDetails {
+  version_context?: VersionContext;
   world_id: number;
   name: string;
   description: string;
@@ -159,7 +162,7 @@ export default function ViewWorldPage() {
     );
   }, [versionQuery, versionsList]);
 
-  const isHistoricalWorldPage = Boolean(versionQuery && versionQuery !== "pending" && !isLatestVersion);
+  const isHistoricalWorldPage = Boolean(versionQuery && versionQuery !== "pending" && world?.version_context?.is_approved !== false && !isLatestVersion);
 
   // Similar realms
   const [similarWorlds, setSimilarWorlds] = useState<ApiSimilarWorld[]>([]);
@@ -712,7 +715,7 @@ export default function ViewWorldPage() {
         {/* Hero Content Container */}
         <div className="relative mx-auto max-w-[1500px] px-6 pt-6 pb-10 lg:px-10">
           {/* Banners: In preview mode, remove the yellow banner and only show the purple one */}
-          {Boolean(versionQuery === "pending" || world?.is_viewing_pending) ? (
+          {versionQuery === "pending" || world?.is_viewing_pending ? (
             <DraftPreviewBanner onExitPreview={handleToggleDraftPreview} />
           ) : (
             canEditWorld && world && Boolean(world.has_pending_version) && (
@@ -1180,7 +1183,7 @@ export default function ViewWorldPage() {
                   setSearchParams({ version: String(ver.version) });
                 }
                 setActiveTab("lore");
-                showToast(`Switched view to version ${ver.version_name}`, "info");
+                showToast(`Switched view to ${ver.is_approved === false ? "pending draft" : `version ${ver.version_name}`}`, "info");
               }}
               targetType="world"
               isLoading={isLoadingVersions}

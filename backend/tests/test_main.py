@@ -73,7 +73,7 @@ class ApplicationTest(unittest.IsolatedAsyncioTestCase):
     async def test_cache_headers_respect_permission_reads_mutations_and_failures(self):
         for method, status, path, expected in (
             ("GET", 200, "/worlds/42", "no-store"),
-            ("GET", 200, "/worlds/42/versions", "private, max-age=60"),
+            ("GET", 200, "/worlds/42/versions", "no-store"),
             ("GET", 403, "/worlds/42/versions", "no-store"),
             ("POST", 200, "/worlds/42/versions", "no-store"),
         ):

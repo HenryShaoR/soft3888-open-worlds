@@ -9,13 +9,16 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from util import auth_dependency_fakes
+from version_test_support import VersionServiceUnitMixin
 
 with auth_dependency_fakes():
     from endpoint import worlds
     from tests.test_worlds import FakeRequest, FakeCursor, FakeConnection
 
 
-class VersionDiffEndpointTest(unittest.IsolatedAsyncioTestCase):
+class VersionDiffEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_get_diff_requires_auth(self):
         req = FakeRequest(user_id=None, path_params={"world_id": "42"})
         res = await worlds.get_world_diff_endpoint(request=req)
@@ -50,7 +53,9 @@ class VersionDiffEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res, fake_diff)
 
 
-class VersionApproveEndpointTest(unittest.IsolatedAsyncioTestCase):
+class VersionApproveEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_approve_forbidden_for_non_creator(self):
         # World creator is 1, requester is 2
         cursor = FakeCursor(fetch_results=[{"creator_id": 1}])
@@ -96,6 +101,7 @@ class VersionApproveEndpointTest(unittest.IsolatedAsyncioTestCase):
         }
         cursor = FakeCursor(fetch_results=[
             {"creator_id": 1},  # world check
+            None,                # graph validation
             None,                # duplicate version name check (returns None -> no conflict)
             approved_row,        # RETURNING on UPDATE
         ])
@@ -110,6 +116,7 @@ class VersionApproveEndpointTest(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(worlds.database, "get_db", return_value=conn), \
              patch.object(worlds, "get_pending_version", return_value=fake_pending), \
+             patch.object(worlds, "compute_world_diff", return_value={"has_changes": True}), \
              patch.object(worlds, "delete_cache_pattern"):
             res = await worlds.approve_pending_version_endpoint(request=req)
 
@@ -118,7 +125,9 @@ class VersionApproveEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(conn.commit_count, 1)
 
 
-class VersionDiscardEndpointTest(unittest.IsolatedAsyncioTestCase):
+class VersionDiscardEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_discard_forbidden_for_non_creator(self):
         cursor = FakeCursor(fetch_results=[{"creator_id": 1}])
         conn = FakeConnection(cursor)
@@ -139,7 +148,7 @@ class VersionDiscardEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 404)
 
     async def test_discard_success(self):
-        cursor = FakeCursor(fetch_results=[{"creator_id": 1}, {"version": 3}])
+        cursor = FakeCursor(fetch_results=[{"creator_id": 1}, {"version": 3}, {"version": 1}, {"version": 1}])
         conn = FakeConnection(cursor)
         req = FakeRequest(user_id=1, path_params={"world_id": "42"})
 
@@ -151,7 +160,9 @@ class VersionDiscardEndpointTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(conn.commit_count, 1)
 
 
-class OwnerPendingModificationTest(unittest.IsolatedAsyncioTestCase):
+class OwnerPendingModificationTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def test_owner_patch_world_rejects_version_name_when_pending_exists(self):
         cursor = FakeCursor(fetch_results=[
             {"creator_id": 1, "can_edit": True},
@@ -166,8 +177,8 @@ class OwnerPendingModificationTest(unittest.IsolatedAsyncioTestCase):
         )
         with patch.object(worlds.database, "get_db", return_value=conn):
             res = await worlds.patch_world(request=req)
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("A pending draft already exists", json.loads(res.body)["error"])
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(json.loads(res.body)["code"], "PENDING_EXISTS")
 
     async def test_owner_revert_blocked_when_pending_exists(self):
         cursor = FakeCursor(fetch_results=[
@@ -183,8 +194,8 @@ class OwnerPendingModificationTest(unittest.IsolatedAsyncioTestCase):
         )
         with patch.object(worlds.database, "get_db", return_value=conn):
             res = await worlds.revert_world_version(request=req)
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("pending draft", json.loads(res.body)["error"])
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(json.loads(res.body)["code"], "PENDING_EXISTS")
 
     async def test_collaborator_revert_blocked(self):
         cursor = FakeCursor(fetch_results=[{"allowed": True}])
@@ -198,7 +209,7 @@ class OwnerPendingModificationTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(worlds.database, "get_db", return_value=conn):
             res = await worlds.revert_world_version(request=req)
         self.assertEqual(res.status_code, 403)
-        self.assertIn("Only the world owner can revert versions", json.loads(res.body)["error"])
+        self.assertEqual(json.loads(res.body)["code"], "OWNER_REQUIRED")
 
     async def test_revert_pending_draft_blocked(self):
         cursor = FakeCursor(fetch_results=[{"allowed": True}])

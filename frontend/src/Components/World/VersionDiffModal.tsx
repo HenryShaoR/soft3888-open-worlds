@@ -14,7 +14,8 @@ import {
 import { Modal } from "../UI/Modal";
 import { Button } from "../UI/Button";
 import Spinner from "../UI/Spinner";
-import { apiGet, apiMutate } from "../../utils/apiCache";
+import { versionMutate, VersionConflictError, type VersionContext } from "../../utils/versioning";
+import { apiGet } from "../../utils/apiCache";
 import { useToast } from "../../Context";
 
 export interface VersionDiffModalProps {
@@ -26,26 +27,38 @@ export interface VersionDiffModalProps {
   onDiscardSuccess?: () => void;
 }
 
+interface DiffDelta { base: unknown; pending: unknown }
+interface DiffEntity {
+  entity_id: number; name: string; entity_type: string; description?: string;
+  changes?: Record<string, DiffDelta>;
+}
+interface DiffRelation {
+  relation_id: number; entity_1: number; entity_2: number;
+  entity_1_name?: string; entity_2_name?: string; relation_type?: string;
+  changes?: Record<string, DiffDelta>;
+}
 export interface DiffResponse {
+  version_context?: VersionContext;
+  has_changes?: boolean;
   has_pending: boolean;
   base_version?: number;
   pending_version?: number;
   world_changed?: boolean;
-  world?: Record<string, { base: any; pending: any }>;
+  world?: Record<string, DiffDelta>;
   entities?: {
-    added: Array<Record<string, any>>;
-    modified: Array<Record<string, any>>;
-    deleted: Array<Record<string, any>>;
+    added: DiffEntity[];
+    modified: DiffEntity[];
+    deleted: DiffEntity[];
   };
   relations?: {
-    added: Array<Record<string, any>>;
-    modified: Array<Record<string, any>>;
-    deleted: Array<Record<string, any>>;
+    added: DiffRelation[];
+    modified: DiffRelation[];
+    deleted: DiffRelation[];
   };
 }
 
-function DeltaCompare({ before, after, label }: { before: any; after: any; label?: string }) {
-  const fmt = (v: any) => (typeof v === "object" ? JSON.stringify(v) : String(v || "None"));
+function DeltaCompare({ before, after, label }: { before: unknown; after: unknown; label?: string }) {
+  const fmt = (v: unknown) => (typeof v === "object" ? JSON.stringify(v) : String(v ?? "None"));
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
       <div className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-2 text-rose-300">
@@ -73,7 +86,11 @@ function DiffBadge({ variant, label }: { variant: "emerald" | "amber" | "rose"; 
   return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${colors}`}>{label}</span>;
 }
 
-export function VersionDiffModal({
+export function VersionDiffModal(props: VersionDiffModalProps) {
+  return props.isOpen ? <VersionDiffContent key={props.worldId} {...props} /> : null;
+}
+
+function VersionDiffContent({
   isOpen,
   onClose,
   worldId,
@@ -90,6 +107,8 @@ export function VersionDiffModal({
   const [isApproving, setIsApproving] = useState(false);
   const [versionName, setVersionName] = useState("");
   const [notes, setNotes] = useState("");
+  const [reviewConflict, setReviewConflict] = useState<string | null>(null);
+  const [reloadReview, setReloadReview] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Discard state
@@ -98,39 +117,38 @@ export function VersionDiffModal({
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
   useEffect(() => {
-    if (!isOpen) {
-      setDiff(null);
-      setError(null);
-      setIsApproving(false);
-      setIsDiscardConfirmOpen(false);
-      return;
-    }
-
+    let cancelled = false;
     const fetchDiff = async () => {
       setIsLoading(true);
       setError(null);
       try {
         const data = await apiGet<DiffResponse>(`${API_URL}/worlds/${worldId}/diff`);
+        if (cancelled) return;
+        setReviewConflict(null);
         setDiff(data);
         if (data.has_pending) {
           setVersionName("");
           setNotes("Approved collaborator contributions");
         }
-      } catch (err: any) {
-        setError(err.message || "Failed to load version difference");
+      } catch (err: unknown) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Failed to load version difference");
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     fetchDiff();
-  }, [isOpen, worldId, API_URL]);
+    return () => { cancelled = true; };
+  }, [isOpen, worldId, API_URL, reloadReview]);
 
   const handleConfirmApprove = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOwner || !hasAnyChanges) return;
+    if (isSubmitting || reviewConflict || isLoading || !diff?.has_pending || !diff.version_context) return;
     setIsSubmitting(true);
     try {
-      const res = await apiMutate(`${API_URL}/worlds/${worldId}/approve`, {
+      const res = await versionMutate(`${API_URL}/worlds/${worldId}/approve`, diff?.version_context, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -145,17 +163,24 @@ export function VersionDiffModal({
       showToast("Draft successfully approved and published!", "success");
       onApproveSuccess?.();
       onClose();
-    } catch (err: any) {
-      showToast(err.message || "Failed to approve version", "error");
+    } catch (err: unknown) {
+      if (err instanceof VersionConflictError) {
+        setReviewConflict(err.message);
+        setIsApproving(false);
+        setIsDiscardConfirmOpen(false);
+      }
+      showToast(err instanceof Error ? err.message : "Failed to approve version", "error");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleConfirmDiscard = async () => {
+    if (!isOwner) return;
+    if (isSubmitting || reviewConflict || isLoading || !diff?.has_pending || !diff.version_context) return;
     setIsSubmitting(true);
     try {
-      const res = await apiMutate(`${API_URL}/worlds/${worldId}/discard`, {
+      const res = await versionMutate(`${API_URL}/worlds/${worldId}/discard`, diff?.version_context, {
         method: "POST",
       });
       if (!res.ok) {
@@ -165,8 +190,13 @@ export function VersionDiffModal({
       showToast("Pending draft discarded", "info");
       onDiscardSuccess?.();
       onClose();
-    } catch (err: any) {
-      showToast(err.message || "Failed to discard draft", "error");
+    } catch (err: unknown) {
+      if (err instanceof VersionConflictError) {
+        setReviewConflict(err.message);
+        setIsApproving(false);
+        setIsDiscardConfirmOpen(false);
+      }
+      showToast(err instanceof Error ? err.message : "Failed to discard draft", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -178,15 +208,15 @@ export function VersionDiffModal({
     (diff?.entities?.modified?.length || 0) +
     (diff?.relations?.modified?.length || 0);
   const totalDeleted = (diff?.entities?.deleted?.length || 0) + (diff?.relations?.deleted?.length || 0);
-  const hasAnyChanges =
+  const hasAnyChanges = diff?.has_changes ?? (
     diff?.world_changed ||
     Boolean(
       diff?.entities?.added?.length ||
         diff?.entities?.modified?.length ||
         diff?.entities?.deleted?.length ||
         diff?.relations?.added?.length ||
-        diff?.relations?.deleted?.length
-    );
+        diff?.relations?.deleted?.length || diff?.relations?.modified?.length
+    ));
 
   return (
     <Modal
@@ -222,6 +252,13 @@ export function VersionDiffModal({
       }
     >
       <div className="space-y-6">
+        {reviewConflict && <div role="alert" className="relative z-10 m-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+          <p>{reviewConflict}</p>
+          <button type="button" className="mt-2 underline" disabled={isLoading} onClick={() => {
+            setIsApproving(false); setIsDiscardConfirmOpen(false); setDiff(null); setReloadReview((value) => value + 1);
+          }}>Reload changes for review</button>
+        </div>}
+
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16 space-y-3">
             <Spinner />
@@ -281,11 +318,11 @@ export function VersionDiffModal({
                       <div className="flex items-center gap-2">
                         <DiffBadge variant="amber" label="Modified" />
                         <span className="text-sm font-semibold text-white">
-                          {ent.name?.pending || ent.name || `Entity #${ent.entity_id}`}
+                          {ent.name || `Entity #${ent.entity_id}`}
                         </span>
                       </div>
                       {ent.changes &&
-                        Object.entries(ent.changes).map(([f, delta]: [string, any]) => (
+                        Object.entries(ent.changes).map(([f, delta]) => (
                           <DeltaCompare key={f} label={f} before={delta.base} after={delta.pending} />
                         ))}
                     </div>
@@ -303,7 +340,7 @@ export function VersionDiffModal({
               )}
 
               {/* Relations Diff */}
-              {Boolean(diff.relations?.added?.length || diff.relations?.deleted?.length) && (
+              {Boolean(diff.relations?.added?.length || diff.relations?.modified?.length || diff.relations?.deleted?.length) && (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-400">
                     <Network className="h-4 w-4 text-purple-400" />
@@ -321,6 +358,16 @@ export function VersionDiffModal({
                     </div>
                   ))}
 
+                  {diff.relations?.modified?.map((rel) => (
+                    <div key={`rel-mod-${rel.relation_id}`} className="rounded-xl border border-amber-500/30 p-3 space-y-2">
+                      <DiffBadge variant="amber" label="Modified Connection" />
+                      <p className="text-xs">{rel.entity_1_name || `Entity ${rel.entity_1}`} → {rel.entity_2_name || `Entity ${rel.entity_2}`}</p>
+                      {Object.entries(rel.changes ?? {}).map(([field, delta]) => (
+                        <DeltaCompare key={field} label={field} before={delta.base} after={delta.pending} />
+                      ))}
+                    </div>
+                  ))}
+
                   {diff.relations?.deleted?.map((rel) => (
                     <div key={`rel-del-${rel.relation_id}`} className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 flex items-center gap-2 text-xs text-neutral-400 line-through">
                       <DiffBadge variant="rose" label="Removed Connection" />
@@ -334,7 +381,7 @@ export function VersionDiffModal({
 
               {!hasAnyChanges && (
                 <div className="rounded-xl border border-white/5 bg-white/[0.02] p-8 text-center text-xs text-neutral-400">
-                  No structural changes detected between live version and collaborator draft.
+                  No content changes remain. Discard this draft to resolve it.
                 </div>
               )}
             </div>
@@ -373,7 +420,7 @@ export function VersionDiffModal({
                   <Button type="button" variant="ghost" size="sm" onClick={() => setIsApproving(false)} disabled={isSubmitting}>
                     Cancel
                   </Button>
-                  <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} className="bg-gradient-to-r from-emerald-600 to-teal-600">
+                  <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} disabled={Boolean(reviewConflict) || !diff?.version_context} className="bg-gradient-to-r from-emerald-600 to-teal-600">
                     Confirm & Publish
                   </Button>
                 </div>
@@ -390,7 +437,7 @@ export function VersionDiffModal({
                   <Button type="button" variant="ghost" size="sm" onClick={() => setIsDiscardConfirmOpen(false)} disabled={isSubmitting}>
                     Cancel
                   </Button>
-                  <Button type="button" variant="danger" size="sm" isLoading={isSubmitting} onClick={handleConfirmDiscard}>
+                  <Button type="button" variant="danger" size="sm" isLoading={isSubmitting} disabled={Boolean(reviewConflict) || !diff?.version_context} onClick={handleConfirmDiscard}>
                     Yes, Discard Draft
                   </Button>
                 </div>
@@ -410,13 +457,13 @@ export function VersionDiffModal({
             </Button>
             {isOwner && diff?.has_pending && !isApproving && !isDiscardConfirmOpen && (
               <>
-                <Button variant="danger" size="sm" onClick={() => setIsDiscardConfirmOpen(true)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>
+                <Button variant="danger" size="sm" disabled={Boolean(reviewConflict) || !diff?.version_context} onClick={() => setIsDiscardConfirmOpen(true)} leftIcon={<Trash2 className="h-3.5 w-3.5" />}>
                   Discard Draft
                 </Button>
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => setIsApproving(true)}
+                  disabled={!hasAnyChanges || Boolean(reviewConflict) || !diff?.version_context} onClick={() => setIsApproving(true)}
                   leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                   className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500"
                 >
