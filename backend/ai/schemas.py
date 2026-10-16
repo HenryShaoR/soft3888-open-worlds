@@ -127,7 +127,7 @@ class RelationUpdateArguments(PartialUpdate):
 
 
 class CreateEntityArguments(EntityFields):
-    relations: list[RelationCreationArguments] = Field(max_length=50, description="All relevant relationships from the NEW entity to existing same-world entities. Include multiple when appropriate and honor the requested count, rather than stopping at one. Include at least one when choices exist; use [] only for an empty world or unavailable context. Reviewed together with the entity.")
+    relations: list[RelationCreationArguments] = Field(default_factory=list, max_length=50, description="Optional relationships from the NEW entity to existing same-world entities. Prefer relevant relationships when appropriate, including multiple when useful; the entity can be created without any. Reviewed together with the entity.")
 
     @model_validator(mode="after")
     def unique_relationships(self) -> Self:
