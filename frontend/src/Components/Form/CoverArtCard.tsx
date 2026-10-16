@@ -55,6 +55,11 @@ export function CoverArtCard({
       showToast(`Give your ${target} a name between ${nameMin} and ${nameMax} characters first.`, "info");
       return;
     }
+    if (!coverAdditionalInput.trim()) {
+      setCoverGenerationError("Describe the image you want to generate first.");
+      showToast("Add creative direction before generating an image.", "info");
+      return;
+    }
     const controller = new AbortController();
     coverRequestRef.current = controller;
     setIsGeneratingCover(true);
@@ -119,13 +124,14 @@ export function CoverArtCard({
       </fieldset>
       <div id={`${id}-ai-prompt`} className="mt-3 space-y-3 rounded-xl border border-[#a78bfa]/20 bg-[#111520] p-4">
         <label htmlFor={`${id}-additional-input`} className="block text-xs font-semibold text-[#d5c7ff]">
-          Add your creative direction <span className="font-normal text-[#8b909f]">(optional)</span>
+          AI Generation:
         </label>
         <textarea
           id={`${id}-additional-input`}
           value={coverAdditionalInput}
           onChange={(event) => setCoverAdditionalInput(event.target.value)}
           disabled={isGeneratingCover || disabled || generationDisabled}
+          required
           maxLength={2000}
           rows={3}
           placeholder="A misty skyline at dusk, watercolor textures, a soft violet palette…"
