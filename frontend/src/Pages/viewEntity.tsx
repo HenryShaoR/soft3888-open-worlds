@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { apiGet, apiMutate } from "../utils/apiCache";
+import { versionMutate, VersionConflictError, type VersionContext } from "../utils/versioning";
+import { apiGet } from "../utils/apiCache";
 import {
   ArrowLeft,
   Edit3,
@@ -111,6 +112,8 @@ function EntityDetails() {
   };
 
   // Data states
+  const [entityContext, setEntityContext] = useState<VersionContext | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
   const configureChatbot = useContext(ChatbotContext);
@@ -249,7 +252,7 @@ function EntityDetails() {
       : `${API_URL}/worlds/${worldId}`;
 
     Promise.all([
-      apiGet<{ entity: ApiEntity; can_delete?: boolean }>(entityUrl),
+      apiGet<{ entity: ApiEntity; can_delete?: boolean; version_context?: VersionContext }>(entityUrl),
       apiGet<{ world: ApiWorldDetails }>(worldUrl, { cache: "no-store" }).catch(() => null),
     ])
       .then(([entityData, worldData]) => {
@@ -257,7 +260,9 @@ function EntityDetails() {
 
         const loadedEntity = entityData.entity;
         setEntity(loadedEntity);
-        const isHistorical = Boolean(versionQuery) && versionQuery !== "pending";
+        setEntityContext(entityData.version_context ?? null);
+        setDeleteError(null);
+        const isHistorical = Boolean(versionQuery) && versionQuery !== "pending" && entityData.version_context?.is_approved !== false;
         setCanDelete(Boolean(entityData.can_delete) && !isHistorical);
         setActiveImageIndex(0);
         setErrorMessage(null);
@@ -378,13 +383,16 @@ function EntityDetails() {
     setIsLightboxOpen(true);
   };
 
+  const mustPreviewDraftForDelete = Boolean(world?.has_pending_version && entityContext?.is_approved);
+
   const handleDeleteEntity = async () => {
-    if (!worldId || !entityId || isDeleting) return;
+    if (!worldId || !entityId || isDeleting || isLoading || deleteError || mustPreviewDraftForDelete || !entityContext) return;
 
     setIsDeleting(true);
     try {
-      const response = await apiMutate(
+      const response = await versionMutate(
         `${API_URL}/worlds/${worldId}/entities/${entityId}`,
+        entityContext,
         {
           method: "DELETE",
           credentials: "include",
@@ -399,13 +407,16 @@ function EntityDetails() {
 
       setIsDeleteModalOpen(false);
       showToast(
-        "Entry removed from the current version. Previous versions are preserved.",
+        data.version_context?.is_approved === false
+          ? "Entry removed from the pending draft. The release is unchanged until approval."
+          : "Entry removed from the current release. Previous versions are preserved.",
         "success"
       );
-      navigate(`/worlds/${worldId}?tab=entities`);
+      navigate(`/worlds/${worldId}?tab=entities${data.version_context?.is_approved === false ? "&version=pending" : ""}`);
     } catch (err) {
       console.error("Failed to delete entity:", err);
-      showToast("Network error while deleting this codex entry", "error");
+      if (err instanceof VersionConflictError) setDeleteError(err.message);
+      showToast(err instanceof Error ? err.message : "Could not delete this entry.", "error");
     } finally {
       setIsDeleting(false);
     }
@@ -1046,7 +1057,7 @@ function EntityDetails() {
               activeVersion={versionQuery}
               onSelectVersion={(ver) => {
                 setSearchParams({ version: String(ver.version) });
-                showToast(`Switched view to version ${ver.version_name}`, "info");
+                showToast(`Switched view to ${ver.is_approved === false ? "pending draft" : `version ${ver.version_name}`}`, "info");
               }}
               targetType="character"
               isLoading={isLoadingVersions}
@@ -1067,6 +1078,8 @@ function EntityDetails() {
         maxWidth="md"
         showCloseButton={!isDeleting}
       >
+        {(deleteError || mustPreviewDraftForDelete) && <p role="alert" className="mb-4 text-amber-200">{deleteError || "A pending draft exists. Preview its entry before deleting it."} <a className="underline" href={`/worlds/${worldId}/entities/${entityId}${world?.has_pending_version ? "?version=pending" : ""}`}>Open the latest entry before deleting</a></p>}
+
         <div className="space-y-5">
           <div className="flex gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
@@ -1087,6 +1100,7 @@ function EntityDetails() {
             <Button
               variant="danger"
               onClick={handleDeleteEntity}
+              disabled={!entityContext || Boolean(deleteError) || mustPreviewDraftForDelete}
               isLoading={isDeleting}
               leftIcon={<Trash2 className="h-4 w-4" />}
             >

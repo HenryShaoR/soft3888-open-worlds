@@ -153,7 +153,11 @@ Migration adds revision/approval metadata and image-set markers. It preserves th
 
 Migration rejects nonlinear legacy pending history rather than silently rewriting stored user content. Resolve such data before retrying. No production database migration is performed by the code change itself.
 
-The existing frontend still needs to carry `version_context.write_token` through forms and review actions. It must handle 428/409, preserve local input on conflict, and use `for_edit=true` or explicitly load pending before editing. Approval/discard must use the token shown in review, not a freshly fetched replacement token. A frontend without this integration receives 428 for content mutations.
+The frontend now carries `version_context.write_token` through world/entity edits, deletion, approval, discard, and revert. Editors load `for_edit=true`; entity forms pin details, relationship choices, and pagination to that snapshot and verify its revision before hydrating. Opening an editor does not create a draft. Owner release/amend controls are hidden while pending exists; collaborators only save to pending.
+
+Conflicts preserve local form inputs and stop submission until the user reloads. Review actions use the displayed diff token; a stale review requires an explicit reload and a new decision. Revert checks the current release when its dialog opens and remains unavailable to non-owners or while pending exists. World-scoped reads bypass persisted and browser caches, including entries stored by older clients.
+
+Creating a release from the entity editor still uses two backend transactions: create the release, then save the entity using the returned token. The editor records the first commit immediately and reports partial success if the entity fails. A retry after a validation error uses that committed release without creating another checkpoint. Network errors or malformed success responses require checking the latest state before resubmission. Making these two operations atomic would require a separate backend API change.
 
 ## 9. Verification
 
@@ -162,3 +166,6 @@ The existing frontend still needs to carry `version_context.write_token` through
 Coverage includes the role/action matrix, exact draft selectors, stale saves/reviews, owner-only revert, rollback of failed mutations, image removal/revert, entity/relation deletion, empty diffs, type changes, migration backfill/rerun, and first-save/publication/discard races.
 
 Existing endpoint unit tests isolate the version-service boundary and continue testing payload validation and content SQL. Authorization, state transitions, and concurrency are tested against PostgreSQL rather than alternate production `FakeCursor` branches.
+
+
+Frontend regression tests (`node --test frontend/tests/*.test.mjs`) cover mutation preconditions, stale reviews, first collaborator saves, exact snapshot loading, pagination races, discarded entities, permission revocation, partial release/entry saves, and old cache entries. `npm run build` and `npm run lint` run from `frontend/`. These automated client tests use mocked HTTP responses; they do not replace browser acceptance with the migrated database.

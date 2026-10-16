@@ -1,4 +1,6 @@
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
+import { requireVersion, versionMutate, VersionConflictError } from "../utils/versioning";
+import { VersionConflictNotice } from "../Components/World/VersionConflictNotice";
 import { apiMutate } from "../utils/apiCache";
 import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
 import confetti from "canvas-confetti";
@@ -89,6 +91,7 @@ export default function CreateWorldPage() {
   const [isUpdateCurrentMode, setIsUpdateCurrentMode] = useState(false);
 
   // UI / Submission State
+  const [versionConflict, setVersionConflict] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -103,10 +106,10 @@ export default function CreateWorldPage() {
   const isOwner = useMemo(() => {
     if (!user?.user_id || !originalWorld) return true;
     return Number(user.user_id) === Number(originalWorld.creator_id);
-  }, [user?.user_id, originalWorld]);
+  }, [user, originalWorld]);
 
   const isCollaborator = Boolean(isEditMode && !isOwner);
-  const hasPendingDraft = Boolean(isEditMode && (originalWorld?.has_pending_version || versionParam === "pending"));
+  const hasPendingDraft = Boolean(isEditMode && originalWorld?.version_context?.is_approved === false);
 
   // Load existing world details in Edit Mode
   useEffect(() => {
@@ -115,26 +118,13 @@ export default function CreateWorldPage() {
     let unmounted = false;
     async function loadWorld() {
       setIsLoadingWorld(true);
+      setVersionConflict(null);
+      setOriginalWorld(null);
       try {
-        let fetchUrl = `${API_URL}/worlds/${worldId}`;
-        if (versionParam === "pending") {
-          fetchUrl = `${API_URL}/worlds/${worldId}?version=pending`;
-        }
-
-        let response = await fetch(fetchUrl, {
-          credentials: "include",
-          cache: "no-store",
+        const response = await fetch(`${API_URL}/worlds/${worldId}?for_edit=true`, {
+          credentials: "include", cache: "no-store",
         });
-
         if (unmounted) return;
-
-        if (!response.ok && versionParam === "pending") {
-          // If draft endpoint failed, fall back to live world
-          response = await fetch(`${API_URL}/worlds/${worldId}`, {
-            credentials: "include",
-            cache: "no-store",
-          });
-        }
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -145,31 +135,14 @@ export default function CreateWorldPage() {
 
         const data = await response.json();
         if (unmounted) return;
-        let loaded: ApiWorldDetails = data.world;
+        const loaded: ApiWorldDetails = data.world;
+        requireVersion(loaded.version_context);
 
         // Authorization check: world owner or collaborator (can_edit)
         if (!loaded.can_edit) {
           showToast("You are not authorized to edit this realm.", "error");
           navigate(`/worlds/${worldId}`);
           return;
-        }
-
-        // If realm has pending draft, ensure we load pending draft content (for both owner and collaborator)
-        if (loaded.has_pending_version && versionParam !== "pending") {
-          try {
-            const pendingRes = await fetch(`${API_URL}/worlds/${worldId}?version=pending`, {
-              credentials: "include",
-              cache: "no-store",
-            });
-            if (pendingRes.ok) {
-              const pendingData = await pendingRes.json();
-              if (pendingData.world) {
-                loaded = pendingData.world;
-              }
-            }
-          } catch {
-            // Keep loaded
-          }
         }
 
         setOriginalWorld(loaded);
@@ -254,14 +227,14 @@ export default function CreateWorldPage() {
   }, [isEditMode, originalWorld, selectedFile, name, category, description, imageUrl, s3Key, isPrivate, tags]);
 
   const isVersionNameChanged = useMemo(() => {
-    if (isCollaborator || !hasContentChanges || isUpdateCurrentMode) return false;
+    if (isCollaborator || hasPendingDraft || isUpdateCurrentMode) return false;
     const trimmed = newVersionName.trim();
     if (!trimmed) return false;
     if (originalWorld?.version_name && trimmed === originalWorld.version_name.trim()) {
       return false;
     }
     return true;
-  }, [isCollaborator, hasContentChanges, isUpdateCurrentMode, newVersionName, originalWorld]);
+  }, [isCollaborator, hasPendingDraft, isUpdateCurrentMode, newVersionName, originalWorld]);
 
   // Overall change detection for Edit mode
   const hasChanges = useMemo(() => {
@@ -293,6 +266,7 @@ export default function CreateWorldPage() {
   };
 
   const executeSubmit = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
+    if (isSubmitting || versionConflict || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))) return;
     const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
     const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
     const effectiveIsVersionNameChanged =
@@ -377,12 +351,13 @@ export default function CreateWorldPage() {
       // If no fields changed at all
       if (Object.keys(patchPayload).length === 0 && !selectedFile) {
         showToast("No changes were made.", "info");
+        setIsSubmitting(false);
         navigate(hasPendingDraft ? `/worlds/${worldId}?version=pending` : `/worlds/${worldId}`);
         return;
       }
 
       try {
-        const response = await apiMutate(`${API_URL}/worlds/${worldId}`, {
+        const response = await versionMutate(`${API_URL}/worlds/${worldId}`, originalWorld?.version_context, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -395,7 +370,7 @@ export default function CreateWorldPage() {
 
         if (!response.ok) {
           const errorMsg = data?.error || data?.detail || "Failed to update world.";
-          if (response.status === 409 || data?.field === "version_name" || errorMsg.toLowerCase().includes("version name")) {
+          if (data?.code === "NAME_EXISTS" || data?.field === "version_name" || errorMsg.toLowerCase().includes("version name")) {
             setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
           }
           showToast(errorMsg, "error");
@@ -414,7 +389,7 @@ export default function CreateWorldPage() {
           // ignore confetti error
         }
 
-        if (hasPendingDraft || isCollaborator) {
+        if (data.world?.version_context?.is_approved === false) {
           showToast(
             isOwner
               ? "Draft updated successfully! Changes saved to pending review. ✨"
@@ -433,7 +408,8 @@ export default function CreateWorldPage() {
         }
       } catch (err) {
         console.error("Update world request failed:", err);
-        showToast("Could not connect to the server. Please verify backend status.", "error");
+        if (err instanceof VersionConflictError) setVersionConflict(err.message);
+        showToast(err instanceof Error ? err.message : "Could not save this world.", "error");
         setIsSubmitting(false);
       }
       return;
@@ -506,6 +482,7 @@ export default function CreateWorldPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || versionConflict || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))) return;
 
     if (!validateForm()) {
       showToast("Please check the form for missing or invalid fields.", "error");
@@ -518,12 +495,12 @@ export default function CreateWorldPage() {
     }
 
     if (isEditMode) {
-      if (!hasChanges && !selectedFile) {
+      if (!hasChanges && !selectedFile && !isVersionNameChanged && versionNotes.trim() === (originalWorld?.version_notes ?? "").trim()) {
         showToast("No changes were made.", "info");
         navigate(`/worlds/${worldId}`);
         return;
       }
-      if (!isCollaborator && !isUpdateCurrentMode && !newVersionName.trim()) {
+      if (!isCollaborator && !hasPendingDraft && !isUpdateCurrentMode && !newVersionName.trim()) {
         const errorMsg = "Please provide a version name or choose to update the current version directly.";
         setErrors((prev) => ({ ...prev, newVersionName: errorMsg }));
         showToast(errorMsg, "error");
@@ -536,6 +513,7 @@ export default function CreateWorldPage() {
       }
       if (
         !isCollaborator &&
+        !hasPendingDraft &&
         !isUpdateCurrentMode &&
         originalWorld?.version_name &&
         newVersionName.trim().toLowerCase() === originalWorld.version_name.trim().toLowerCase()
@@ -669,7 +647,7 @@ export default function CreateWorldPage() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                    Pending Draft
+                    {hasPendingDraft ? "Pending Draft" : "Collaborator Editing"}
                   </span>
                   <span className="text-xs font-semibold text-white/90">
                     {isOwner ? "Updating Pending Review Draft" : "Collaborator Draft Mode"}
@@ -678,11 +656,11 @@ export default function CreateWorldPage() {
                 <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
                   {isOwner
                     ? "A pending draft exists for this realm. Any modifications will update the current draft awaiting review."
-                    : "You are modifying this realm as a collaborator. All changes will be saved directly into the invisible pending draft version and will await review and approval from the realm owner."}
+                    : "You are modifying this realm as a collaborator. Your first save creates a shared draft if none exists. Only editors can see it until the owner approves it."}
                 </p>
               </div>
             </div>
-            {worldId && (
+            {worldId && hasPendingDraft && (
               <Button
                 type="button"
                 variant="secondary"
@@ -699,6 +677,7 @@ export default function CreateWorldPage() {
 
         {/* Main Content: 2-Column Grid */}
         <form onSubmit={handleSubmit}>
+          <VersionConflictNotice message={versionConflict} latestUrl={`/worlds/${worldId}/edit`} />
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             {/* Left 8 Columns: Form Fields */}
             <div className="space-y-8 lg:col-span-8">
@@ -924,7 +903,7 @@ export default function CreateWorldPage() {
 
 
               {/* Section 4: Privacy & Permissions */}
-              <Card
+              {!isCollaborator && <Card
                 id="privacy"
                 title="4. World Visibility & Access"
                 subtitle="Decide whether your realm is public to the entire community or kept private."
@@ -934,7 +913,7 @@ export default function CreateWorldPage() {
                   isPrivate={isPrivate}
                   onChange={(val) => setIsPrivate(val)}
                 />
-              </Card>
+              </Card>}
             </div>
 
             {/* Right 4 Columns: Sticky Live Preview & Summary Card */}
@@ -970,7 +949,7 @@ export default function CreateWorldPage() {
                     likes={isEditMode ? (originalWorld?.likes ?? 0) : 0}
                     views={isEditMode ? (originalWorld?.views ?? 0) : 0}
                     version={
-                      isEditMode
+                      hasPendingDraft ? "Pending Draft" : isEditMode
                         ? isUpdateCurrentMode
                           ? originalWorld?.version_name || "v1.0"
                           : isVersionNameChanged
@@ -1068,15 +1047,16 @@ export default function CreateWorldPage() {
                       variant="primary"
                       size="lg"
                       isLoading={isSubmitting}
+                      disabled={Boolean(versionConflict) || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))}
                       className="w-full"
                       leftIcon={isEditMode ? (isCollaborator ? <Clock className="h-4 w-4" /> : <Save className="h-4 w-4" />) : <Sparkles className="h-4 w-4" />}
                     >
                       {isSubmitting
                         ? isEditMode
-                          ? (isCollaborator ? "Submitting for Approval..." : "Saving Changes...")
+                          ? (hasPendingDraft || isCollaborator ? "Saving Draft..." : "Saving Changes...")
                           : "Forging Realm..."
                         : isEditMode
-                          ? (isCollaborator ? "Push for Approval" : "Save Changes")
+                          ? (hasPendingDraft || isCollaborator ? "Save Draft" : "Save Changes")
                           : "Create World"}
                     </Button>
 

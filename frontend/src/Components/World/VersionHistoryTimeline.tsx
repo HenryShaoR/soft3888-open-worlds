@@ -59,7 +59,7 @@ export function VersionHistoryTimeline({
     url.searchParams.set("version", String(ver.version));
     navigator.clipboard.writeText(url.toString());
     setCopiedVersion(ver.version);
-    showToast(`Link to version ${ver.version_name} copied!`, "success");
+    showToast(`Link to ${ver.is_approved === false ? "pending draft" : `version ${ver.version_name}`} copied!`, "success");
     setTimeout(() => setCopiedVersion(null), 2500);
   };
 
@@ -138,7 +138,7 @@ export function VersionHistoryTimeline({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5 mb-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-base font-extrabold text-white tracking-tight flex items-center gap-1.5">
-                    <span>{ver.version_name}</span>
+                    <span>{ver.is_approved === false ? "Pending Draft" : ver.version_name}</span>
                     <span className="text-xs font-mono font-normal text-[#8c90a2]">
                       (Version #{versionNumber})
                     </span>

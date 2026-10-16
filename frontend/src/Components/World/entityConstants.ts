@@ -28,7 +28,7 @@ export async function fetchWorldEntities(apiUrl: string, worldId: string, signal
   while (entities.length <= 10000) {
     const query = new URLSearchParams({ limit: "200", offset: String(entities.length) });
     if (snapshot) query.set("version", snapshot);
-    const response = await fetch(`${apiUrl}/worlds/${encodeURIComponent(worldId)}/entities?${query}`, { credentials: "include", signal });
+    const response = await fetch(`${apiUrl}/worlds/${encodeURIComponent(worldId)}/entities?${query}`, { credentials: "include", signal, cache: "no-store" });
     if (!response.ok) throw new Error("Could not load this world's entity choices.");
     const data = await response.json();
     if (!Array.isArray(data.entities)) throw new Error("Invalid entity choices.");

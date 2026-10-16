@@ -105,7 +105,9 @@ export function invalidateApiCache(urlPrefix?: string) {
 }
 
 export async function apiGet<T>(url: string, init?: RequestInit): Promise<T> {
-  const noStore = init?.cache === "no-store";
+  // Versions can be amended and permissions can change. Also bypass entries
+  // persisted by older clients, regardless of their original cache lifetime.
+  const noStore = init?.cache === "no-store" || /\/worlds\/\d+(?:[/?#]|$)/.test(url);
   if (!noStore) {
     const cached = read(url);
     if (cached !== undefined) return cached as T;
@@ -118,7 +120,7 @@ export async function apiGet<T>(url: string, init?: RequestInit): Promise<T> {
     if (pending) return pending as Promise<T>;
   }
 
-  const request = fetch(url, { credentials: "include", ...init })
+  const request = fetch(url, { credentials: "include", ...init, ...(noStore ? { cache: "no-store" } : {}) })
     .then(async (response) => {
       if (!response.ok) {
         const error = new Error(`Request failed with ${response.status}`) as Error & {

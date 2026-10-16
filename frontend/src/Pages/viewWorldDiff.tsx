@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { Button } from "../Components/UI/Button";
 import Spinner from "../Components/UI/Spinner";
-import { apiGet, apiMutate } from "../utils/apiCache";
+import { versionMutate, VersionConflictError, type VersionContext } from "../utils/versioning";
+import { apiGet } from "../utils/apiCache";
 import { useAuth, useToast } from "../Context";
 
 interface WorldData {
@@ -35,6 +36,8 @@ interface WorldData {
 }
 
 interface DiffResponse {
+  version_context?: VersionContext;
+  has_changes?: boolean;
   has_pending: boolean;
   base_version?: number;
   pending_version?: number;
@@ -757,6 +760,8 @@ export default function ViewWorldDiffPage() {
   const [isApproving, setIsApproving] = useState(false);
   const [versionName, setVersionName] = useState("");
   const [notes, setNotes] = useState("Approved collaborator contributions");
+  const [reviewConflict, setReviewConflict] = useState<string | null>(null);
+  const [reloadReview, setReloadReview] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Discard confirm dialog state
@@ -782,10 +787,10 @@ export default function ViewWorldDiffPage() {
         const loadedWorld = (worldRes as { world?: WorldData }).world || (worldRes as WorldData);
         setWorld(loadedWorld);
         setDiff(diffRes);
+        setReviewConflict(null);
 
         // Pre-fill default next version name
-        const currentVerNum = loadedWorld.version || 1;
-        setVersionName(`v${currentVerNum + 1}.0`);
+        setVersionName("");
       } catch (err: unknown) {
         if (isCancelled) return;
         const msg = err instanceof Error ? err.message : "Failed to load version diff";
@@ -802,7 +807,7 @@ export default function ViewWorldDiffPage() {
     return () => {
       isCancelled = true;
     };
-  }, [API_URL, worldId]);
+  }, [API_URL, worldId, reloadReview]);
 
   // Robust owner detection
   const isOwner = useMemo(() => {
@@ -816,6 +821,7 @@ export default function ViewWorldDiffPage() {
 
   const hasAnyChanges = useMemo(() => {
     if (!diff) return false;
+    if (diff.has_changes !== undefined) return diff.has_changes;
     const worldChanged = Boolean(diff.world_changed && Object.keys(diff.world || {}).length > 0);
     const entitiesChanged = Boolean(
       (diff.entities?.added?.length ?? 0) > 0 ||
@@ -832,14 +838,16 @@ export default function ViewWorldDiffPage() {
 
   const handleConfirmApprove = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!hasAnyChanges) return;
     if (!isOwner) {
       showToast("Only the world owner can approve pending versions", "error");
       return;
     }
 
+    if (isSubmitting || reviewConflict || isLoading || !diff?.has_pending || !diff.version_context) return;
     setIsSubmitting(true);
     try {
-      const res = await apiMutate(`${API_URL}/worlds/${worldId}/approve`, {
+      const res = await versionMutate(`${API_URL}/worlds/${worldId}/approve`, diff?.version_context, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -856,6 +864,11 @@ export default function ViewWorldDiffPage() {
       showToast("Draft successfully approved and published as live version!", "success");
       navigate(`/worlds/${worldId}`);
     } catch (err: unknown) {
+      if (err instanceof VersionConflictError) {
+        setReviewConflict(err.message);
+        setIsApproving(false);
+        setIsDiscardConfirmOpen(false);
+      }
       const msg = err instanceof Error ? err.message : "Failed to approve version";
       showToast(msg, "error");
     } finally {
@@ -869,9 +882,10 @@ export default function ViewWorldDiffPage() {
       return;
     }
 
+    if (isSubmitting || reviewConflict || isLoading || !diff?.has_pending || !diff.version_context) return;
     setIsSubmitting(true);
     try {
-      const res = await apiMutate(`${API_URL}/worlds/${worldId}/discard`, {
+      const res = await versionMutate(`${API_URL}/worlds/${worldId}/discard`, diff?.version_context, {
         method: "POST",
       });
 
@@ -883,6 +897,11 @@ export default function ViewWorldDiffPage() {
       showToast("Unapproved collaborator draft discarded.", "info");
       navigate(`/worlds/${worldId}`);
     } catch (err: unknown) {
+      if (err instanceof VersionConflictError) {
+        setReviewConflict(err.message);
+        setIsApproving(false);
+        setIsDiscardConfirmOpen(false);
+      }
       const msg = err instanceof Error ? err.message : "Failed to discard version";
       showToast(msg, "error");
     } finally {
@@ -896,6 +915,13 @@ export default function ViewWorldDiffPage() {
   return (
     <div className="min-h-screen bg-[#090c12] text-white pb-20">
       {/* Ambient Top Glows */}
+        {reviewConflict && <div role="alert" className="relative z-10 m-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+          <p>{reviewConflict}</p>
+          <button type="button" className="mt-2 underline" disabled={isLoading} onClick={() => {
+            setIsApproving(false); setIsDiscardConfirmOpen(false); setDiff(null); setReloadReview((value) => value + 1);
+          }}>Reload changes for review</button>
+        </div>}
+
       <div className="pointer-events-none fixed top-0 left-1/4 h-[500px] w-[500px] rounded-full bg-[#8d74ff]/10 blur-[130px]" />
       <div className="pointer-events-none fixed top-10 right-1/4 h-[400px] w-[400px] rounded-full bg-[#00b4d8]/10 blur-[120px]" />
 
@@ -1189,7 +1215,7 @@ export default function ViewWorldDiffPage() {
                             <div className="p-3 bg-[rgba(46,160,67,0.1)] flex items-center justify-between">
                               <div className="flex items-center gap-2 text-[#aff5b4]">
                                 <span className="font-bold text-[#3fb950]">+</span>
-                                {Boolean(rel.entity_1) ? (
+                                {rel.entity_1 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_1}?version=pending`}
                                     className="font-semibold text-white underline decoration-[#3fb950]/50 hover:text-[#aff5b4] hover:decoration-[#3fb950] transition-colors"
@@ -1200,7 +1226,7 @@ export default function ViewWorldDiffPage() {
                                   <span className="font-semibold text-white">{String(rel.entity_1_name || rel.entity_1)}</span>
                                 )}
                                 <span className="text-[#3fb950] font-bold">—[{String(rel.relation_type)}]→</span>
-                                {Boolean(rel.entity_2) ? (
+                                {rel.entity_2 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_2}?version=pending`}
                                     className="font-semibold text-white underline decoration-[#3fb950]/50 hover:text-[#aff5b4] hover:decoration-[#3fb950] transition-colors"
@@ -1228,7 +1254,7 @@ export default function ViewWorldDiffPage() {
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
                                 <span>Relationship #{String(rel.relation_id)}:</span>
-                                {Boolean(rel.entity_1) ? (
+                                {rel.entity_1 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_1}?version=pending`}
                                     className="font-bold text-white underline decoration-amber-400/50 hover:text-amber-200 hover:decoration-amber-400 transition-colors"
@@ -1239,7 +1265,7 @@ export default function ViewWorldDiffPage() {
                                   <span className="font-bold text-white">{String(rel.entity_1_name || rel.entity_1)}</span>
                                 )}
                                 <span className="text-amber-400 font-bold">—[{String(rel.relation_type)}]→</span>
-                                {Boolean(rel.entity_2) ? (
+                                {rel.entity_2 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_2}?version=pending`}
                                     className="font-bold text-white underline decoration-amber-400/50 hover:text-amber-200 hover:decoration-amber-400 transition-colors"
@@ -1278,7 +1304,7 @@ export default function ViewWorldDiffPage() {
                             <div className="p-3 bg-[rgba(248,81,73,0.1)] flex items-center justify-between">
                               <div className="flex items-center gap-2 text-[#ffdcd7]">
                                 <span className="font-bold text-[#f85149]">-</span>
-                                {Boolean(rel.entity_1) ? (
+                                {rel.entity_1 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_1}`}
                                     className="font-semibold text-white line-through underline decoration-rose-500/50 hover:text-rose-200 hover:decoration-rose-500 transition-colors"
@@ -1289,7 +1315,7 @@ export default function ViewWorldDiffPage() {
                                   <span className="font-semibold text-white line-through">{String(rel.entity_1_name || rel.entity_1)}</span>
                                 )}
                                 <span className="text-[#f85149] font-bold">—[{String(rel.relation_type)}]→</span>
-                                {Boolean(rel.entity_2) ? (
+                                {rel.entity_2 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_2}`}
                                     className="font-semibold text-white line-through underline decoration-rose-500/50 hover:text-rose-200 hover:decoration-rose-500 transition-colors"
@@ -1320,7 +1346,7 @@ export default function ViewWorldDiffPage() {
                   </div>
                   <h3 className="text-sm font-bold text-white">No Structural Differences</h3>
                   <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-                    The pending draft and current live realm are structurally identical. No changed fields, entities, or relationships detected.
+                    The pending draft and current release are identical. Discard this draft to resolve it.
                   </p>
                 </div>
               )}
@@ -1337,7 +1363,7 @@ export default function ViewWorldDiffPage() {
                         <Button
                           variant="danger"
                           size="sm"
-                          onClick={() => setIsDiscardConfirmOpen(true)}
+                          disabled={Boolean(reviewConflict) || !diff?.version_context} onClick={() => setIsDiscardConfirmOpen(true)}
                           leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                           className="text-xs"
                         >
@@ -1346,7 +1372,7 @@ export default function ViewWorldDiffPage() {
                         <Button
                           variant="primary"
                           size="sm"
-                          onClick={() => setIsApproving(true)}
+                          disabled={!hasAnyChanges || Boolean(reviewConflict) || !diff?.version_context} onClick={() => setIsApproving(true)}
                           leftIcon={<CheckCircle2 className="h-4 w-4" />}
                           className="text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-[0_4px_16px_rgba(16,185,129,0.3)] cursor-pointer"
                         >
@@ -1408,7 +1434,7 @@ export default function ViewWorldDiffPage() {
                           type="submit"
                           variant="primary"
                           size="sm"
-                          isLoading={isSubmitting}
+                          isLoading={isSubmitting} disabled={Boolean(reviewConflict) || !diff?.version_context}
                           leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                           className="text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-[0_4px_16px_rgba(16,185,129,0.3)] cursor-pointer"
                         >
@@ -1439,7 +1465,7 @@ export default function ViewWorldDiffPage() {
                           type="button"
                           variant="danger"
                           size="sm"
-                          isLoading={isSubmitting}
+                          isLoading={isSubmitting} disabled={Boolean(reviewConflict) || !diff?.version_context}
                           onClick={handleConfirmDiscard}
                           className="text-xs"
                         >

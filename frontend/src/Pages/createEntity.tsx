@@ -1,6 +1,10 @@
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
+import { saveEntityEdit, VersionValidationError } from "../utils/entityEditSave";
+import { loadEntityEditSnapshot } from "../utils/entityEditSnapshot";
+import { requireVersion, versionSuffix, VersionConflictError } from "../utils/versioning";
+import { VersionConflictNotice } from "../Components/World/VersionConflictNotice";
 import { apiMutate } from "../utils/apiCache";
-import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import {
   Sparkles,
@@ -35,13 +39,11 @@ import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionControlCard } from "../Components/World/VersionControlCard";
 import {
   ENTITY_TYPES,
-  fetchWorldEntities,
   MAX_ENTITY_IMAGES,
   MAX_ENTITY_TYPE_LENGTH,
   entityTypeLabel,
   normaliseEntityType,
   type ApiEntity,
-  type ApiEntityRelation,
   type EntityGlyphShape,
   ENTITY_GLYPH_SHAPES,
   ENTITY_GLYPH_SHAPE_LABELS,
@@ -127,15 +129,14 @@ export default function CreateEntityPage() {
   }, [user?.user_id, world]);
 
   const isCollaborator = Boolean(world && !isOwner);
-  const [searchParams] = useSearchParams();
-  const versionQuery = searchParams.get("version");
-  const isDraftMode = Boolean(versionQuery === "pending" || world?.user_role === "collaborator" || isCollaborator || world?.has_pending_version);
-  const targetVersion = isDraftMode ? "pending" : (versionQuery || undefined);
-
-  // Data / Loading State for Edit Mode
+  const isDraftMode = isCollaborator || world?.version_context?.is_approved === false;
+  const targetVersion = world?.version_context?.is_approved === false ? "pending" : undefined;
   const [originalEntity, setOriginalEntity] = useState<ApiEntity | null>(null);
-  const [loadedEntityId, setLoadedEntityId] = useState<string | null>(null);
-  const [loadedRelationsEntityId, setLoadedRelationsEntityId] = useState<string | null>(null);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const loadKey = `${worldId}/${entityId ?? "new"}`;
+  const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
+  const [versionConflict, setVersionConflict] = useState<string | null>(null);
+  const [checkpointNotice, setCheckpointNotice] = useState<string | null>(null);
 
   // Form State
   const [name, setName] = useState("");
@@ -167,10 +168,7 @@ export default function CreateEntityPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const isLoadingEntity =
-    isEditMode &&
-    (loadedEntityId !== (entityId ?? null) ||
-      loadedRelationsEntityId !== (entityId ?? null));
+  const isLoadingEntity = loadedFor !== loadKey;
 
   const aiDocument = useMemo<AIDocument>(() => ({
     ...(entityId ? { id: entityId } : {}), name,
@@ -201,166 +199,55 @@ export default function CreateEntityPage() {
   }) : undefined, [worldId, entityId, choicesLoadedFor, isLoadingEntity, availableEntities, relations]);
   useAIEditor("entity", aiDocument, applyAIDocument, Boolean(world?.can_edit) && !isLoadingEntity && !isSaving, aiWorld, aiRelations, setRelations);
 
-  // Fetch host world info to display realm context and current version
+  const typeOptions = useMemo(() => [...ENTITY_TYPES, ...worldTypes] as string[], [worldTypes]);
+
   useEffect(() => {
-    let ignore = false;
-    if (!worldId) return;
-
-    const hostUrl = targetVersion ? `${API_URL}/worlds/${worldId}?version=${encodeURIComponent(targetVersion)}` : `${API_URL}/worlds/${worldId}`;
-    fetch(hostUrl, { credentials: "include", cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data) => {
-        if (ignore) return;
-        const loadedWorld = data.world as ApiWorldDetails;
-        if (!loadedWorld?.can_edit) {
-          showToast("You do not have permission to add or edit codex entries in this realm", "error");
-          navigate(`/worlds/${worldId}`);
-          return;
-        }
-        setWorld(loadedWorld);
-      })
-      .catch(() => {
-        // quiet failure
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [API_URL, worldId, targetVersion, navigate, showToast]);
-
-  // Surface the types this world already uses so custom types are easily reusable
-  useEffect(() => {
-    let ignore = false;
     if (!worldId) return;
     const controller = new AbortController();
-
-    fetchWorldEntities(
-      API_URL,
-      worldId,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-      targetVersion
-    )
-      .then((entities) => {
-        if (ignore) return;
+    loadEntityEditSnapshot(API_URL, worldId, entityId, controller.signal)
+      .then(({ world: loadedWorld, entities, entity, relations: loadedRelations }) => {
+        if (controller.signal.aborted) return;
+        setLoadError(null);
+        setVersionConflict(null);
+        setCheckpointNotice(null);
+        setWorld(loadedWorld);
         setAvailableEntities(entities);
-        setChoicesLoadedFor(`${worldId}-${targetVersion || "live"}`);
-        const used = entities.map((e) => e.entity_type);
-        setWorldTypes(
-          Array.from(new Set(used)).filter(
-            (type) => !ENTITY_TYPES.includes(type as (typeof ENTITY_TYPES)[number])
-          )
-        );
-      })
-      .catch(() => {
-        if (!ignore) showToast("Could not load relationship choices. Reload the page to try again.", "error");
-      });
-
-    return () => {
-      ignore = true;
-      controller.abort();
-    };
-  }, [API_URL, worldId, targetVersion, showToast]);
-
-  const typeOptions = useMemo(
-    () => [...ENTITY_TYPES, ...worldTypes] as string[],
-    [worldTypes]
-  );
-
-  // Load existing entity details in Edit Mode
-  useEffect(() => {
-    let ignore = false;
-    if (!isEditMode || !worldId || !entityId) return;
-
-    const entityUrl = targetVersion
-      ? `${API_URL}/worlds/${worldId}/entities/${entityId}?version=${encodeURIComponent(targetVersion)}`
-      : `${API_URL}/worlds/${worldId}/entities/${entityId}`;
-
-    fetch(entityUrl, {
-      credentials: "include",
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data) => {
-        if (ignore) return;
-        const entity = data.entity as ApiEntity;
-        setOriginalEntity(entity);
-        setName(entity.name || "");
-
-        const normalizedType = normaliseEntityType(entity.entity_type);
-        const isStandard = typeOptions.includes(normalizedType);
-
-        if (isStandard) {
-          setEntityType(normalizedType);
-          setIsCustomOpen(false);
-        } else {
-          setIsCustomOpen(true);
-          setCustomType(entity.entity_type);
-        }
-
-        setGlyphShape(isEntityGlyphShape(entity.glyph_shape) ? entity.glyph_shape : null);
-        setGlyphColor(hexFromRgbInt(entity.glyph_color));
-        setDescription(entity.description ?? "");
-        setTags(entity.tags ?? []);
+        setChoicesLoadedFor(`${worldId}-${loadedWorld.version}`);
+        const types = Array.from(new Set(entities.map((item) => item.entity_type)));
+        setWorldTypes(types.filter((type) => !PRESET_ENTITY_TYPE_SET.has(type)));
+        setOriginalEntity(entity ?? null);
+        setName(entity?.name ?? "");
+        const type = normaliseEntityType(entity?.entity_type ?? "character");
+        setEntityType(type);
+        setIsCustomOpen(!PRESET_ENTITY_TYPE_SET.has(type) && !types.includes(type));
+        setCustomType(entity?.entity_type ?? "");
+        setGlyphShape(isEntityGlyphShape(entity?.glyph_shape) ? entity!.glyph_shape : null);
+        setGlyphColor(hexFromRgbInt(entity?.glyph_color));
+        setDescription(entity?.description ?? "");
+        setTags(entity?.tags ?? []);
         const keyMap: Record<string, string> = {};
-        const imgUrls: string[] = [];
-        for (const img of entity.images ?? []) {
-          if (img.image_url) {
-            imgUrls.push(img.image_url);
-            if (img.s3_key) {
-              keyMap[img.image_url] = img.s3_key;
-            }
+        const urls: string[] = [];
+        for (const image of entity?.images ?? []) {
+          if (image.image_url) {
+            urls.push(image.image_url);
+            if (image.s3_key) keyMap[image.image_url] = image.s3_key;
           }
         }
-        setImages(imgUrls);
+        setImages(urls);
         setS3KeyMap(keyMap);
-      })
-      .catch((err) => {
-        if (ignore) return;
-        console.error("Failed to load entity:", err);
-        showToast("Could not load that entry.", "error");
-        navigate(`/worlds/${worldId}?tab=entities`);
-      })
-      .finally(() => {
-        if (!ignore) setLoadedEntityId(entityId);
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, [API_URL, isEditMode, worldId, entityId, navigate, showToast, typeOptions]);
-
-  // Relations are edited with the entity and saved in the same backend transaction.
-  useEffect(() => {
-    let ignore = false;
-    if (!isEditMode || !worldId || !entityId) return;
-
-    const relationsUrl = targetVersion
-      ? `${API_URL}/worlds/${worldId}/entities/${entityId}/relations?version=${encodeURIComponent(targetVersion)}`
-      : `${API_URL}/worlds/${worldId}/entities/${entityId}/relations`;
-
-    fetch(relationsUrl, {
-      credentials: "include",
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-      .then((data) => {
-        if (ignore) return;
-        const drafts = ((data.relations as ApiEntityRelation[]) ?? []).map((relation) => relationDraftFromApi(relation, entityId));
+        const drafts = entityId ? loadedRelations.map((relation) => relationDraftFromApi(relation, entityId)) : [];
         setRelations(drafts);
         setOriginalRelations(drafts);
+        setVersionNotes(loadedWorld.version_notes ?? "");
+        setNewVersionName("");
+        setIsUpdateCurrentMode(false);
+        setLoadedFor(loadKey);
       })
-      .catch((err) => {
-        if (ignore) return;
-        console.error("Failed to load entity relations:", err);
-        showToast("Could not load this entry's relations.", "error");
-        navigate(`/worlds/${worldId}/entities/${entityId}`);
-      })
-      .finally(() => {
-        if (!ignore) setLoadedRelationsEntityId(entityId);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setLoadError({ key: loadKey, message: error instanceof Error ? error.message : "Could not load the editing version." });
       });
-
-    return () => {
-      ignore = true;
-    };
-  }, [API_URL, isEditMode, worldId, entityId, navigate, showToast]);
+    return () => controller.abort();
+  }, [API_URL, worldId, entityId, loadKey]);
 
   const relationsHaveChanges = useMemo(
     () => JSON.stringify(relations) !== JSON.stringify(originalRelations),
@@ -573,81 +460,63 @@ export default function CreateEntityPage() {
       Boolean(effectiveVersionName.trim()) &&
       effectiveVersionName.trim() !== currentWorldVersion;
 
+    if (isSaving || isLoadingEntity || versionConflict || !world?.version_context) return;
     setIsSaving(true);
 
     try {
-      // 1. If a new version checkpoint is requested (owner only and not in draft mode), patch world first
-      if (!isCollaborator && !isDraftMode && isVersionNameChanged) {
-        const patchRes = await apiMutate(`${API_URL}/worlds/${worldId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            version_name: effectiveVersionName.trim(),
-            notes: versionNotes.trim(),
-          }),
-        });
-
-        const patchData = await patchRes.json().catch(() => ({}));
-        if (!patchRes.ok) {
-          showToast(
-            patchData.error || "Failed to create new version checkpoint.",
-            "error"
-          );
-          if (patchData.field === "version_name") {
-            setErrors((prev) => ({
-              ...prev,
-              newVersionName: patchData.error || "Version name conflict",
-            }));
-          }
-          setIsSaving(false);
-          return;
-        }
-      } else if (!isCollaborator && versionNotes.trim() && (isEditMode ? hasChanges : true)) {
-        // Update active version notes if notes were modified
-        await apiMutate(`${API_URL}/worlds/${worldId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            notes: versionNotes.trim(),
-          }),
-        }).catch(() => { });
-      }
+      const createsRelease = !isDraftMode && isVersionNameChanged;
+      const worldPatch = createsRelease
+        ? { version_name: effectiveVersionName.trim(), notes: versionNotes.trim() }
+        : versionNotes.trim() !== (world.version_notes ?? "").trim()
+          ? { notes: versionNotes.trim() }
+          : undefined;
 
       // 2. Save or create the entity attached to the active version
       const url = isEditMode
         ? `${API_URL}/worlds/${worldId}/entities/${entityId}`
         : `${API_URL}/worlds/${worldId}/entities`;
 
-      const response = await apiMutate(url, {
-        method: isEditMode ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          name: trimmedName,
-          entity_type: chosenType,
-          description: description.trim(),
-          tags,
-          images: images.map((url) => s3KeyMap[url] || url),
-          glyph_shape: glyphShape,
-          glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
-          ...(!isEditMode || relationsHaveChanges
-            ? {
-              relations: relations.map((relation) => ({
-                ...(relation.relation_id
-                  ? { relation_id: relation.relation_id }
-                  : {
-                    other_entity_id: relation.other_entity_id,
-                    direction: relation.direction,
-                  }),
-                relation_type: relation.relation_type.trim(),
-                directed: relation.directed,
-                color: Number.parseInt(relation.color.slice(1), 16),
-              })),
-            }
-            : {}),
-        }),
+      const response = await saveEntityEdit({
+        worldUrl: `${API_URL}/worlds/${worldId}`,
+        entityUrl: url,
+        context: world.version_context,
+        worldPatch,
+        onWorldSaved: (savedWorld) => {
+          setWorld((previous) => ({ ...previous!, ...savedWorld, version_notes: savedWorld.notes ?? versionNotes.trim() }));
+          if (createsRelease) setIsUpdateCurrentMode(true);
+          setCheckpointNotice(createsRelease
+            ? "The release was created. The entry still needs to be saved if this step fails."
+            : "Version notes were saved. The entry still needs to be saved if this step fails.");
+        },
+        entityRequest: {
+          method: isEditMode ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            name: trimmedName,
+            entity_type: chosenType,
+            description: description.trim(),
+            tags,
+            images: images.map((url) => s3KeyMap[url] || url),
+            glyph_shape: glyphShape,
+            glyph_color: glyphColor === null ? null : rgbIntFromHex(glyphColor),
+            ...(!isEditMode || relationsHaveChanges
+              ? {
+                relations: relations.map((relation) => ({
+                  ...(relation.relation_id
+                    ? { relation_id: relation.relation_id }
+                    : {
+                      other_entity_id: relation.other_entity_id,
+                      direction: relation.direction,
+                    }),
+                  relation_type: relation.relation_type.trim(),
+                  directed: relation.directed,
+                  color: Number.parseInt(relation.color.slice(1), 16),
+                })),
+              }
+              : {}),
+          }),
+        },
       });
 
       const data = await response.json().catch(() => ({}));
@@ -672,7 +541,7 @@ export default function CreateEntityPage() {
         // ignore confetti error
       }
 
-      const suffix = targetVersion ? `?version=${encodeURIComponent(targetVersion)}` : "";
+      const suffix = versionSuffix(requireVersion(data.version_context));
       if (isEditMode) {
         showToast(`"${trimmedName}" updated successfully! ✨`, "success");
         navigate(`/worlds/${worldId}/entities/${entityId}${suffix}`);
@@ -689,7 +558,9 @@ export default function CreateEntityPage() {
       }
     } catch (err) {
       console.error("Save entity failed:", err);
-      showToast("Network error while saving entry.", "error");
+      if (err instanceof VersionValidationError && err.field === "version_name") setErrors((previous) => ({ ...previous, newVersionName: err.message }));
+      if (err instanceof VersionConflictError) setVersionConflict(err.message);
+      showToast(err instanceof Error ? err.message : "Could not save this entry.", "error");
     } finally {
       setIsSaving(false);
     }
@@ -697,6 +568,7 @@ export default function CreateEntityPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving || isLoadingEntity || versionConflict) return;
 
     if (!validateForm()) {
       showToast("Please check the form for missing or invalid fields.", "error");
@@ -708,13 +580,13 @@ export default function CreateEntityPage() {
       return;
     }
 
-    if (isEditMode && !hasChanges) {
+    if (isEditMode && !hasChanges && (isDraftMode || isUpdateCurrentMode) && versionNotes.trim() === (world?.version_notes ?? "").trim()) {
       showToast("No changes to save.", "info");
       navigate(`/worlds/${worldId}/entities/${entityId}`);
       return;
     }
 
-    if (!isCollaborator && !isUpdateCurrentMode && !newVersionName.trim()) {
+    if (!isDraftMode && !isUpdateCurrentMode && !newVersionName.trim()) {
       const errorMsg = isEditMode
         ? "Please provide a version name or choose to update the current version directly."
         : "Please provide a version name or choose to append to the current version directly.";
@@ -729,7 +601,7 @@ export default function CreateEntityPage() {
     }
 
     if (
-      !isCollaborator &&
+      !isDraftMode &&
       !isUpdateCurrentMode &&
       world?.version_name &&
       newVersionName.trim().toLowerCase() === world.version_name.trim().toLowerCase()
@@ -759,7 +631,10 @@ export default function CreateEntityPage() {
   const currentPresetEntityType = presetEntityType(currentComputedType);
 
   // Loading skeleton for Edit Mode
-  if (isEditMode && isLoadingEntity) {
+  if (loadError?.key === loadKey) {
+    return <div role="alert" className="p-10 text-amber-200">{loadError.message} <button type="button" className="underline" onClick={() => window.location.reload()}>Reload editor</button></div>;
+  }
+  if (isLoadingEntity) {
     return (
       <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
         <div className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10 animate-pulse space-y-8">
@@ -862,6 +737,8 @@ export default function CreateEntityPage() {
 
         {/* 12-Column Responsive Layout */}
         <form onSubmit={handleSubmit} noValidate>
+          <VersionConflictNotice message={versionConflict} latestUrl={entityId ? `/worlds/${worldId}/entities/${entityId}/edit` : `/worlds/${worldId}/entities/new`} />
+          {checkpointNotice && <p role="status" className="my-4 text-amber-200">{checkpointNotice}</p>}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             {/* Left 8 Columns: Form Sections */}
             <div className="space-y-8 lg:col-span-8">
@@ -1588,7 +1465,7 @@ export default function CreateEntityPage() {
                   showUpdateCurrentOption={!isCollaborator && !isDraftMode}
                   isCreateMode={!isEditMode}
                   isCollaborator={isCollaborator}
-                  hasPendingDraft={isDraftMode}
+                  hasPendingDraft={world?.version_context?.is_approved === false}
                 />
 
                 {/* Readiness Checklist Card */}
@@ -1650,16 +1527,17 @@ export default function CreateEntityPage() {
                       variant="primary"
                       size="lg"
                       isLoading={isSaving}
+                      disabled={Boolean(versionConflict) || isLoadingEntity}
                       className="w-full"
                       leftIcon={isEditMode ? (isCollaborator ? <Clock className="h-4 w-4" /> : <Save className="h-4 w-4" />) : <Sparkles className="h-4 w-4" />}
                     >
                       {isSaving
                         ? isEditMode
-                          ? (isCollaborator ? "Submitting for Approval..." : "Saving Changes...")
-                          : (isCollaborator ? "Submitting for Approval..." : "Adding Entry...")
+                          ? (isDraftMode ? "Saving Draft..." : "Saving Changes...")
+                          : (isDraftMode ? "Saving Draft..." : "Adding Entry...")
                         : isEditMode
-                          ? (isCollaborator ? "Push for Approval" : "Save Changes")
-                          : (isCollaborator ? "Push Entry for Approval" : "Create Codex Entry")}
+                          ? (isDraftMode ? "Save Draft" : "Save Changes")
+                          : (isDraftMode ? "Add Entry to Draft" : "Create Codex Entry")}
                     </Button>
 
                     <Button
