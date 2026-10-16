@@ -2,11 +2,11 @@
 
 `POST /ai/chat` accepts `{prompt, context, history}` and returns either a Markdown
 `response` or reviewable `proposals`. Tools never save changes. The existing
-Accept/Append workflow and function names remain unchanged.
+Accept/Edit workflow and function names remain unchanged.
 
 `relation_creation` accepts a `relations` array, allowing multiple relationships
 in a single function call. Each entry becomes a separate reviewable proposal with
-its own Accept/Append actions. Older single-relationship arguments remain valid.
+its own Accept/Edit actions. Older single-relationship arguments remain valid.
 The batch must contain unique relationships using valid same-world targets and fit within the entity's
 50-relationship limit; labels remain limited to five letters. New entity drafts
 continue to bundle multiple relationships in `create_entity.relations`.
@@ -22,8 +22,8 @@ continue to bundle multiple relationships in `create_entity.relations`.
 - `tools/world.py`, `tools/entity.py`, `tools/relation.py`: the eight commands.
   Entity creation bundles relationships belonging to the new draft.
 - `tools/__init__.py`: `default_tools()` is the explicit registration point.
-- `provider.py`: the abstract `AIProvider`, provider-neutral `AIResponse`, prompt
-  assembly and command dispatch. It contains no world/entity/relationship rules.
+- `provider.py`: the shared abstract `AIProvider`, provider-neutral `AIResponse`,
+  and `ChatAIProvider` for chat prompt assembly and command dispatch. It contains no world/entity/relationship rules.
 - `gemini.py`: Google SDK transport, schema formatting, response extraction and
   safe provider error mapping. The lowercase filename follows Python naming conventions.
 - `routes.py`: authentication, Pydantic request parsing, timeouts and HTTP errors.
@@ -43,7 +43,7 @@ and constraints without a custom reference-inlining implementation. See the
 3. Register an instance in `default_tools()` and add command tests.
 
 No provider or route changes are required to register another command. A new
-proposal type may also need support in the frontend's Accept/Append handlers.
+proposal type may also need support in the frontend's Accept/Edit handlers.
 
 ## Compatibility and verification
 
@@ -55,7 +55,7 @@ ambiguous document targets return 422. Patch tools accept either a unique Markdo
 heading (resolved to its entire section and subsections) or an original passage.
 Whitespace-only copying differences are tolerated; duplicate or changed passages
 are rejected. Proposals always contain the exact original editor text so the
-frontend can still reject stale edits when accepting or appending a change.
+frontend can still reject stale edits when accepting or editing a change.
 
 Timeout responses remain 504, with the configured 60-second browser/backend
 deadline. Gemini 500/502/503 responses are retried once after a short delay, using
@@ -73,3 +73,54 @@ node --experimental-strip-types --test frontend/tests/aiChanges.test.mjs
 ```
 
 AI tests use fake credentials and mocked SDK HTTP transport. They do not call Gemini.
+
+## World cover generation
+
+`OpenAIImageProvider(AIProvider)` implements `generate()` and `extract_response()`
+with `AIImageResponse`, an `AIResponse` subtype carrying image bytes. The image
+route consumes `generate(prompt, context, system_prompt=...)` directly.
+`ChatAIProvider(AIProvider)` owns tools, history and `respond()`; Gemini inherits
+that chat-specific class. Chat generation still accepts optional `functions`
+and `history`, while image generation does not. Gemini behavior is unchanged.
+
+Set these server-only values in `backend/.env` (the template is
+`backend/.env.example`):
+
+```dotenv
+OPENAI_IMAGE_API_KEY=sk-proj-your-openai-image-api-key
+OPENAI_IMAGE_MODEL=gpt-image-2.5-sunburst
+OPENAI_IMAGE_QUALITY=low
+```
+
+The provider reads the model and quality from the environment for each request,
+`OPENAI_IMAGE_MODEL` is required, and quality defaults to `low`. `.env.example` documents configuration;
+it is not loaded as a credentials file. No additional dependency is needed: the
+adapter uses `httpx` and the
+[OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate).
+It requests one 1536×1024 WebP image, with a 180-second generation deadline and no
+automatic retries.
+
+Authenticated, non-guest clients can call `POST /ai/images/generate` with:
+
+```json
+{"title":"Moonsea", "description":"A city beneath twin moons.", "additional_input":"Watercolor, violet dusk, no people."}
+```
+
+`additional_input` is optional and limited to 2,000 characters. The backend
+writes the cover-art prompt and appends this art direction. The context contains
+only the world title and description (up to 12,000 characters).
+
+The route validates input, limits each user to five generation attempts per hour
+using Redis, sanitizes/compresses the image, stores it in S3 and registers it in
+the images table. It returns `{s3_key, image_url, image_hash}` using the same shape
+as `/images/upload`. PostgreSQL, Redis and S3 must be configured. Provider and
+storage failures return safe `{error}` messages without upstream response text.
+
+“Dream up a Cover” expands an optional art-direction textarea. “Generate Cover”
+sends the current title and first 12,000 lore characters, excluding untouched
+starter lore. A popup previews the result. “Accept this Cover Image” applies its
+storage key and URL to the draft; “Reject this Cover Image”, closing the popup,
+or Escape leaves the existing cover untouched. The world is saved separately.
+Rejected images are not attached to the world; like unused uploads, they remain
+in image storage. While generation runs, duplicate requests, cover edits, reset
+and submission are blocked. Failures preserve the current cover.

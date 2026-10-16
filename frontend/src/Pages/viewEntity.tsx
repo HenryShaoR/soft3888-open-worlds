@@ -123,6 +123,15 @@ function EntityDetails() {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
+  useEffect(() => {
+    const refreshChangedWorld = (event: Event) => {
+      const changedWorldId = (event as CustomEvent<{ worldId?: string }>).detail?.worldId;
+      if (changedWorldId === worldId) setRefreshTrigger((current) => current + 1);
+    };
+    window.addEventListener("openworld:world-content-changed", refreshChangedWorld);
+    return () => window.removeEventListener("openworld:world-content-changed", refreshChangedWorld);
+  }, [worldId]);
+
   // Host Realm Like / Favorite State
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);

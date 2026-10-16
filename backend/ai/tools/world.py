@@ -17,7 +17,13 @@ class CreateWorldTool(WorldTool):
     name = "create_world"
     operation = "create"
     arguments_model = WorldFields
-    description = "Propose a complete new world draft for review, with title, genre, tags and Markdown description. Does not save changes."
+    description = "Propose a complete new world draft for review. The function call must include all four required fields: title, genre, tags, and description. Always include title (3–80 characters), even when the user did not specify one; infer a suitable title from the requested setting. Does not save changes."
+    system_prompt_guidance = WorldTool.system_prompt_guidance + """
+For create_world, all four fields are required in the function arguments: title,
+genre, tags, and description. Never omit title. If the user did not provide a
+title, infer a concise suitable title from the requested setting. Check that the
+title is 3–80 characters before calling the function.
+"""
 
 
 class PatchWorldTool(PatchDocumentTool, WorldTool):

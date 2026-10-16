@@ -8,12 +8,10 @@ import {
   BookOpen,
   Sparkles,
   ArrowLeft,
-  Image as ImageIcon,
   ShieldCheck,
   Dices,
   CheckCircle2,
   AlertCircle,
-  Check,
   Save,
   Clock,
   AlertTriangle,
@@ -25,6 +23,7 @@ import { useAIEditor } from "../Context/Chatbot";
 import type { AIDocument } from "../utils/aiChanges";
 import { Card } from "../Components/UI/Card";
 import { Button } from "../Components/UI/Button";
+import { CoverArtCard } from "../Components/Form/CoverArtCard";
 import { FormField } from "../Components/Form/FormField";
 import { TagInput } from "../Components/Form/TagInput";
 import { ImagePicker } from "../Components/Form/ImagePicker";
@@ -34,10 +33,10 @@ import { TemplateSelectorModal } from "../Components/World/TemplateSelectorModal
 import { WorldCard } from "../Components/World/WorldCard";
 import { VersionControlCard } from "../Components/World/VersionControlCard";
 import {
-  PRESET_COVERS,
   CATEGORIES,
   NAME_INSPIRATIONS,
   DEFAULT_LORE,
+  isDefaultLore,
 } from "../Components/World/worldConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
@@ -71,7 +70,7 @@ export default function CreateWorldPage() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Fantasy");
   const [tags, setTags] = useState<string[]>(["Fantasy", "High Magic", "Open World"]);
-  const [imageUrl, setImageUrl] = useState(PRESET_COVERS[2].url);
+  const [imageUrl, setImageUrl] = useState("");
   const [s3Key, setS3Key] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [description, setDescription] = useState(DEFAULT_LORE);
@@ -93,6 +92,9 @@ export default function CreateWorldPage() {
   // UI / Submission State
   const [versionConflict, setVersionConflict] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGeneratingCover, setIsGeneratingCover] = useState(false);
+  const [coverFormKey, setCoverFormKey] = useState(0);
+
   const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -184,10 +186,13 @@ export default function CreateWorldPage() {
   }, [isEditMode, worldId, versionParam, API_URL, user?.user_id, navigate, showToast]);
 
   const handleResetForm = () => {
+    if (isGeneratingCover) return;
     setName("");
     setCategory("Fantasy");
+    setCoverFormKey((key) => key + 1);
     setTags(["Fantasy", "Lore"]);
-    setImageUrl(PRESET_COVERS[0].url);
+    setImageUrl("");
+    setS3Key(null);
     setSelectedFile(null);
     setDescription(DEFAULT_LORE);
     setIsPrivate(false);
@@ -266,7 +271,7 @@ export default function CreateWorldPage() {
   };
 
   const executeSubmit = async (overrideVersionName?: string, overrideIsUpdateCurrent?: boolean) => {
-    if (isSubmitting || versionConflict || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))) return;
+    if (isSubmitting || isGeneratingCover || versionConflict || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))) return;
     const effectiveUpdateCurrent = overrideIsUpdateCurrent !== undefined ? overrideIsUpdateCurrent : isUpdateCurrentMode;
     const effectiveVersionName = overrideVersionName !== undefined ? overrideVersionName : newVersionName;
     const effectiveIsVersionNameChanged =
@@ -630,6 +635,7 @@ export default function CreateWorldPage() {
                   variant="outline"
                   size="sm"
                   onClick={handleResetForm}
+                  disabled={isGeneratingCover || isSubmitting}
                 >
                   Reset Form
                 </Button>
@@ -824,82 +830,36 @@ export default function CreateWorldPage() {
               </Card>
 
               {/* Section 3: Cover Art */}
-              <Card
+              <CoverArtCard
+                key={`${worldId ?? "new"}-${coverFormKey}`}
                 id="cover"
                 title="3. Cover Banner & Visual Aesthetic"
-                subtitle="Upload your custom cover image with drag and drop, or pick a curated atmospheric theme banner."
-                icon={<ImageIcon className="h-5 w-5" />}
+                subtitle="Upload your custom cover image with drag and drop."
+                target="world"
+                name={name}
+                description={isDefaultLore(description) ? "" : description}
+                disabled={isSubmitting}
+                onGeneratingChange={setIsGeneratingCover}
+                onAccept={(cover) => {
+                  setSelectedFile(null);
+                  setS3Key(cover.s3_key);
+                  setImageUrl(cover.image_url);
+                }}
               >
-                <div className="space-y-5">
-                  <FormField
-                    id="imageUrl"
-                    label="World Cover Image"
-                    description="Supports JPG, PNG, WEBP, GIF up to 10MB."
-                  >
-                    <ImagePicker
-                      value={imageUrl}
-                      onChange={(url) => setImageUrl(url)}
-                      selectedFile={selectedFile}
-                      onFileChange={(file) => setSelectedFile(file)}
-                    />
-                  </FormField>
-
-                  {/* Preset Banner Selector */}
-                  <div>
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#8b909f]">
-                        <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
-                        <span>Or Pick Atmospheric Theme Banner</span>
-                      </span>
-                      <span className="text-[11px] text-[#6c707e]">6 Curated Presets</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                      {PRESET_COVERS.map((preset) => {
-                        const isSelected = imageUrl === preset.url && !selectedFile;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedFile(null);
-                              setS3Key(null);
-                              setImageUrl(preset.url);
-                            }}
-                            className={`group relative h-20 overflow-hidden rounded-xl border text-left transition-all duration-200 cursor-pointer ${isSelected
-                              ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/40 scale-[1.02] shadow-[0_4px_20px_rgba(141,116,255,0.3)]"
-                              : "border-white/[0.08] hover:border-white/[0.22] hover:scale-[1.01]"
-                              }`}
-                          >
-                            <img
-                              src={preset.url}
-                              alt={preset.name}
-                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                              loading="lazy"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-                            <div className="absolute inset-x-2 bottom-1.5 flex items-end justify-between">
-                              <div className="min-w-0 pr-1">
-                                <p className="truncate text-xs font-bold text-white">
-                                  {preset.name}
-                                </p>
-                                <p className="text-[10px] text-[#b6a0ff] font-medium">
-                                  {preset.genre}
-                                </p>
-                              </div>
-                              {isSelected && (
-                                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#8d74ff] text-white shadow">
-                                  <Check className="h-3 w-3 stroke-[3]" />
-                                </div>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </Card>
+                <FormField
+                  id="imageUrl"
+                  label="World Cover Image"
+                  description="Supports JPG, PNG, WEBP, GIF up to 10MB."
+                >
+                  <ImagePicker
+                    value={imageUrl}
+                    onChange={(url) => { setImageUrl(url); setS3Key(null); }}
+                    disabled={isGeneratingCover || isSubmitting}
+                    selectedFile={selectedFile}
+                    onFileChange={setSelectedFile}
+                  />
+                </FormField>
+              </CoverArtCard>
 
 
               {/* Section 4: Privacy & Permissions */}
@@ -1047,7 +1007,7 @@ export default function CreateWorldPage() {
                       variant="primary"
                       size="lg"
                       isLoading={isSubmitting}
-                      disabled={Boolean(versionConflict) || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))}
+                      disabled={isGeneratingCover || Boolean(versionConflict) || (isEditMode && (!originalWorld?.version_context || isLoadingWorld))}
                       className="w-full"
                       leftIcon={isEditMode ? (isCollaborator ? <Clock className="h-4 w-4" /> : <Save className="h-4 w-4" />) : <Sparkles className="h-4 w-4" />}
                     >

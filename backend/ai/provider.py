@@ -21,6 +21,19 @@ class AIResponse:
 class AIProvider(ABC):
     REQUEST_TIMEOUT_SECONDS = 60
     TIMEOUT_MESSAGE = f"AI did not respond within {REQUEST_TIMEOUT_SECONDS} seconds. Edit your prompt and try again."
+
+    @abstractmethod
+    def generate(self, prompt: str, context: dict, *, system_prompt: str) -> AIResponse:
+        """Generate a response from a prompt and context, for any modality."""
+
+    @abstractmethod
+    def extract_response(self, result) -> AIResponse:
+        """Map a provider result to its AIResponse subtype."""
+
+
+class ChatAIProvider(AIProvider):
+    """Chat-only tool dispatch and history support."""
+
     MAX_FUNCTION_CALLS = 20
     calls_adapter = TypeAdapter(Annotated[list[FunctionCall], Field(max_length=MAX_FUNCTION_CALLS)])
 
@@ -35,12 +48,8 @@ class AIProvider(ABC):
                 for tool in self.tools.values()]
 
     @abstractmethod
-    def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict], history: list[dict]) -> AIResponse:
-        """Return text or proposed tool calls using the prompt and full current context."""
-
-    @abstractmethod
-    def extract_response(self, result) -> AIResponse:
-        """Map a provider response to completed text and tool calls."""
+    def generate(self, prompt: str, context: dict, *, system_prompt: str, functions: list[dict] | None = None, history: list[dict] | None = None) -> AIResponse:
+        """Return chat text or tool calls, with optional history and declarations."""
 
     def _tool_for(self, call: FunctionCall) -> AITool:
         try:
@@ -60,6 +69,7 @@ class AIProvider(ABC):
                 {"text": f"USER REQUEST:\n{prompt}"}]
 
     def respond(self, prompt: str, context: dict, *, system_prompt: str, history: list[dict]) -> dict:
+        """Orchestrate text/tool chat; image routes consume generate() directly."""
         # All domain guidance belongs to tools; new tools require no provider edits.
         
         # Deduplicate guidance strings from all tools

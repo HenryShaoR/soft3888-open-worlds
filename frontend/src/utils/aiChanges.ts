@@ -1,7 +1,7 @@
 import type { ApiEntityRelation } from "../Components/World/entityConstants";
 
 export type AITarget = "world" | "entity";
-export type ApplyMode = "accept" | "append";
+export type ApplyMode = "accept" | "edit";
 export interface AIDocument {
   id?: string;
   title?: string;
@@ -63,6 +63,9 @@ export interface AIDocumentProposal {
   function: string;
   target: AITarget;
   operation: "create" | "patch" | "update";
+  batch_id?: string;
+  batch_index?: number;
+  batch_count?: number;
   arguments: Record<string, string | string[]>;
   content: string;
   base: AIDocument | null;
@@ -119,16 +122,11 @@ export function parseProposal(value: unknown): AIProposal {
   return proposal;
 }
 
-function appendText(original: string, addition: string): string {
-  if (!addition.trim()) return original;
-  return original.trim() ? `${original.replace(/\s+$/, "")}\n\n${addition}` : addition;
-}
-
 /** Pure draft transformation. Saving remains the responsibility of the form. */
 export function applyProposal(current: AIDocument, proposal: AIProposal, mode: ApplyMode): AIDocument {
   parseProposal(proposal);
   if (proposal.target === "relation") throw new Error("Open the entity relationship editor to apply this change.");
-  if (mode !== "accept" && mode !== "append") throw new Error("Invalid change action.");
+  if (mode !== "accept" && mode !== "edit") throw new Error("Invalid change action.");
   if (proposal.base?.id !== current.id && (proposal.base?.id || current.id)) {
     throw new Error("This change belongs to another document. Request a new change here.");
   }
@@ -140,25 +138,17 @@ export function applyProposal(current: AIDocument, proposal: AIProposal, mode: A
     if (start < 0 || current.description.indexOf(section, start + section.length) >= 0) {
       throw new Error("This section has changed or is ambiguous. Ask the AI for a fresh change.");
     }
-    const updated = mode === "accept" ? replacement : appendText(section, replacement);
+    const updated = replacement;
     next.description = current.description.slice(0, start) + updated + current.description.slice(start + section.length);
   } else {
     const fields = proposal.arguments as Partial<AIDocument>;
-    if (mode === "accept") {
-      // A delayed response must not silently overwrite edits made after sending.
-      for (const key of Object.keys(fields) as (keyof AIDocument)[]) {
-        if (proposal.base && JSON.stringify(current[key]) !== JSON.stringify(proposal.base[key])) {
-          throw new Error("The draft has changed since this proposal. Request a fresh change or append it.");
-        }
-      }
-      Object.assign(next, fields);
-    } else {
-      if (fields.description !== undefined) next.description = appendText(current.description, fields.description);
-      if (fields.tags) next.tags = [...new Set([...current.tags, ...fields.tags])];
-      for (const key of ["title", "genre", "name", "entity_type"] as const) {
-        if (!current[key]?.trim() && fields[key] !== undefined) next[key] = fields[key];
+    // A delayed response must not silently overwrite edits made after sending.
+    for (const key of Object.keys(fields) as (keyof AIDocument)[]) {
+      if (proposal.base && JSON.stringify(current[key]) !== JSON.stringify(proposal.base[key])) {
+        throw new Error("The draft has changed since this proposal. Request a fresh change.");
       }
     }
+    Object.assign(next, fields);
   }
   const descriptionLimit = proposal.target === "entity" ? 4000 : 200000;
   if (next.description.length > descriptionLimit || next.tags.length > 50 ||
@@ -198,10 +188,10 @@ function parseRelationProposal(proposal: AIRelationProposal): AIRelationProposal
   return proposal;
 }
 
-/** Accept updates one edge; append retains it and adds the proposed edge separately. */
+/** Apply an AI relationship change to the editor draft. */
 export function applyRelationProposal(current: AIRelationContext, proposal: AIRelationProposal, mode: ApplyMode): AIRelationDraft[] {
   parseRelationProposal(proposal);
-  if (mode !== "accept" && mode !== "append") throw new Error("Invalid change action.");
+  if (mode !== "accept" && mode !== "edit") throw new Error("Invalid change action.");
   if (current.world_id !== proposal.base.world_id || current.entity_id !== proposal.base.entity_id) {
     throw new Error("This relationship change belongs to another entity or world.");
   }
@@ -224,7 +214,7 @@ export function applyRelationProposal(current: AIRelationContext, proposal: AIRe
   if (!validRelationFields(next, Boolean(existing)) || !current.entities.some((item) => item.id === next.other_entity_id) || String(next.other_entity_id) === current.entity_id) {
     throw new Error("Choose another existing entity in this world.");
   }
-  if (existing && mode === "accept") return current.relations.map((item) => item.key === existing.key ? next : { ...item });
+  if (existing) return current.relations.map((item) => item.key === existing.key ? next : { ...item });
   if (current.relations.length >= 50) throw new Error("An entity can have at most 50 relationships.");
   if (current.relations.some((item) => item.other_entity_id === next.other_entity_id && item.relation_type === next.relation_type &&
       item.color.toLowerCase() === next.color.toLowerCase() &&

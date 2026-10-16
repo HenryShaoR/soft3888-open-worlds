@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from ai.exceptions import AIError
-from ai.provider import AIProvider, AIResponse
+from ai.provider import AIProvider, ChatAIProvider, AIResponse
 from ai.schemas import AISchema
 from ai.tools import default_tools
 from ai.tools.base import AITool
@@ -33,8 +33,8 @@ class EchoTool(AITool[EchoArguments]):
         return {"content": arguments.text, "base": context.snapshot()}
 
 
-class FakeProvider(AIProvider):
-    def generate(self, prompt, context, *, system_prompt, functions, history):
+class FakeProvider(ChatAIProvider):
+    def generate(self, prompt, context, *, system_prompt, functions=None, history=None):
         return AIResponse(text="Hello")
 
     def extract_response(self, result):
@@ -90,7 +90,7 @@ class AIProviderTest(unittest.TestCase):
         execute.assert_not_called()
 
     def test_call_limit_applies_to_any_provider(self):
-        calls = [{"name": "echo", "args": {"text": "Hi"}}] * (AIProvider.MAX_FUNCTION_CALLS + 1)
+        calls = [{"name": "echo", "args": {"text": "Hi"}}] * (ChatAIProvider.MAX_FUNCTION_CALLS + 1)
         provider = FakeProvider([EchoTool()])
         with patch.object(provider, "generate", return_value=AIResponse(function_calls=calls)), self.assertRaises(AIError):
             provider.respond("Hi", {}, system_prompt="System", history=[])

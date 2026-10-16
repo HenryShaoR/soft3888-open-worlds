@@ -3,7 +3,7 @@
 from .base import DocumentTool, PatchDocumentTool
 from .relation import relationship_proposal
 from ..exceptions import AIError
-from ..schemas import AIContext, CreateEntityArguments, EntityDescription, FunctionCall, UpdateEntityFields
+from ..schemas import AIContext, CreateEntitiesArguments, CreateEntityArguments, EntityDescription, FunctionCall, UpdateEntityFields
 
 
 class EntityTool(DocumentTool):
@@ -22,9 +22,10 @@ class CreateEntityTool(EntityTool):
     description = "Propose a complete new entity draft. Include relationships to existing same-world entities in relations, not separate relation_creation calls."
     argument_error = "AI returned invalid document fields or relationships."
     system_prompt_guidance = EntityTool.system_prompt_guidance + """
-For create_entity, include relationships when same-world choices exist, using
-context.relation.entities (and the current saved entity if available). Use [] when
-there are no choices. Bundle them in relations so they are reviewed with the new
+For create_entity, prefer to include relationships when same-world choices exist, using
+context.relation.entities (and the current saved entity if available), but relationships
+are optional. If no relationship is appropriate or provided, create the entity without
+relationships. Bundle any relationships in relations so they are reviewed with the new
 entity; do not also call relation_creation. Labels must be at most 5 letters.
 Include multiple relevant relationships when the context supports them, and honor
 the user's requested number when possible. Do not stop after the first connection.
@@ -35,15 +36,13 @@ On /home, explain that the user needs to create a world first."""
             raise AIError(502, "Include new entity relationships inside create_entity so they can be reviewed together. Try again.")
 
     def check_context(self, context: AIContext) -> None:
-        if context.page.rstrip("/") == "/home":
-            raise AIError(422, "You need to create a world first.")
+        if context.world is None or context.world.id is None:
+            raise AIError(422, "Create or save a world before creating an entity.")
 
     def execute(self, arguments: CreateEntityArguments, context: AIContext) -> dict:
         current = context.relation
         if current is None and arguments.relations:
             raise AIError(422, "Wait for this world's relationship choices to load, or open the entity creation form and try again.")
-        if current and (current.entities or (context.entity and context.entity.id)) and not arguments.relations:
-            raise AIError(502, "AI omitted the new entity's relationships. Try again to create the entity with relationships.")
         proposal = self.proposal(arguments.model_dump(exclude={"relations"}), context)
         if arguments.relations:
             bundled = [relationship_proposal("relation_creation", "create", item.model_dump(), context,
@@ -52,6 +51,40 @@ On /home, explain that the user needs to create a world first."""
             proposal["relationships"] = bundled
             proposal["content"] += "\n\n**Relationships:**\n\n" + "\n\n".join(item["content"] for item in bundled)
         return proposal
+
+
+class CreateEntitiesTool(EntityTool):
+    name = "create_entities"
+    arguments_model = CreateEntitiesArguments
+    description = "Propose a batch of two to twenty distinct new entities. Each entity must include its own name, entity_type, tags, and description, with optional relationships to existing same-world entities. Use this function when the user asks to create multiple entities. Each entity will be reviewed and accepted separately, or accepted together."
+    argument_error = "AI returned invalid entity batch fields or duplicate entity names."
+    system_prompt_guidance = CreateEntityTool.system_prompt_guidance + """
+For requests to create multiple entities, call create_entities once with every
+requested entity. Give every entity a distinct name and complete fields. Do not
+repeat an entity in the batch. Relationships may target existing same-world
+entities only; do not invent IDs or link batch entries to one another.
+"""
+
+    def check_context(self, context: AIContext) -> None:
+        if context.world is None or context.world.id is None:
+            raise AIError(422, "Create or save a world before creating entities.")
+
+    def validate_calls(self, calls: list[FunctionCall]) -> None:
+        if any(call.name == "create_entity" for call in calls):
+            raise AIError(502, "Use one entity creation function per response; retry the request.")
+
+    def execute(self, arguments: CreateEntitiesArguments, context: AIContext) -> list[dict]:
+        import uuid
+
+        batch_id = uuid.uuid4().hex
+        create_entity = CreateEntityTool()
+        count = len(arguments.entities)
+        proposals = []
+        for index, entity in enumerate(arguments.entities):
+            proposal = create_entity.execute(entity, context)
+            proposal.update({"batch_id": batch_id, "batch_index": index, "batch_count": count})
+            proposals.append(proposal)
+        return proposals
 
 
 class PatchEntityTool(PatchDocumentTool, EntityTool):

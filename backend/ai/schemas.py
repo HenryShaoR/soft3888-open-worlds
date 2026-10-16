@@ -127,13 +127,28 @@ class RelationUpdateArguments(PartialUpdate):
 
 
 class CreateEntityArguments(EntityFields):
-    relations: list[RelationCreationArguments] = Field(max_length=50, description="All relevant relationships from the NEW entity to existing same-world entities. Include multiple when appropriate and honor the requested count, rather than stopping at one. Include at least one when choices exist; use [] only for an empty world or unavailable context. Reviewed together with the entity.")
+    relations: list[RelationCreationArguments] = Field(default_factory=list, max_length=50, description="Optional relationships from the NEW entity to existing same-world entities. Prefer relevant relationships when appropriate, including multiple when useful; the entity can be created without any. Reviewed together with the entity.")
 
     @model_validator(mode="after")
     def unique_relationships(self) -> Self:
         identities = [relation.identity() for relation in self.relations]
         if len(identities) != len(set(identities)):
             raise ValueError("Duplicate new entity relationships.")
+        return self
+
+
+class CreateEntitiesArguments(AISchema):
+    entities: list[CreateEntityArguments] = Field(
+        min_length=2,
+        max_length=20,
+        description="Two to twenty distinct new entities. Provide each entity's name, type, tags, Markdown description, and optional relationships to existing same-world entities.",
+    )
+
+    @model_validator(mode="after")
+    def unique_entity_names(self) -> Self:
+        names = [entity.name.strip().casefold() for entity in self.entities]
+        if len(names) != len(set(names)):
+            raise ValueError("Batch entities must have distinct names.")
         return self
 
 
