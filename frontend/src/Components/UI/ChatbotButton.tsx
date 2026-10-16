@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, BotMessageSquare, LoaderCircle, Sparkles, X } from "lucide-react";
+import { ArrowUp, BotMessageSquare, ChevronDown, LoaderCircle, Sparkles, X } from "lucide-react";
 import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
 import { useToast } from "../../Context/Toast";
@@ -36,6 +36,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
+  const [expandedBatchMessages, setExpandedBatchMessages] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingMessageIds, setPendingMessageIds] = useState<string[]>([]);
@@ -311,17 +312,46 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                 <div className={message.role === "user"
                   ? "ml-6 rounded-2xl rounded-br-md border border-[#8d74ff]/20 bg-[#8d74ff]/10 px-4 py-3"
                   : "rounded-2xl rounded-bl-md border border-white/[0.08] bg-white/[0.025] px-4 py-3"}>
-                  <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">
-                    {message.role === "user" ? "You" : "AI assistant"}
-                  </p>
-                  {message.role === "assistant" ? (
-                    <MarkdownEditor
-                      content={message.content}
-                      className="min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
-                      readOnly
-                    />
+                  {message.batchId && message.proposal?.target === "entity" ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-expanded={expandedBatchMessages.includes(message.id)}
+                        onClick={() => setExpandedBatchMessages((current) => current.includes(message.id)
+                          ? current.filter((id) => id !== message.id)
+                          : [...current, message.id])}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
+                      >
+                        <span className="min-w-0 truncate">
+                          {typeof message.proposal.arguments.name === "string" ? message.proposal.arguments.name : "New entity"}
+                        </span>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-[#b9a8ff] transition-transform ${expandedBatchMessages.includes(message.id) ? "rotate-180" : ""}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {expandedBatchMessages.includes(message.id) && (
+                        <MarkdownEditor
+                          content={message.content}
+                          className="mt-3 min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
+                          readOnly
+                        />
+                      )}
+                    </>
+                  ) : message.role === "assistant" ? (
+                    <>
+                      <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">AI assistant</p>
+                      <MarkdownEditor
+                        content={message.content}
+                        className="min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
+                        readOnly
+                      />
+                    </>
                   ) : (
-                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#ececf2]">{message.content}</p>
+                    <>
+                      <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">You</p>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#ececf2]">{message.content}</p>
+                    </>
                   )}
                   {message.proposal && (
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
