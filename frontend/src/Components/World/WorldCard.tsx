@@ -254,7 +254,7 @@ export function WorldCard({
               </h3>
               <p className="text-xs text-[#b8b4c7] font-medium flex items-center gap-1.5 mt-0.5">
                 <span>by {creatorName}</span>
-                {version && (
+                {version && !version.toLowerCase().includes("pending") && (
                   <>
                     <span className="text-white/30">•</span>
                     <span className="text-[#8d74ff]">{version}</span>

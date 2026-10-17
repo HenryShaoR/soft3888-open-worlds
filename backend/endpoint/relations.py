@@ -1,3 +1,5 @@
+from services.versions import read_snapshot
+from services.versions import version_transaction, version_errors, touch_version, read_context
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -5,6 +7,11 @@ from database import database
 from utils.cache import delete_cache_pattern, entity_pattern, world_pattern
 from utils.logger import log_endpoint
 from utils.session import require_session
+from services.versions import (
+    get_target_edit_version,
+    parse_requested_version,
+    resolve_world_version,
+)
 
 
 router = APIRouter()
@@ -13,22 +20,6 @@ MAX_RELATION_TYPE_LENGTH = 80
 MAX_RELATIONS_PER_ENTITY = 50
 DEFAULT_RELATION_COLOR = 0x8D74FF
 MAX_RGB_COLOR = 0xFFFFFF
-
-
-def latest_world_version(cursor, world_id: int) -> int | None:
-    """Return the world's active version, or None when it has none yet."""
-    cursor.execute(
-        """
-        SELECT version
-        FROM versions
-        WHERE world_id = %s
-        ORDER BY version DESC
-        LIMIT 1;
-        """,
-        (world_id,),
-    )
-    row = cursor.fetchone()
-    return row["version"] if row else None
 
 
 def read_relation_payload(payload: object) -> tuple[dict | None, str | None]:
@@ -284,9 +275,11 @@ def load_relation(
             LIMIT 1
         ) erb ON TRUE
         WHERE er.world_id = %s
-          AND er.relation_id = %s;
+          AND er.relation_id = %s
+          AND (SELECT is_active FROM entities_blobs WHERE entity_id = er.entity_1 AND version <= %s ORDER BY version DESC LIMIT 1)
+          AND (SELECT is_active FROM entities_blobs WHERE entity_id = er.entity_2 AND version <= %s ORDER BY version DESC LIMIT 1);
         """,
-        (version, world_id, relation_id),
+        (version, world_id, relation_id, version, version),
     )
     return cursor.fetchone()
 
@@ -454,21 +447,21 @@ def sync_entity_relations(
 @router.get("/worlds/{world_id}/entities/{entity_id}/relations")
 @log_endpoint
 @require_session
+@version_errors
 async def list_entity_relations(request: Request):
     """List the active edges touching an entity at a requested version."""
     user_id = request.state.user_id
     try:
         world_id = int(request.path_params["world_id"])
         entity_id = int(request.path_params["entity_id"])
-        requested_version = request.query_params.get("version")
-        version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(request.query_params.get("version"))
     except (KeyError, ValueError, TypeError):
         return JSONResponse(
             status_code=400,
             content={"error": "Missing/invalid world, entity, or version"},
         )
 
-    with database.get_db() as conn:
+    with read_snapshot() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_entity_access(%s, %s, 'view') AS allowed;",
@@ -481,8 +474,10 @@ async def list_entity_relations(request: Request):
                     content={"error": "You are not authorized to access this entity"},
                 )
 
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, err = resolve_world_version(cursor, world_id, user_id, requested_version)
+            if err:
+                return JSONResponse(status_code=403, content={"error": err})
+
             if version is None:
                 return {"relations": [], "version": None}
 
@@ -496,13 +491,13 @@ async def list_entity_relations(request: Request):
 @router.get("/worlds/{world_id}/relations")
 @log_endpoint
 @require_session
+@version_errors
 async def list_relations(request: Request):
     """List a world's active relations at a requested version."""
     user_id = request.state.user_id
     try:
         world_id = int(request.path_params["world_id"])
-        requested_version = request.query_params.get("version")
-        version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(request.query_params.get("version"))
         requested_entity = request.query_params.get("entity_id")
         entity_id = int(requested_entity) if requested_entity else None
     except (KeyError, ValueError, TypeError):
@@ -511,7 +506,7 @@ async def list_relations(request: Request):
             content={"error": "Missing/invalid world, entity, or version"},
         )
 
-    with database.get_db() as conn:
+    with read_snapshot() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_world_access(%s, %s, 'view') AS allowed;",
@@ -524,8 +519,10 @@ async def list_relations(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, err = resolve_world_version(cursor, world_id, user_id, requested_version)
+            if err:
+                return JSONResponse(status_code=403, content={"error": err})
+
             if version is None:
                 return {"relations": [], "version": None}
 
@@ -593,6 +590,7 @@ async def list_relations(request: Request):
 @router.get("/worlds/{world_id}/relations/{relation_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def get_relation(request: Request):
     """Get one active relation at a requested version."""
     user_id = request.state.user_id
@@ -600,14 +598,14 @@ async def get_relation(request: Request):
         world_id = int(request.path_params["world_id"])
         relation_id = int(request.path_params["relation_id"])
         requested_version = request.query_params.get("version")
-        version = int(requested_version) if requested_version else None
+        requested_version = parse_requested_version(requested_version)
     except (KeyError, ValueError, TypeError):
         return JSONResponse(
             status_code=400,
             content={"error": "Missing/invalid world, relation, or version"},
         )
 
-    with database.get_db() as conn:
+    with read_snapshot() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_world_access(%s, %s, 'view') AS allowed;",
@@ -620,8 +618,8 @@ async def get_relation(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            if version is None:
-                version = latest_world_version(cursor, world_id)
+            version, _ = resolve_world_version(cursor, world_id, user_id, requested_version)
+            version_context = read_context(cursor, world_id, version)
             if version is None:
                 return JSONResponse(
                     status_code=404,
@@ -635,12 +633,13 @@ async def get_relation(request: Request):
             status_code=404,
             content={"error": "Unable to find the relation"},
         )
-    return {"relation": relation, "version": version}
+    return {"relation": relation, "version": version, "version_context": version_context}
 
 
 @router.patch("/worlds/{world_id}/relations/{relation_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def update_relation(request: Request):
     """Update a relation's versioned content in the working version."""
     user_id = request.state.user_id
@@ -662,7 +661,7 @@ async def update_relation(request: Request):
             content={"error": "Missing/invalid world, relation, or JSON body"},
         )
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id) as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_world_access(%s, %s, 'edit') AS allowed;",
@@ -675,7 +674,7 @@ async def update_relation(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -738,19 +737,20 @@ async def update_relation(request: Request):
                 """,
                 (world_id,),
             )
-            conn.commit()
-
             updated = load_relation(cursor, world_id, relation_id, version)
+            version_context = touch_version(cursor, world_id, version, user_id)
+            conn.commit()
 
     delete_cache_pattern(world_pattern(world_id))
     delete_cache_pattern(entity_pattern(world_id))
 
-    return {"relation": updated, "version": version}
+    return {"relation": updated, "version": version, "version_context": version_context}
 
 
 @router.delete("/worlds/{world_id}/relations/{relation_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def delete_relation(request: Request):
     """Soft-delete a relation in the world's current working version."""
     user_id = request.state.user_id
@@ -769,7 +769,7 @@ async def delete_relation(request: Request):
             content={"error": "Missing/invalid world or relation ID"},
         )
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id) as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_world_access(%s, %s, 'edit') AS allowed;",
@@ -782,7 +782,7 @@ async def delete_relation(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -828,17 +828,19 @@ async def delete_relation(request: Request):
                 """,
                 (world_id,),
             )
+            version_context = touch_version(cursor, world_id, version, user_id)
             conn.commit()
 
     delete_cache_pattern(world_pattern(world_id))
     delete_cache_pattern(entity_pattern(world_id))
 
-    return {"success": True}
+    return {"success": True, "version_context": version_context}
 
 
 @router.post("/worlds/{world_id}/relations")
 @log_endpoint
 @require_session
+@version_errors
 async def create_relation(request: Request):
     """Connect two active entities in the world's current working version."""
     user_id = request.state.user_id
@@ -868,7 +870,7 @@ async def create_relation(request: Request):
     if error:
         return JSONResponse(status_code=400, content={"error": error})
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id) as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 "SELECT check_world_access(%s, %s, 'edit') AS allowed;",
@@ -881,7 +883,7 @@ async def create_relation(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
-            version = latest_world_version(cursor, world_id)
+            version = get_target_edit_version(cursor, world_id, user_id)
             if version is None:
                 return JSONResponse(
                     status_code=409,
@@ -891,13 +893,17 @@ async def create_relation(request: Request):
             cursor.execute(
                 """
                 SELECT COUNT(*) AS active_count
-                FROM latest_entities le
+                FROM entities e JOIN LATERAL (
+                    SELECT e.world_id, e.entity_id, eb.is_active FROM entities_blobs eb
+                    WHERE eb.entity_id = e.entity_id AND eb.version <= %s
+                    ORDER BY eb.version DESC LIMIT 1
+                ) le ON TRUE
                 WHERE le.world_id = %s
                   AND le.entity_id IN (%s, %s)
                   AND le.is_active;
                 """,
                 (
-                    world_id,
+                    version, world_id,
                     relation["entity_1"],
                     relation["entity_2"],
                 ),
@@ -955,12 +961,14 @@ async def create_relation(request: Request):
                 """,
                 (world_id,),
             )
+            version_context = touch_version(cursor, world_id, version, user_id)
             conn.commit()
 
     delete_cache_pattern(world_pattern(world_id))
     delete_cache_pattern(entity_pattern(world_id))
 
     return {
+        "version_context": version_context,
         "relation": {
             **relation_meta,
             "version": version,

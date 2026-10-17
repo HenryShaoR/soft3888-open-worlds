@@ -11,6 +11,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from util import auth_dependency_fakes
+from version_test_support import VersionServiceUnitMixin
 
 with auth_dependency_fakes():
     from endpoint import worlds
@@ -74,7 +75,9 @@ class FakeConnection:
         pass
 
 
-class TestRevertWorldVersion(unittest.IsolatedAsyncioTestCase):
+class TestRevertWorldVersion(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def _call(
         self,
         payload: Any = None,

@@ -144,3 +144,20 @@ write to the database; saving changes uses the world and entity endpoints.
 
 See [AI module documentation](ai/README.md) for request validation, provider
 responsibilities, tool registration, and development guidance.
+
+### Linear collaborative versioning
+
+Existing databases require `database/migrations/005_pending_versions.sql` followed
+by `database/migrations/006_linear_version_history.sql` before deploying the new
+backend. Stop writers during migration. New databases use `database/schema.sql`.
+
+Content mutations now require `If-Match` with the snapshot's
+`version_context.write_token`; missing tokens return 428 and stale tokens return
+409. Deploy the matching frontend token integration with this backend. See
+[the versioning contract](../docs/Collaborative_Editing_Implementation_Plan.md)
+for the owner/collaborator rules, response locations, and migration details.
+
+Real PostgreSQL regression tests run with the existing
+`OPENWORLD_TEST_DATABASE_URL` test-runner setting, or an explicit
+`OPENWORLD_TEST_DSN`. They create and remove isolated schemas and never use the
+application's `DATABASE_URL` as their test target.

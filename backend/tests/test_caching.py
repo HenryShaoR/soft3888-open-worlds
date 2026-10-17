@@ -18,6 +18,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from util import auth_dependency_fakes
+from version_test_support import VersionServiceUnitMixin
 
 with auth_dependency_fakes():
     from endpoint import users, worlds, entities, notifications
@@ -34,8 +35,8 @@ class PermissionHttpCacheTest(unittest.TestCase):
     def test_world_permissions_cannot_be_reused_without_checking_membership(self):
         self.assertEqual(http_cache.cache_control_for("GET", 200, "/worlds/42"), "no-store")
 
-    def test_version_lists_keep_their_cache_policy(self):
-        self.assertEqual(http_cache.cache_control_for("GET", 200, "/worlds/42/versions"), "private, max-age=60")
+    def test_version_lists_recheck_draft_permissions(self):
+        self.assertEqual(http_cache.cache_control_for("GET", 200, "/worlds/42/versions"), "no-store")
 
 
 class FakeRequest:
@@ -317,7 +318,9 @@ class TestUserCaching(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(cache.get_cache(cache.user_me_key(1)))
 
 
-class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
+class TestWorldCaching(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = worlds
+
     async def asyncSetUp(self):
         self._ctx = auth_dependency_fakes()
         self._ctx.__enter__()
@@ -329,53 +332,16 @@ class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
     async def _async_cleanup(self):
         self._ctx.__exit__(None, None, None)
 
-    async def test_get_world_caches_response(self):
-        world_row = {
-            "world_id": 42,
-            "creator_id": 1,
-            "views": 10,
-            "created_at": "2026-08-21T01:00:00",
-            "updated_at": "2026-08-21T01:00:00",
-            "version": 1,
-            "version_name": "v1.0",
-            "version_notes": "Initial",
-            "version_edited_at": "2026-08-21T01:00:00",
-            "version_edited_by": 1,
-            "name": "Narnia",
-            "description": "Magic world",
-            "genre": "Fantasy",
-            "tags": ["Magic"],
-            "image_hash": "hash1",
-            "image_url": "https://example.com/img.jpg",
-            "is_private": False,
-            "creator_username": "alice",
-            "likes": 5,
-            "is_liked": False,
-            "can_view": True,
-        }
-        cursor = FakeCursor(returned_world=world_row)
-        conn = FakeConnection(cursor)
-        req = FakeRequest(user_id=1, path_params={"world_id": "42"})
+    async def test_get_world_ignores_legacy_cached_body(self):
+        cache.set_cache(cache.world_key(42, None, 1), {"name": "Stale draft"})
+        row = {"world_id":42,"views":0,"creator_id":1,"version":1,"revision":2,"is_approved":True,
+               "name":"Released","can_view":True,"can_edit":True,"images":[]}
+        cursor = FakeCursor(returned_world=row)
+        with patch.object(worlds.database,"get_db",return_value=FakeConnection(cursor)):
+            result = await worlds.get_world(FakeRequest(user_id=1,path_params={"world_id":"42"}))
+        self.assertEqual(result["world"]["name"], "Released")
+        self.assertTrue(any("FROM worlds w" in q for q, _ in cursor.queries))
 
-        # First request: Cache miss -> executes queries and stores in cache
-        with patch.object(worlds.database, "get_db", return_value=conn):
-            resp1 = await worlds.get_world(request=req)
-        self.assertEqual(resp1["world"]["name"], "Narnia")
-        self.assertTrue(len(cursor.queries) > 0)
-
-        # Cache key should now exist
-        k = cache.world_key(42, None, 1)
-        self.assertIsNotNone(cache.get_cache(k))
-
-        # Second request: served from cache, so the world itself is not re-read.
-        # The one remaining query is the authorisation re-check, which is
-        # deliberately never cached.
-        cursor.queries.clear()
-        with patch.object(worlds.database, "get_db", return_value=conn):
-            resp2 = await worlds.get_world(request=req)
-        self.assertEqual(resp2["world"]["name"], "Narnia")
-        self.assertEqual(len(cursor.queries), 1)
-        self.assertIn("check_world_access", cursor.queries[0][0])
 
     async def test_a_cache_hit_still_checks_authorisation(self):
         """A viewer who has lost access must be refused at once, not when the
@@ -392,40 +358,28 @@ class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 403)
 
     async def test_cached_world_refreshes_roles_after_promotion_and_demotion(self):
-        for version in (None, "2"):
-            for can_edit, expected_role in ((True, "collaborator"), (False, "viewer")):
-                with self.subTest(version=version, role=expected_role):
-                    cache.set_cache(cache.world_key(42, version, 2), {
-                        "name": "Narnia", "creator_id": 1, "can_edit": not can_edit,
-                        "can_delete": False, "user_role": "viewer" if can_edit else "collaborator",
-                    })
-                    cursor = FakeCursor(results=[{"can_view": True, "can_edit": can_edit}])
-                    req = FakeRequest(user_id=2, path_params={"world_id": "42"},
-                                      query_params={"version": version} if version else {})
-                    with patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
-                        response = await worlds.get_world(request=req)
-                    self.assertEqual(response["world"]["can_edit"], can_edit)
-                    self.assertEqual(response["world"]["user_role"], expected_role)
-                    self.assertFalse(response["world"]["can_delete"])
-                    self.assertEqual(len(cursor.queries), 1)
-                    self.assertIn("check_world_access(%s, %s, 'edit') AS can_edit", cursor.queries[0][0])
-                    self.assertEqual(cursor.queries[0][1], (42, 2, 42, 2))
+        for can_edit, role in ((True,"collaborator"),(False,"viewer")):
+            cache.set_cache(cache.world_key(42,None,2), {"name":"Stale", "can_edit":not can_edit})
+            row={"world_id":42,"views":0,"creator_id":1,"version":1,"revision":0,"is_approved":True,
+                 "name":"Released","can_view":True,"can_edit":can_edit}
+            cursor=FakeCursor(returned_world=row)
+            with patch.object(worlds.database,"get_db",return_value=FakeConnection(cursor)):
+                result=await worlds.get_world(FakeRequest(user_id=2,path_params={"world_id":"42"}))
+            self.assertEqual(result["world"]["user_role"],role)
+            self.assertEqual(result["world"]["can_edit"],can_edit)
+
 
     async def test_cached_world_preserves_owner_and_guest_permissions(self):
-        for user_id, can_edit, role, can_delete in ((1, True, "owner", True),
-                                                  (None, False, "guest", False)):
-            with self.subTest(role=role):
-                cache.set_cache(cache.world_key(42, None, user_id), {
-                    "name": "Narnia", "creator_id": 1, "can_edit": not can_edit,
-                    "can_delete": not can_delete, "user_role": "viewer",
-                })
-                cursor = FakeCursor(results=[{"can_view": True, "can_edit": can_edit}])
-                with patch.object(worlds.database, "get_db", return_value=FakeConnection(cursor)):
-                    response = await worlds.get_world(request=FakeRequest(
-                        user_id=user_id, path_params={"world_id": "42"}))
-                self.assertEqual(response["world"]["user_role"], role)
-                self.assertEqual(response["world"]["can_edit"], can_edit)
-                self.assertEqual(response["world"]["can_delete"], can_delete)
+        for user, can_edit, role in ((1,True,"owner"),(None,False,"guest")):
+            cache.set_cache(cache.world_key(42,None,user), {"name":"Stale","can_edit":not can_edit})
+            row={"world_id":42,"views":0,"creator_id":1,"version":1,"revision":0,"is_approved":True,
+                 "name":"Released","can_view":True,"can_edit":can_edit}
+            cursor=FakeCursor(returned_world=row)
+            with patch.object(worlds.database,"get_db",return_value=FakeConnection(cursor)):
+                result=await worlds.get_world(FakeRequest(user_id=user,path_params={"world_id":"42"}))
+            self.assertEqual(result["world"]["user_role"],role)
+            self.assertEqual(result["world"]["can_delete"],can_edit)
+
 
     def prime_access_caches(self):
         affected = [cache.world_key(42, version, user) for version in (None, 2) for user in (1, 2)]
@@ -536,7 +490,9 @@ class TestWorldCaching(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(cache.get_cache(k))
 
 
-class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
+class TestEntityCaching(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = entities
+
     async def asyncSetUp(self):
         self._ctx = auth_dependency_fakes()
         self._ctx.__enter__()
@@ -548,55 +504,15 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
     async def _async_cleanup(self):
         self._ctx.__exit__(None, None, None)
 
-    async def test_get_entity_caches_response(self):
-        entity_row = {
-            "entity_id": 99,
-            "world_id": 42,
-            "name": "Excalibur",
-            "description": "Sword",
-            "tags": ["weapon"],
-            "entity_type": "item",
-            "is_active": True,
-            "blob_version": 1,
-            "creator_id": 1,
-            "creator_username": "alice",
-            "created_at": "2026-08-21T01:00:00",
-            "updated_at": "2026-08-21T01:00:00",
-        }
-        cursor = FakeCursor(
-            user=None,
-            results=[
-                {"allowed": True},  # check_entity_access 'view'
-                {"version": 1},      # latest_world_version
-                entity_row,         # load_entity
-                [],                 # entity_images
-                {"allowed": True},  # check_entity_access 'delete'
-                {"allowed": True, "can_delete": True},  # fresh permissions on cache hit
-            ],
-        )
-        conn = FakeConnection(cursor)
-        req = FakeRequest(user_id=1, path_params={"world_id": "42", "entity_id": "99"})
+    async def test_get_entity_ignores_legacy_cached_body(self):
+        cache.set_cache(cache.entity_key(42,99,None,1), {"entity":{"name":"Stale draft"}})
+        row={"entity_id":99,"world_id":42,"name":"Released","is_active":True}
+        cursor=FakeCursor(results=[{"allowed":True},{"version":1},row,[],{"allowed":True}])
+        with patch.object(entities.database,"get_db",return_value=FakeConnection(cursor)):
+            result=await entities.get_entity(FakeRequest(user_id=1,path_params={"world_id":"42","entity_id":"99"}))
+        self.assertEqual(result["entity"]["name"],"Released")
+        self.assertTrue(any("FROM entities e" in q for q, _ in cursor.queries))
 
-        # First request: Cache miss -> queries DB
-        with patch.object(entities.database, "get_db", return_value=conn):
-            resp1 = await entities.get_entity(request=req)
-        self.assertEqual(resp1["entity"]["name"], "Excalibur")
-        self.assertTrue(len(cursor.queries) > 0)
-
-        # Check cache is set
-        k = cache.entity_key(42, 99, None, 1)
-        self.assertIsNotNone(cache.get_cache(k))
-
-        # Second request: served from cache, so the entity itself is not
-        # re-read. The one remaining query is the authorisation re-check, which
-        # is deliberately never cached.
-        cursor.queries.clear()
-        with patch.object(entities.database, "get_db", return_value=conn):
-            resp2 = await entities.get_entity(request=req)
-        self.assertEqual(resp2["entity"]["name"], "Excalibur")
-        self.assertEqual(resp2["can_delete"], resp1["can_delete"])
-        self.assertEqual(len(cursor.queries), 1)
-        self.assertIn("check_entity_access", cursor.queries[0][0])
 
     async def test_a_cached_entity_still_checks_authorisation(self):
         cache.set_cache(cache.entity_key(42, 99, None, 1), {"entity": {"name": "Excalibur"}})
@@ -611,20 +527,16 @@ class TestEntityCaching(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 403)
 
     async def test_cached_entity_refreshes_delete_permission_and_preserves_history_restriction(self):
-        for version in (None, "2"):
-            for can_delete in (True, False):
-                with self.subTest(version=version, can_delete=can_delete):
-                    cache.set_cache(cache.entity_key(42, 99, version, 2), {
-                        "entity": {"name": "Excalibur", "is_active": True, "images": []},
-                        "can_delete": not can_delete,
-                    })
-                    cursor = FakeCursor(results=[{"allowed": True, "can_delete": can_delete}])
-                    req = FakeRequest(user_id=2, path_params={"world_id": "42", "entity_id": "99"},
-                                      query_params={"version": version} if version else {})
-                    with patch.object(entities.database, "get_db", return_value=FakeConnection(cursor)):
-                        response = await entities.get_entity(request=req)
-                    self.assertEqual(response["can_delete"], can_delete if version is None else False)
-                    self.assertIn("check_entity_access(%s, %s, 'delete') AS can_delete", cursor.queries[0][0])
+        for version in (None,"2"):
+            for can_delete in (True,False):
+                cache.set_cache(cache.entity_key(42,99,version,2), {"can_delete":not can_delete})
+                row={"entity_id":99,"world_id":42,"name":"Released","is_active":True}
+                results=[{"allowed":True}]+([{"version":2}] if version is None else [])+[row,[],{"allowed":can_delete}]
+                cursor=FakeCursor(results=results)
+                with patch.object(entities.database,"get_db",return_value=FakeConnection(cursor)):
+                    result=await entities.get_entity(FakeRequest(user_id=2,path_params={"world_id":"42","entity_id":"99"},query_params={"version":version} if version else {}))
+                self.assertEqual(result["can_delete"],can_delete if version is None else False)
+
 
     async def test_delete_entity_invalidates_cache(self):
         # Populate entity and world cache
