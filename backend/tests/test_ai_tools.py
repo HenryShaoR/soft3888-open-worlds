@@ -205,10 +205,11 @@ class AIToolsTest(unittest.TestCase):
             self.assertEqual(child["base"], {"world_id": "1", "relation": None})
         self.assertEqual(context, before)
 
-    def test_create_entity_requires_relationships_if_targets_exist_but_allows_empty_world(self):
+    def test_create_entity_relationships_are_optional_even_when_targets_exist(self):
         context = self.relation_context()
         for fields in (self.entity, {**self.entity, "relations": []}):
-            self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal(fields, context), 502)
+            result = self.tools["create_entity"].build_proposal(fields, context)
+            self.assertNotIn("relationships", result)
         
         context["relation"]["entities"] = []
         context["relation"]["relations"] = []
@@ -225,14 +226,13 @@ class AIToolsTest(unittest.TestCase):
             with self.subTest(relations=relations):
                 self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal({**self.entity, "relations": relations}, context), status)
 
-    def test_creation_without_context_is_a_proposal_for_a_new_document(self):
-        for target in ("world", "entity"):
-            args = self.context[target]
-            if target == "entity":
-                args = {**args, "relations": []}
-            result = self.tools[f"create_{target}"].build_proposal(args, {})
-            self.assertIsNone(result["base"])
-            self.assertEqual(result["operation"], "create")
+    def test_world_can_be_created_without_context_but_entity_requires_saved_world(self):
+        result = self.tools["create_world"].build_proposal(self.world, {})
+        self.assertIsNone(result["base"])
+        self.assertEqual(result["operation"], "create")
+
+        args = {**self.entity, "relations": []}
+        self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal(args, {}), 422)
 
     def test_updates_propose_only_supplied_fields_and_require_current_document(self):
         before = copy.deepcopy(self.context)

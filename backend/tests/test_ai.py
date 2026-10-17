@@ -113,7 +113,7 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
     async def test_home_entity_tool_is_guarded_for_requests_not_matched_by_preflight(self):
         self.mock_provider(provider_response(text="", calls=[{"name": "create_entity", "args": ENTITY_FIELDS}]))
         result = await ai.chat(request=request_for({"prompt": "A wandering captain needs a backstory.", "context": {"page": "/home"}}))
-        self.assertEqual(self.assert_error(result, 422), "You need to create a world first.")
+        self.assertEqual(self.assert_error(result, 422), "Create or save a world before creating an entity.")
         self.assertEqual(self.send.call_count, 1)
 
     async def test_home_questions_and_world_creation_remain_available(self):
