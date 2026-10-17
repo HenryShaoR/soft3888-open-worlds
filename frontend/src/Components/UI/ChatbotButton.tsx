@@ -34,6 +34,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messagesRef = useRef<ChatMessage[]>([]);
   const [expandedBatchMessages, setExpandedBatchMessages] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +49,10 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef(false);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => () => {
     requestRef.current?.abort();
@@ -200,7 +205,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   const handleApplyClick = (event: MouseEvent<HTMLButtonElement>) => {
     const messageId = event.currentTarget.dataset.messageId;
     const mode = event.currentTarget.dataset.mode;
-    const message = messages.find((item) => item.id === messageId);
+    const message = messagesRef.current.find((item) => item.id === messageId);
     if (message && (mode === "accept" || mode === "edit")) void applyChange(message, mode);
   };
 
