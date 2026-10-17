@@ -44,7 +44,10 @@ class AITool(ABC, Generic[Arguments]):
             # to the backend stdout; keep the client-facing error concise.
             print(f"AI tool argument validation failed ({self.name})", file=sys.stdout, flush=True)
             print(json.dumps(arguments, ensure_ascii=False, indent=2, default=str), file=sys.stdout, flush=True)
-            print(json.dumps(error.errors(include_input=False), ensure_ascii=False, indent=2), file=sys.stdout, flush=True)
+            # Pydantic error contexts can contain exception instances (for
+            # example ValueError from a model-level validator), which the
+            # standard JSON encoder cannot serialize by default.
+            print(json.dumps(error.errors(include_input=False), ensure_ascii=False, indent=2, default=str), file=sys.stdout, flush=True)
             raise AIError(502, self.argument_error) from None
         return self.execute(draft, current)
 

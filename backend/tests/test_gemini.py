@@ -117,7 +117,7 @@ class GeminiTest(unittest.TestCase):
         provider.generate("Hello", {}, system_prompt="System", functions=provider.function_declarations, history=[])
         body = json.loads(self.send.call_args.args[0].content)
         declarations = body["tools"][0]["functionDeclarations"]
-        self.assertEqual(len(declarations), 8)
+        self.assertEqual(len(declarations), 9)
         for declaration, tool in zip(declarations, provider.tools.values()):
             self.assertEqual(declaration["parameters_json_schema"], tool.parameters_schema)
             self.assertNotIn("parameters", declaration)
