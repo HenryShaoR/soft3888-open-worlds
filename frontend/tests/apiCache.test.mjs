@@ -92,3 +92,20 @@ test("world permission reads reflect collaborator grants and revocations despite
   assert.deepEqual(await apiGet(url, { cache: "no-store" }), viewer);
   assert.equal(globalThis.fetch.mock.callCount(), 2);
 });
+
+for (const path of ["/worlds/42?version=12", "/worlds/42/entities/3", "/worlds/42/diff", "/worlds/42/versions"]) {
+  test(`mutable version read ${path} bypasses persisted cache without caller opt-in`, async (t) => {
+    const values = environment(t);
+    const url = `http://test${path}`;
+    values.set(`openworld:api:${url}`, JSON.stringify({ expiresAt: Date.now() + 60000, body: { stale: true } }));
+    let revision = 2;
+    globalThis.fetch.mock.mockImplementation(async (_url, init) => {
+      assert.equal(init.cache, "no-store");
+      return response({ revision });
+    });
+    assert.deepEqual(await apiGet(url), { revision: 2 });
+    revision++;
+    assert.deepEqual(await apiGet(url), { revision: 3 });
+    assert.equal(globalThis.fetch.mock.callCount(), 2);
+  });
+}

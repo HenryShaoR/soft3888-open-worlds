@@ -60,3 +60,23 @@ Browser flows were exercised against an isolated local sample-data API, includin
 For the PR #141 feedback, the local browser recheck additionally passed preset/custom tag submission, reload/back, filter reset from page two, uppercase queries, tag-only/combined explanations, a fourth-tag match, disappearance of stale explanations, and no horizontal overflow at 320, 375, 768, and 1440 pixels. These are synthetic fixtures, not the reviewer's actual worlds. This machine has no isolated PostgreSQL runtime or configured team backend for the review response; actual SQL filtering and item 14 remain unverified.
 
 Autocomplete was checked in Chromium with the same isolated synthetic API: relevant/deduplicated options, immediate removal of stale options, mouse selection, Up/Down/Enter/Escape/Tab, free text/no-options submission, filter/sort preservation, page reset, four viewport widths, 250 ms debounce, deliberately delayed responses, injected autocomplete failure, missing-session suppression, and touch-context tap selection all passed. Synthetic composition events also passed the IME guard checks; this does not substitute for a real OS input-method or screen-reader acceptance test. The expected injected HTTP 500/401 console entries are test failures by design, not unexpected application errors.
+
+
+## Linear version editing
+
+Run `node --test tests/*.test.mjs`, `npm run build`, and `npm run lint` from `frontend/`.
+
+`versioning.test.mjs` exercises real frontend request/loading/save helpers with mocked HTTP responses. It checks exact `If-Match` propagation, no automatic conflict retries, uncertain save outcomes, coherent entity/relationship snapshots, first-save draft creation, discarded draft-only entities, revoked permissions, pagination races, and token chaining after a separately committed release or notes update. `apiCache.test.mjs` also checks that old persisted snapshot entries cannot mask current content or permissions.
+
+Browser acceptance against the migrated backend:
+
+1. As owner with no draft, amend the release, then create a named release. Confirm history stays linear. Repeat from both world and entity forms.
+2. As collaborator with no draft, open an entity/world editor. Confirm no draft appears until saving; the first save opens the pending preview. As owner, open the same editor and confirm release creation is unavailable while pending exists.
+3. Open the same editor in two tabs. Save one, then save the other. The second form must keep its input, explain the conflict, and require reviewing/reloading rather than silently resubmit.
+4. Review a draft, edit it from another tab, then approve or discard from the old review. Confirm the action is refused and reloading the diff requires a new decision.
+5. Create a draft-only entity, discard the draft, and return to its old editor/link. It must fail to load or save; it must not restore the entity in the release. A draft with no remaining changes can be discarded but cannot be approved.
+6. As owner, open a historical version and revert with no draft. Start a draft in another tab before confirming and verify the revert fails. Collaborators/viewers must have no revert action.
+7. From an entity form, create a named release and provoke an entity validation failure. Confirm the release's partial success is displayed and retrying the corrected entry does not create another release.
+8. Preview the release while a draft exists, then attempt entity deletion. The dialog must direct the editor to preview the draft first. Deleting in the draft leaves the public release unchanged until approval.
+
+These browser acceptance steps are documented for testing with real sessions; the automated suite does not simulate the browser or real database.

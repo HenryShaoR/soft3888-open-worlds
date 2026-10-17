@@ -12,6 +12,7 @@ import CreateWorldPage from './Pages/createWorld';
 import ProfilePage from './Pages/profile';
 import CreatorProfilePage from './Pages/creatorProfile';
 import ViewWorldPage from './Pages/viewWorld';
+import ViewWorldDiffPage from './Pages/viewWorldDiff';
 import CreateEntityPage from './Pages/createEntity';
 import ViewEntityPage from './Pages/viewEntity';
 import WorldCollectionPage from './Pages/worldCollection';
@@ -62,6 +63,7 @@ function App() {
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />
+            <Route path="/worlds/:worldId/diff" element={<RequireLogIn message="Log in to view version diff."><ViewWorldDiffPage /></RequireLogIn>} />
             <Route
               path="/worlds/:worldId/entities/new"
               element={

@@ -30,6 +30,7 @@ export interface VersionItem {
   image_hash?: string | null;
   image_url?: string | null;
   is_active?: boolean;
+  is_approved?: boolean;
 }
 
 export interface VersionHistoryTimelineProps {
@@ -58,7 +59,7 @@ export function VersionHistoryTimeline({
     url.searchParams.set("version", String(ver.version));
     navigator.clipboard.writeText(url.toString());
     setCopiedVersion(ver.version);
-    showToast(`Link to version ${ver.version_name} copied!`, "success");
+    showToast(`Link to ${ver.is_approved === false ? "pending draft" : `version ${ver.version_name}`} copied!`, "success");
     setTimeout(() => setCopiedVersion(null), 2500);
   };
 
@@ -92,14 +93,18 @@ export function VersionHistoryTimeline({
     );
   }
 
+  const latestApprovedIndex = versions.findIndex((v) => v.is_approved !== false);
+  const effectiveLatestIndex = latestApprovedIndex !== -1 ? latestApprovedIndex : 0;
+
   return (
     <div className="relative pl-6 sm:pl-8 border-l-2 border-[#8d74ff]/25 space-y-8 my-6">
       {versions.map((ver, index) => {
-        const isLatest = index === 0;
+        const isLatest = index === effectiveLatestIndex;
         const versionNumber = ver.version_number ?? ver.version;
         const isCurrentlyViewed = activeVersion
-          ? String(ver.version) === String(activeVersion) ||
-          ver.version_name === activeVersion
+          ? (activeVersion === "pending"
+              ? ver.is_approved === false
+              : String(ver.version) === String(activeVersion) || ver.version_name === activeVersion)
           : isLatest;
 
         const isCopied = copiedVersion === ver.version;
@@ -133,13 +138,19 @@ export function VersionHistoryTimeline({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5 mb-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-base font-extrabold text-white tracking-tight flex items-center gap-1.5">
-                    <span>{ver.version_name}</span>
+                    <span>{ver.is_approved === false ? "Pending Draft" : ver.version_name}</span>
                     <span className="text-xs font-mono font-normal text-[#8c90a2]">
                       (Version #{versionNumber})
                     </span>
                   </span>
 
-                  {isLatest && (
+                  {ver.is_approved === false && (
+                    <Badge variant="amber" size="sm">
+                      Draft (Pending Review)
+                    </Badge>
+                  )}
+
+                  {isLatest && ver.is_approved !== false && (
                     <Badge variant="purple" size="sm">
                       Latest
                     </Badge>

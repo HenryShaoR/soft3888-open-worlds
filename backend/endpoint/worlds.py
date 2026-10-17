@@ -1,4 +1,6 @@
-from database import get_presigned_url
+from services.snapshots import image_hashes, replace_image_set
+from services.versions import read_snapshot, context
+from typing import Any
 import hashlib
 import json
 
@@ -8,14 +10,10 @@ from fastapi.responses import JSONResponse
 from database import database, delete_image, resolve_image_url, store_image
 
 from utils.cache import (
-    WORLD_CACHE_TTL,
     delete_cache_pattern,
     entity_pattern,
-    get_cache,
     invalidate_world_access,
-    set_cache,
     user_pattern,
-    world_key,
     world_pattern,
 )
 from utils.email import send_email
@@ -27,6 +25,111 @@ from utils.email_templates import (
 from utils.images import is_base64_image, process_and_compress_image
 from utils.logger import log_endpoint
 from utils.session import require_session
+
+
+from services.versions import (
+    get_pending_version, get_latest_approved_version,
+    get_target_edit_version, resolve_world_version,
+    version_transaction, version_errors, touch_version,
+    validate_release_name, VersionError,
+)
+
+
+def compute_world_diff(cursor, world_id: int) -> dict[str, Any]:
+    """Calculate structured difference between base approved version and pending draft."""
+    pending = get_pending_version(cursor, world_id)
+    if not pending:
+        return {"has_pending": False}
+    base = get_latest_approved_version(cursor, world_id)
+    base_ver, pending_ver = (base["version"] if base else 0), pending["version"]
+
+    # 1. Realm metadata diff
+    cursor.execute(
+        """
+        SELECT curr.name, curr.description, curr.genre, curr.tags, curr.is_private, curr.image_hash,
+               prev.image_hash AS p_image_hash,
+               prev.name AS p_name, prev.description AS p_description, prev.genre AS p_genre, prev.tags AS p_tags, prev.is_private AS p_is_private
+        FROM worlds_blobs curr
+        LEFT JOIN LATERAL (SELECT * FROM worlds_blobs WHERE world_id = curr.world_id AND version <= %s ORDER BY version DESC LIMIT 1) prev ON TRUE
+        WHERE curr.world_id = %s AND curr.version = %s;
+        """,
+        (base_ver, world_id, pending_ver),
+    )
+    w = cursor.fetchone() or {}
+    world_diff = {
+        f: {"base": w.get(f"p_{f}"), "pending": w.get(f)}
+        for f in ("name", "description", "genre", "tags", "is_private", "image_hash")
+        if w.get(f"p_{f}") != w.get(f)
+    }
+
+    # 2. Entities diff
+    cursor.execute(
+        """
+        SELECT eb.entity_id, eb.name, eb.description, eb.tags, eb.entity_type, eb.glyph_shape, eb.glyph_color, eb.is_active,
+               prev.name AS p_name, prev.description AS p_description, prev.tags AS p_tags, prev.entity_type AS p_entity_type,
+               prev.glyph_shape AS p_glyph_shape, prev.glyph_color AS p_glyph_color, prev.is_active AS p_active
+        FROM entities_blobs eb
+        JOIN entities e ON e.entity_id = eb.entity_id AND e.world_id = %s
+        LEFT JOIN LATERAL (SELECT * FROM entities_blobs WHERE entity_id = eb.entity_id AND version <= %s ORDER BY version DESC LIMIT 1) prev ON TRUE
+        WHERE eb.version = %s;
+        """,
+        (world_id, base_ver, pending_ver),
+    )
+    ent_added, ent_mod, ent_del = [], [], []
+    for r in cursor.fetchall():
+        prev_act, curr_act = bool(r["p_active"]), bool(r["is_active"])
+        if not prev_act and curr_act:
+            ent_added.append({"entity_id": r["entity_id"], "name": r["name"], "entity_type": r["entity_type"], "description": r["description"], "tags": r["tags"] or [], "glyph_shape": r["glyph_shape"], "glyph_color": r["glyph_color"], "images": image_hashes(cursor, r["entity_id"], pending_ver)})
+        elif prev_act and not curr_act:
+            ent_del.append({"entity_id": r["entity_id"], "name": r["p_name"] or r["name"], "entity_type": r["p_entity_type"] or r["entity_type"]})
+        elif prev_act and curr_act:
+            diffs = {f: {"base": r[f"p_{f}"], "pending": r[f]} for f in ("name", "entity_type", "description", "tags", "glyph_shape", "glyph_color") if r.get(f"p_{f}") != r.get(f)}
+            before_images = image_hashes(cursor, r["entity_id"], base_ver)
+            after_images = image_hashes(cursor, r["entity_id"], pending_ver)
+            if before_images != after_images:
+                diffs["images"] = {"base": before_images, "pending": after_images}
+            if diffs:
+                ent_mod.append({"entity_id": r["entity_id"], "name": r["name"], "entity_type": r["entity_type"], "changes": diffs})
+
+    # 3. Relations diff
+    cursor.execute(
+        """
+        SELECT erb.relation_id, erb.relation_type, erb.directed, erb.color, erb.is_active, er.entity_1, er.entity_2,
+               e1.name AS e1_name, e2.name AS e2_name,
+               prev.relation_type AS p_relation_type, prev.directed AS p_directed, prev.color AS p_color, prev.is_active AS p_active
+        FROM entities_relations_blobs erb
+        JOIN entities_relations er ON er.relation_id = erb.relation_id AND er.world_id = %s
+        LEFT JOIN LATERAL (SELECT name FROM entities_blobs WHERE entity_id = er.entity_1 AND version <= erb.version ORDER BY version DESC LIMIT 1) e1 ON TRUE
+        LEFT JOIN LATERAL (SELECT name FROM entities_blobs WHERE entity_id = er.entity_2 AND version <= erb.version ORDER BY version DESC LIMIT 1) e2 ON TRUE
+        LEFT JOIN LATERAL (SELECT * FROM entities_relations_blobs WHERE relation_id = erb.relation_id AND version <= %s ORDER BY version DESC LIMIT 1) prev ON TRUE
+        WHERE erb.version = %s;
+        """,
+        (world_id, base_ver, pending_ver),
+    )
+    rel_added, rel_mod, rel_del = [], [], []
+    for r in cursor.fetchall():
+        prev_act, curr_act = bool(r["p_active"]), bool(r["is_active"])
+        base_item = {"relation_id": r["relation_id"], "entity_1": r["entity_1"], "entity_2": r["entity_2"], "entity_1_name": r.get("e1_name"), "entity_2_name": r.get("e2_name"), "relation_type": r["relation_type"] or r.get("p_relation_type", ""), "directed": r["directed"], "color": r["color"]}
+        if not prev_act and curr_act:
+            rel_added.append(base_item)
+        elif prev_act and not curr_act:
+            rel_del.append(base_item)
+        elif prev_act and curr_act:
+            diffs = {f: {"base": r[f"p_{f}"], "pending": r[f]} for f in ("relation_type", "directed", "color") if r.get(f"p_{f}") != r.get(f)}
+            if diffs:
+                rel_mod.append({**base_item, "changes": diffs})
+
+    return {
+        "has_pending": True,
+        "version_context": context(world_id, pending),
+        "has_changes": bool(world_diff or ent_added or ent_mod or ent_del or rel_added or rel_mod or rel_del),
+        "base_version": base_ver,
+        "pending_version": pending_ver,
+        "world_changed": bool(world_diff),
+        "world": world_diff,
+        "entities": {"added": ent_added, "modified": ent_mod, "deleted": ent_del},
+        "relations": {"added": rel_added, "modified": rel_mod, "deleted": rel_del},
+    }
 
 
 router = APIRouter()
@@ -123,6 +226,7 @@ def get_or_create_image_hash(cursor, image_source: str | None, user_id: int | No
 @router.post("/worlds/new")
 @log_endpoint
 @require_session
+@version_errors
 async def create_world(request: Request):
     user_id = request.state.user_id
 
@@ -149,6 +253,8 @@ async def create_world(request: Request):
             status_code=400,
             content={"error": "Missing required field"},
         )
+
+    version_name = validate_release_name(version_name)
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
@@ -178,7 +284,7 @@ async def create_world(request: Request):
                 """
                 INSERT INTO versions (world_id, version_name, notes, edited_by)
                 VALUES (%s, %s, %s, %s)
-                RETURNING version, version_name, notes, edited_at, edited_by;
+                RETURNING version, version_name, notes, edited_at, edited_by, revision, is_approved;
                 """,
                 (world_id, version_name, notes, user_id),
             )
@@ -221,6 +327,7 @@ async def create_world(request: Request):
         "updated_at": world_meta["updated_at"],
         "version": version_meta["version"],
         "version_name": version_meta["version_name"],
+        "version_context": context(world_id, version_meta),
         "name": world_blob["name"],
         "description": world_blob["description"],
         "genre": world_blob["genre"],
@@ -240,6 +347,7 @@ async def create_world(request: Request):
 @router.get("/worlds/{world_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def get_world(request: Request):
     user_id = request.state.user_id
 
@@ -253,178 +361,61 @@ async def get_world(request: Request):
 
     target_version_param = request.query_params.get("version")
 
-    cache_k = world_key(world_id, target_version_param, user_id)
-    cached_world = get_cache(cache_k, ttl=WORLD_CACHE_TTL)
-    if cached_world is not None:
-        # Both access and editing flags must reflect current membership, not
-        # the role the user had when this document was cached.
-        with database.get_db() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    "SELECT check_world_access(%s, %s, 'view') AS can_view, "
-                    "check_world_access(%s, %s, 'edit') AS can_edit;",
-                    (world_id, user_id, world_id, user_id),
-                )
-                permission = cursor.fetchone()
-
-        if not permission or not permission.get("can_view"):
-            return JSONResponse(
-                status_code=403,
-                content={"error": "You are not authorized to access this world"},
-            )
-
-        _set_world_permissions(cached_world, user_id, permission.get("can_edit", False))
-        if cached_world.get("s3_key", None) is not None:
-            cached_world["image_url"] = get_presigned_url(cached_world["s3_key"])
-
-        return {"world": cached_world}
-
     with database.get_db() as conn:
         with conn.cursor() as cursor:
-            if target_version_param is not None and target_version_param.strip():
-                target_version_str = target_version_param.strip()
-                try:
-                    target_version_num = int(target_version_str)
-                    query = """
-                        SELECT w.world_id,
-                               w.creator_id,
-                               w.views,
-                               w.created_at,
-                               w.updated_at,
-                               v.version,
-                               v.version_name,
-                               v.notes AS version_notes,
-                               v.edited_at AS version_edited_at,
-                               v.edited_by AS version_edited_by,
-                               wb.name,
-                               wb.description,
-                               wb.genre,
-                               wb.tags,
-                               wb.image_hash,
-                               wb.is_private,
-                               img.image_url,
-                               img.s3_key,
-                               u.username AS creator_username,
-                               COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
-                               EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
-                               check_world_access(w.world_id, %s, 'view') AS can_view
-                        FROM worlds w
-                        LEFT JOIN users u ON u.user_id = w.creator_id
-                        INNER JOIN LATERAL (
-                            SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
-                            FROM versions v
-                            WHERE v.world_id = w.world_id
-                              AND v.version <= %s
-                            ORDER BY v.version DESC
-                            LIMIT 1
-                        ) v ON TRUE
-                        INNER JOIN LATERAL (
-                            SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
-                            FROM worlds_blobs wb
-                            WHERE wb.world_id = w.world_id
-                              AND wb.version <= v.version
-                            ORDER BY wb.version DESC
-                            LIMIT 1
-                        ) wb ON TRUE
-                        LEFT JOIN images img ON img.image_hash = wb.image_hash
-                        WHERE w.world_id = %s;
-                    """
-                    params = (user_id, user_id, target_version_num, world_id)
-                except ValueError:
-                    query = """
-                        SELECT w.world_id,
-                               w.creator_id,
-                               w.views,
-                               w.created_at,
-                               w.updated_at,
-                               v.version,
-                               v.version_name,
-                               v.notes AS version_notes,
-                               v.edited_at AS version_edited_at,
-                               v.edited_by AS version_edited_by,
-                               wb.name,
-                               wb.description,
-                               wb.genre,
-                               wb.tags,
-                               wb.image_hash,
-                               wb.is_private,
-                               img.image_url,
-                               img.s3_key,
-                               u.username AS creator_username,
-                               COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
-                               EXISTS (SELECT 1 FROM worlds_likes wl WHERE wl.world_id = w.world_id AND wl.user_id = %s) AS is_liked,
-                               check_world_access(w.world_id, %s, 'view') AS can_view
-                        FROM worlds w
-                        LEFT JOIN users u ON u.user_id = w.creator_id
-                        INNER JOIN LATERAL (
-                            SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
-                            FROM versions v
-                            WHERE v.world_id = w.world_id
-                              AND v.version_name = %s
-                            ORDER BY v.version DESC
-                            LIMIT 1
-                        ) v ON TRUE
-                        INNER JOIN LATERAL (
-                            SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
-                            FROM worlds_blobs wb
-                            WHERE wb.world_id = w.world_id
-                              AND wb.version <= v.version
-                            ORDER BY wb.version DESC
-                            LIMIT 1
-                        ) wb ON TRUE
-                        LEFT JOIN images img ON img.image_hash = wb.image_hash
-                        WHERE w.world_id = %s;
-                    """
-                    params = (user_id, user_id, target_version_str, world_id)
-            else:
-                query = """
-                    SELECT 
-                        w.world_id,
-                        w.creator_id,
-                        w.views,
-                        w.created_at,
-                        w.updated_at,
-                        v.version,
-                        v.version_name,
-                        v.notes AS version_notes,
-                        v.edited_at AS version_edited_at,
-                        v.edited_by AS version_edited_by,
-                        wb.name,
-                        wb.description,
-                        wb.genre,
-                        wb.tags,
-                        wb.image_hash,
-                        wb.is_private,
-                        img.image_url,
-                        img.s3_key,
-                        u.username AS creator_username,
-                        COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
-                        EXISTS (
-                            SELECT 1 FROM worlds_likes wl 
-                            WHERE wl.world_id = w.world_id AND wl.user_id = %s
-                        ) AS is_liked,
-                        check_world_access(w.world_id, %s, 'view') AS can_view
-                    FROM worlds w
-                    LEFT JOIN users u ON u.user_id = w.creator_id
-                    INNER JOIN LATERAL (
-                        SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
-                        FROM versions v
-                        WHERE v.world_id = w.world_id
-                        ORDER BY v.version DESC
-                        LIMIT 1
-                    ) v ON TRUE
-                    INNER JOIN LATERAL (
-                        SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
-                        FROM worlds_blobs wb
-                        WHERE wb.world_id = w.world_id
-                          AND wb.version <= v.version
-                        ORDER BY wb.version DESC
-                        LIMIT 1
-                    ) wb ON TRUE
-                    LEFT JOIN images img ON img.image_hash = wb.image_hash
-                    WHERE w.world_id = %s;
-                """
-                params = (user_id, user_id, world_id)
+            resolved_version, _ = resolve_world_version(cursor, world_id, user_id, target_version_param,
+                                                         for_edit=request.query_params.get("for_edit") == "true")
+            version_condition = "v.version = %s"
+            params = (user_id, user_id, user_id, resolved_version, world_id)
+            extra_select = ""
+
+            query = f"""
+                SELECT w.world_id,
+                       w.creator_id,
+                       w.views,
+                       w.created_at,
+                       w.updated_at,
+                       v.version,
+                       v.version_name, v.revision, v.is_approved,
+                       v.notes AS version_notes,
+                       v.edited_at AS version_edited_at,
+                       v.edited_by AS version_edited_by,
+                       wb.name,
+                       wb.description,
+                       wb.genre,
+                       wb.tags,
+                       wb.image_hash,
+                       wb.is_private,
+                       img.image_url,
+                       img.s3_key,
+                       u.username AS creator_username,
+                       COALESCE((SELECT COUNT(*) FROM worlds_likes wl WHERE wl.world_id = w.world_id), 0) AS likes,
+                       EXISTS (
+                           SELECT 1 FROM worlds_likes wl
+                           WHERE wl.world_id = w.world_id AND wl.user_id = %s
+                       ) AS is_liked,
+                       (check_world_access(w.world_id, %s, 'view') AND (v.is_approved OR check_world_access(w.world_id, %s, 'edit'))) AS can_view{extra_select}
+                FROM worlds w
+                LEFT JOIN users u ON u.user_id = w.creator_id
+                INNER JOIN LATERAL (
+                    SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by, v.revision, v.is_approved
+                    FROM versions v
+                    WHERE v.world_id = w.world_id
+                      AND {version_condition}
+                    ORDER BY v.version DESC
+                    LIMIT 1
+                ) v ON TRUE
+                INNER JOIN LATERAL (
+                    SELECT wb.name, wb.description, wb.genre, wb.tags, wb.image_hash, wb.is_private
+                    FROM worlds_blobs wb
+                    WHERE wb.world_id = w.world_id
+                      AND wb.version <= v.version
+                    ORDER BY wb.version DESC
+                    LIMIT 1
+                ) wb ON TRUE
+                LEFT JOIN images img ON img.image_hash = wb.image_hash
+                WHERE w.world_id = %s;
+            """
 
             cursor.execute(query, params)
             world = cursor.fetchone()
@@ -441,10 +432,17 @@ async def get_world(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
-            # Told to the client so collaborators, not just the creator, are
-            # offered the editing controls.
             cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS can_edit;", (world_id, user_id))
             _set_world_permissions(world, user_id, bool((cursor.fetchone() or {}).get("can_edit")))
+
+            if not world.get("can_edit"):
+                world["has_pending_version"] = False
+                world["pending_version"] = None
+            else:
+                world["pending_version"] = get_pending_version(cursor, world_id)
+                world["has_pending_version"] = bool(world["pending_version"])
+            world["is_viewing_pending"] = not world["is_approved"]
+            world["version_context"] = context(world_id, world)
 
             cursor.execute(
                 """
@@ -474,7 +472,6 @@ async def get_world(request: Request):
             world["views"] += 1
             world["image_url"] = resolve_image_url(world.get("image_url"), world.get("s3_key"))
 
-    set_cache(cache_k, world, ttl=WORLD_CACHE_TTL)
     return {"world": world}
 
 
@@ -482,6 +479,7 @@ async def get_world(request: Request):
 @router.get("/worlds/{world_id}/versions")
 @log_endpoint
 @require_session
+@version_errors
 async def get_world_versions(request: Request):
     user_id = request.state.user_id
 
@@ -517,8 +515,12 @@ async def get_world_versions(request: Request):
                     content={"error": "You are not authorized to access this world"},
                 )
 
+            cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS can_edit;", (world_id, user_id))
+            can_edit = bool((cursor.fetchone() or {}).get("can_edit"))
+            approved_filter = "" if can_edit else "AND v.is_approved = TRUE"
+
             cursor.execute(
-                """
+                f"""
                 WITH world_versions AS (
                     SELECT v.version,
                            v.version_name,
@@ -526,9 +528,10 @@ async def get_world_versions(request: Request):
                            v.edited_at,
                            v.edited_by,
                            v.world_id,
+                           v.is_approved,
                            ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
                     FROM versions v
-                    WHERE v.world_id = %s
+                    WHERE v.world_id = %s {approved_filter}
                 )
                 SELECT 
                     wv.version,
@@ -537,6 +540,7 @@ async def get_world_versions(request: Request):
                     wv.notes,
                     wv.edited_at,
                     wv.edited_by,
+                    wv.is_approved,
                     u.username AS edited_by_username,
                     wb.name AS snapshot_name,
                     wb.description AS snapshot_description,
@@ -570,6 +574,7 @@ async def get_world_versions(request: Request):
 @router.delete("/worlds/{world_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def delete_world(request: Request):
     user_id = request.state.user_id
 
@@ -680,6 +685,7 @@ async def delete_world(request: Request):
 @router.patch("/worlds/{world_id}")
 @log_endpoint
 @require_session
+@version_errors
 async def patch_world(request: Request):
     user_id = request.state.user_id
 
@@ -746,7 +752,7 @@ async def patch_world(request: Request):
             elif key in ("version_name", "notes", "image_hash"):
                 update_data[key] = value
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id, owner_only=False) as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
@@ -817,98 +823,34 @@ async def patch_world(request: Request):
             new_version_name = update_data.pop("version_name", None)
             new_notes = update_data.pop("notes", None)
 
-            if new_version_name and str(new_version_name).strip():
-                clean_ver_name = str(new_version_name).strip()
+            pending = get_pending_version(cursor, world_id)
+            is_owner = int(world["creator_id"]) == int(user_id)
+            if new_notes is not None and not isinstance(new_notes, str):
+                raise VersionError(400, "INVALID_NOTES", "notes must be a string")
+            if new_version_name is not None:
+                new_version_name = validate_release_name(new_version_name)
+            if pending and new_version_name:
+                raise VersionError(409, "PENDING_EXISTS", "Resolve the pending version before creating a release")
+            if not is_owner and new_version_name:
+                raise VersionError(403, "OWNER_REQUIRED", "Only the owner can create a release")
+            if not is_owner and "is_private" in update_data:
+                raise VersionError(403, "OWNER_REQUIRED", "Only the owner can change world privacy")
+            if new_version_name and new_version_name != current_state["version_name"]:
+                cursor.execute("SELECT 1 FROM versions WHERE world_id = %s AND version_name = %s;", (world_id, new_version_name))
+                if cursor.fetchone():
+                    raise VersionError(409, "NAME_EXISTS", "Release name already exists")
                 cursor.execute(
-                    """
-                    SELECT version, version_name, notes, edited_at, edited_by
-                    FROM versions
-                    WHERE world_id = %s AND version_name = %s;
-                    """,
-                    (world_id, clean_ver_name),
+                    "INSERT INTO versions (world_id, version_name, notes, edited_by) VALUES (%s, %s, %s, %s) RETURNING *;",
+                    (world_id, new_version_name, new_notes or "Updated world", user_id),
                 )
-                existing_ver = cursor.fetchone()
-
-                if existing_ver:
-                    if current_state and existing_ver["version"] == current_state.get("version"):
-                        target_ver_id = existing_ver["version"]
-                        if new_notes is not None and new_notes != existing_ver.get("notes"):
-                            cursor.execute(
-                                """
-                                UPDATE versions
-                                SET notes = %s, edited_at = CURRENT_TIMESTAMP, edited_by = %s
-                                WHERE world_id = %s AND version = %s
-                                RETURNING version, version_name, notes, edited_at, edited_by;
-                                """,
-                                (new_notes, user_id, world_id, target_ver_id),
-                            )
-                            active_ver = cursor.fetchone() or {
-                                "version": target_ver_id,
-                                "version_name": clean_ver_name,
-                                "notes": new_notes,
-                                "edited_at": existing_ver.get("edited_at"),
-                                "edited_by": user_id,
-                            }
-                        else:
-                            active_ver = existing_ver
-                    else:
-                        return JSONResponse(
-                            status_code=409,
-                            content={
-                                "error": f"Version name '{clean_ver_name}' already exists for this world",
-                                "field": "version_name",
-                            },
-                        )
-                else:
-                    cursor.execute(
-                        """
-                        INSERT INTO versions (world_id, version_name, notes, edited_by)
-                        VALUES (%s, %s, %s, %s)
-                        RETURNING version, version_name, notes, edited_at, edited_by;
-                        """,
-                        (world_id, clean_ver_name, new_notes or "Updated world", user_id),
-                    )
-                    active_ver = cursor.fetchone()
-                    target_ver_id = active_ver["version"] if active_ver else 1
+                active_ver = cursor.fetchone()
+                target_ver_id = active_ver["version"]
             else:
-                if current_state and "version" in current_state and current_state["version"] is not None:
-                    target_ver_id = current_state["version"]
-                    if new_notes is not None and new_notes != current_state.get("notes"):
-                        cursor.execute(
-                            """
-                            UPDATE versions
-                            SET notes = %s, edited_at = CURRENT_TIMESTAMP, edited_by = %s
-                            WHERE world_id = %s AND version = %s
-                            RETURNING version, version_name, notes, edited_at, edited_by;
-                            """,
-                            (new_notes, user_id, world_id, target_ver_id),
-                        )
-                        active_ver = cursor.fetchone() or {
-                            "version": target_ver_id,
-                            "version_name": current_state.get("version_name", "v1.0"),
-                            "notes": new_notes,
-                            "edited_at": current_state.get("edited_at"),
-                            "edited_by": user_id,
-                        }
-                    else:
-                        active_ver = {
-                            "version": current_state["version"],
-                            "version_name": current_state.get("version_name", "v1.0"),
-                            "notes": current_state.get("notes"),
-                            "edited_at": current_state.get("edited_at"),
-                            "edited_by": current_state.get("edited_by", user_id),
-                        }
-                else:
-                    cursor.execute(
-                        """
-                        INSERT INTO versions (world_id, version_name, notes, edited_by)
-                        VALUES (%s, %s, %s, %s)
-                        RETURNING version, version_name, notes, edited_at, edited_by;
-                        """,
-                        (world_id, "v1.0", new_notes or "Initial version", user_id),
-                    )
-                    active_ver = cursor.fetchone()
-                    target_ver_id = active_ver["version"] if active_ver else 1
+                target_ver_id = get_target_edit_version(cursor, world_id, user_id)
+                if new_notes is not None:
+                    cursor.execute("UPDATE versions SET notes = %s WHERE version = %s;", (new_notes, target_ver_id))
+                cursor.execute("SELECT * FROM versions WHERE version = %s;", (target_ver_id,))
+                active_ver = cursor.fetchone()
 
             merged_name = update_data.get("name", current_state["name"] if current_state else "")
             merged_desc = update_data.get("description", current_state["description"] if current_state else "")
@@ -956,6 +898,7 @@ async def patch_world(request: Request):
                 (world_id,),
             )
             updated_world_meta = cursor.fetchone()
+            version_context = touch_version(cursor, world_id, target_ver_id, user_id)
             conn.commit()
 
             delete_cache_pattern(world_pattern(world_id))
@@ -968,6 +911,8 @@ async def patch_world(request: Request):
             **(updated_world_meta or {}),
             **(active_ver or {}),
             **(new_blob or {}),
+            "version_context": version_context,
+            "revision": version_context["revision"],
             "image_url": resolved_image_url,
             "s3_key": img_row.get("s3_key") if img_row else None,
         }
@@ -977,6 +922,7 @@ async def patch_world(request: Request):
 @router.get("/worlds")
 @log_endpoint
 @require_session
+@version_errors
 async def get_worlds(request: Request):
     user_id = request.state.user_id
 
@@ -1198,7 +1144,7 @@ async def get_worlds(request: Request):
                  LEFT JOIN LATERAL (
                     SELECT v.version, v.version_name
                     FROM versions v
-                    WHERE v.world_id = w.world_id
+                    WHERE v.world_id = w.world_id AND v.is_approved = TRUE
                     ORDER BY v.version DESC
                     LIMIT 1
                  ) v ON TRUE
@@ -1317,6 +1263,7 @@ async def get_worlds(request: Request):
 @router.post("/worlds/{world_id}/like")
 @log_endpoint
 @require_session
+@version_errors
 async def toggle_like_world(request: Request):
     user_id = request.state.user_id
     if not user_id:
@@ -1397,6 +1344,7 @@ async def toggle_like_world(request: Request):
 @router.post("/worlds/{world_id}/revert")
 @log_endpoint
 @require_session
+@version_errors
 async def revert_world_version(request: Request):
     """
     Revert a world to a historical version by adding a new version.
@@ -1457,7 +1405,7 @@ async def revert_world_version(request: Request):
         if not custom_notes:
             custom_notes = None
 
-    with database.get_db() as conn:
+    with version_transaction(request, world_id, owner_only=True) as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT check_world_access(%s, %s, 'edit') AS allowed;", (world_id, user_id))
             permission = cursor.fetchone()
@@ -1467,11 +1415,22 @@ async def revert_world_version(request: Request):
                     content={"error": "You are not authorized to edit this world"},
                 )
 
+            if get_pending_version(cursor, world_id):
+                raise VersionError(409, "PENDING_EXISTS", "Resolve the pending version before reverting")
+            if custom_version_name:
+                validate_release_name(custom_version_name)
+
+            if target_version_raw == "pending" or str(target_version_raw).strip().lower() == "pending":
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "Cannot revert to a pending draft"},
+                )
+
             cursor.execute(
                 """
                 SELECT version, version_name
                 FROM versions
-                WHERE world_id = %s
+                WHERE world_id = %s AND is_approved = TRUE
                 ORDER BY version DESC
                 LIMIT 1;
                 """,
@@ -1494,7 +1453,7 @@ async def revert_world_version(request: Request):
                     SELECT v.version, v.version_name, v.notes,
                            ROW_NUMBER() OVER (ORDER BY v.version ASC) AS version_number
                     FROM versions v
-                    WHERE v.world_id = %s
+                    WHERE v.world_id = %s AND v.is_approved = TRUE
                 )
                 SELECT version, version_name, notes, version_number
                 FROM numbered
@@ -1752,6 +1711,10 @@ async def revert_world_version(request: Request):
                     )
                     deactivated_entities_count += 1
 
+            for ent in entities_diff:
+                restored_images = image_hashes(cursor, ent["entity_id"], target_ver_id) if ent.get("h_is_active") else []
+                replace_image_set(cursor, ent["entity_id"], new_version_id, restored_images)
+
             # 3. Relations Diff & Reversion
             cursor.execute(
                 """
@@ -1836,6 +1799,7 @@ async def revert_world_version(request: Request):
                 """,
                 (world_id,),
             )
+            version_context = touch_version(cursor, world_id, new_version_id, user_id)
             conn.commit()
 
             delete_cache_pattern(world_pattern(world_id))
@@ -1845,6 +1809,7 @@ async def revert_world_version(request: Request):
         status_code=201,
         content={
             "message": "Reverted successfully",
+            "version_context": version_context,
             "version": new_version_row["version"],
             "version_name": new_version_row["version_name"],
             "notes": new_version_row["notes"],
@@ -1863,6 +1828,7 @@ async def revert_world_version(request: Request):
 @router.get("/worlds/{world_id}/access")
 @log_endpoint
 @require_session
+@version_errors
 async def get_world_access(request: Request):
     """List collaborators and viewers for a world (owner only)."""
     user_id = request.state.user_id
@@ -1943,6 +1909,7 @@ async def get_world_access(request: Request):
 @router.post("/worlds/{world_id}/access")
 @log_endpoint
 @require_session
+@version_errors
 async def share_world_access(request: Request, background_tasks: BackgroundTasks):
     """Share access to a world with another user by username."""
     user_id = request.state.user_id
@@ -1986,6 +1953,7 @@ async def share_world_access(request: Request, background_tasks: BackgroundTasks
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
+            cursor.execute("SELECT world_id FROM worlds WHERE world_id = %s FOR UPDATE;", (world_id,))
             # Verify world exists and caller is the owner
             cursor.execute(
                 """
@@ -2139,6 +2107,7 @@ async def share_world_access(request: Request, background_tasks: BackgroundTasks
 @router.delete("/worlds/{world_id}/access")
 @log_endpoint
 @require_session
+@version_errors
 async def revoke_world_access(request: Request, background_tasks: BackgroundTasks):
     """Revoke a user's collaborator or viewer access to a world (owner only)."""
     user_id = request.state.user_id
@@ -2181,6 +2150,7 @@ async def revoke_world_access(request: Request, background_tasks: BackgroundTask
 
     with database.get_db() as conn:
         with conn.cursor() as cursor:
+            cursor.execute("SELECT world_id FROM worlds WHERE world_id = %s FOR UPDATE;", (world_id,))
             # Verify world exists and caller is the owner
             cursor.execute(
                 """
@@ -2330,3 +2300,166 @@ async def revoke_world_access(request: Request, background_tasks: BackgroundTask
         )
 
     return {"revoked": True, "user_id": target_user_id, "username": target_username}
+
+
+@router.get("/worlds/{world_id}/diff")
+@log_endpoint
+@require_session
+@version_errors
+async def get_world_diff_endpoint(request: Request):
+    user_id = request.state.user_id
+    if not user_id:
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(status_code=400, content={"error": "Missing/invalid world ID"})
+
+    with read_snapshot() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT check_world_access(%s, %s, 'edit') AS can_edit;",
+                (world_id, user_id),
+            )
+            perm = cursor.fetchone()
+            if not perm or not perm.get("can_edit"):
+                return JSONResponse(
+                    status_code=403,
+                    content={"error": "You are not authorized to view pending changes for this world"},
+                )
+
+            diff = compute_world_diff(cursor, world_id)
+            return diff
+
+
+@router.post("/worlds/{world_id}/approve")
+@log_endpoint
+@require_session
+@version_errors
+async def approve_pending_version_endpoint(request: Request):
+    user_id = request.state.user_id
+    if not user_id:
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(status_code=400, content={"error": "Missing/invalid world ID"})
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError
+    except (ValueError, TypeError):
+        raise VersionError(400, "INVALID_BODY", "Invalid JSON body")
+    version_name = payload.get("version_name")
+    notes = payload.get("notes")
+    if notes is not None and not isinstance(notes, str):
+        raise VersionError(400, "INVALID_NOTES", "notes must be a string")
+
+    with version_transaction(request, world_id, owner_only=True) as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT creator_id FROM worlds WHERE world_id = %s;", (world_id,))
+            world = cursor.fetchone()
+            if not world:
+                return JSONResponse(status_code=404, content={"error": "World not found"})
+            if int(world["creator_id"]) != int(user_id):
+                return JSONResponse(status_code=403, content={"error": "Only the world owner can approve pending versions"})
+
+            pending = get_pending_version(cursor, world_id)
+            if not pending:
+                return JSONResponse(status_code=404, content={"error": "No pending version found to approve"})
+
+            cursor.execute(
+                "SELECT 1 FROM entities_relations r JOIN LATERAL (SELECT is_active FROM entities_relations_blobs "
+                "WHERE relation_id = r.relation_id AND version <= %s ORDER BY version DESC LIMIT 1) rb ON TRUE "
+                "WHERE r.world_id = %s AND rb.is_active AND ("
+                "NOT COALESCE((SELECT is_active FROM entities_blobs WHERE entity_id = r.entity_1 AND version <= %s ORDER BY version DESC LIMIT 1), FALSE) OR "
+                "NOT COALESCE((SELECT is_active FROM entities_blobs WHERE entity_id = r.entity_2 AND version <= %s ORDER BY version DESC LIMIT 1), FALSE)) LIMIT 1;",
+                (pending["version"], world_id, pending["version"], pending["version"]),
+            )
+            if cursor.fetchone():
+                raise VersionError(409, "INVALID_GRAPH", "An active relation references an inactive entity")
+            if not compute_world_diff(cursor, world_id)["has_changes"]:
+                raise VersionError(409, "EMPTY_DRAFT", "The pending version has no changes to publish")
+            final_version_name = validate_release_name(version_name) if version_name is not None else f"v{pending['version']}.0"
+
+            cursor.execute(
+                "SELECT 1 FROM versions WHERE world_id = %s AND version_name = %s AND version != %s;",
+                (world_id, final_version_name, pending["version"]),
+            )
+            if cursor.fetchone():
+                return JSONResponse(
+                    status_code=409,
+                    content={"error": f"Version name '{final_version_name}' already exists for this world", "field": "version_name"},
+                )
+
+            final_notes = (str(notes).strip() if notes and str(notes).strip() else pending.get("notes") or "Approved collaborator changes")
+
+            cursor.execute(
+                """
+                UPDATE versions
+                SET is_approved = TRUE,
+                    version_name = %s,
+                    notes = %s,
+                    edited_at = CURRENT_TIMESTAMP,
+                    approved_by = %s, approved_at = CURRENT_TIMESTAMP,
+                    revision = revision + 1
+                WHERE version = %s
+                RETURNING *;
+                """,
+                (final_version_name, final_notes, user_id, pending["version"]),
+            )
+            approved_version = cursor.fetchone()
+            cursor.execute("UPDATE worlds SET updated_at = CURRENT_TIMESTAMP WHERE world_id = %s;", (world_id,))
+            conn.commit()
+
+            delete_cache_pattern(world_pattern(world_id))
+            delete_cache_pattern(entity_pattern(world_id))
+
+    return {"approved": True, "version": approved_version, "version_context": context(world_id, approved_version)}
+
+
+@router.post("/worlds/{world_id}/discard")
+@log_endpoint
+@require_session
+@version_errors
+async def discard_pending_version_endpoint(request: Request):
+    user_id = request.state.user_id
+    if not user_id:
+        return JSONResponse(status_code=401, content={"error": "You are not logged in"})
+    try:
+        world_id = int(request.path_params["world_id"])
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse(status_code=400, content={"error": "Missing/invalid world ID"})
+
+    with version_transaction(request, world_id, owner_only=True) as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT creator_id FROM worlds WHERE world_id = %s;", (world_id,))
+            world = cursor.fetchone()
+            if not world:
+                return JSONResponse(status_code=404, content={"error": "World not found"})
+            if int(world["creator_id"]) != int(user_id):
+                return JSONResponse(status_code=403, content={"error": "Only the world owner can discard pending versions"})
+
+            cursor.execute(
+                "DELETE FROM versions WHERE world_id = %s AND is_approved = FALSE RETURNING version;",
+                (world_id,),
+            )
+            deleted = cursor.fetchone()
+            if not deleted:
+                return JSONResponse(status_code=404, content={"error": "No pending version to discard"})
+
+            cursor.execute("DELETE FROM entities_relations r WHERE r.world_id = %s AND NOT EXISTS "
+                           "(SELECT 1 FROM entities_relations_blobs b WHERE b.relation_id = r.relation_id);", (world_id,))
+            cursor.execute("DELETE FROM entities e WHERE e.world_id = %s AND NOT EXISTS "
+                           "(SELECT 1 FROM entities_blobs b WHERE b.entity_id = e.entity_id);", (world_id,))
+            released = get_latest_approved_version(cursor, world_id)
+            # Invalidate tokens from before the draft existed as well.
+            cursor.execute("UPDATE versions SET revision = revision + 1 WHERE version = %s RETURNING *;", (released["version"],))
+            version_context = context(world_id, cursor.fetchone())
+            cursor.execute("UPDATE worlds SET updated_at = CURRENT_TIMESTAMP WHERE world_id = %s;", (world_id,))
+            conn.commit()
+            delete_cache_pattern(world_pattern(world_id))
+            delete_cache_pattern(entity_pattern(world_id))
+
+    return {"discarded": True, "version_context": version_context}

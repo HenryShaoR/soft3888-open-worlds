@@ -70,6 +70,11 @@ CREATE TABLE IF NOT EXISTS versions (
     edited_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     edited_by       BIGINT          REFERENCES users(user_id)       ON DELETE SET NULL,
 
+    is_approved     BOOLEAN NOT NULL DEFAULT TRUE,
+    revision        BIGINT NOT NULL DEFAULT 0 CHECK (revision >= 0),
+    approved_by     BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    approved_at     TIMESTAMPTZ,
+
     UNIQUE (world_id, version_name)
 );
 
@@ -108,6 +113,12 @@ CREATE TABLE IF NOT EXISTS entities_blobs (
     glyph_color     INTEGER,                        -- RGB, graph node colour; NULL falls back to the entity type default
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,  -- inactivate requires update in entities_relations
 
+    PRIMARY KEY (entity_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS entity_image_sets (
+    entity_id BIGINT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE,
+    version BIGINT NOT NULL REFERENCES versions(version) ON DELETE CASCADE,
     PRIMARY KEY (entity_id, version)
 );
 
@@ -221,6 +232,7 @@ CREATE INDEX IF NOT EXISTS idx_images_uploaded_by ON images(uploaded_by);
 CREATE INDEX IF NOT EXISTS idx_worlds_creator_id ON worlds(creator_id);
 CREATE INDEX IF NOT EXISTS idx_versions_world_id ON versions(world_id, version DESC);
 CREATE INDEX IF NOT EXISTS idx_versions_edited_by ON versions(edited_by);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_world_single_pending_version ON versions(world_id) WHERE is_approved = FALSE;
 
 -- World Blobs (Lookup, Tag search, and Fuzzy Name Search)
 CREATE INDEX IF NOT EXISTS idx_worlds_blobs_version ON worlds_blobs(version);
@@ -286,6 +298,7 @@ INNER JOIN LATERAL (
     SELECT v.version, v.version_name, v.notes, v.edited_at, v.edited_by
     FROM versions v
     WHERE v.world_id = w.world_id
+      AND v.is_approved = TRUE
     ORDER BY v.version DESC
     LIMIT 1
 ) v ON TRUE
@@ -319,6 +332,7 @@ INNER JOIN LATERAL (
     SELECT v.version
     FROM versions v
     WHERE v.world_id = e.world_id
+      AND v.is_approved = TRUE
     ORDER BY v.version DESC
     LIMIT 1
 ) v ON TRUE
@@ -351,6 +365,7 @@ INNER JOIN LATERAL (
     SELECT v.version
     FROM versions v
     WHERE v.world_id = er.world_id
+      AND v.is_approved = TRUE
     ORDER BY v.version DESC
     LIMIT 1
 ) v ON TRUE
@@ -407,12 +422,13 @@ LANGUAGE sql STABLE AS $$
                     SELECT wb.is_private
                     FROM worlds_blobs wb
                     WHERE wb.world_id = w.world_id
+                      AND wb.version <= (SELECT MAX(v.version) FROM versions v WHERE v.world_id = w.world_id AND v.is_approved)
                     ORDER BY wb.version DESC
                     LIMIT 1
                 ) wb ON TRUE
                 WHERE w.world_id = p_world_id
                   AND (
-                      COALESCE(wb.is_private, FALSE) = FALSE
+                      COALESCE(wb.is_private, TRUE) = FALSE
                       OR (
                           p_user_id IS NOT NULL AND (
                               w.creator_id = p_user_id

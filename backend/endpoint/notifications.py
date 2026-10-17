@@ -145,7 +145,7 @@ async def accept_notification(request: Request):
 
             # Verify the world still exists
             cursor.execute(
-                "SELECT world_id FROM worlds WHERE world_id = %s;",
+                "SELECT world_id FROM worlds WHERE world_id = %s FOR UPDATE;",
                 (world_id,),
             )
             if not cursor.fetchone():
