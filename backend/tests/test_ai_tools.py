@@ -9,8 +9,9 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from ai.exceptions import AIError
+from ai.schemas import FunctionCall
 from ai.tools.world import CreateWorldTool, PatchWorldTool, UpdateWorldTool
-from ai.tools.entity import CreateEntityTool, PatchEntityTool, UpdateEntityTool
+from ai.tools.entity import CreateEntitiesTool, CreateEntityTool, PatchEntityTool, UpdateEntityTool
 from ai.tools.relation import RelationCreationTool, RelationUpdateTool
 
 
@@ -27,6 +28,7 @@ class AIToolsTest(unittest.TestCase):
             "patch_world": PatchWorldTool(),
             "update_world": UpdateWorldTool(),
             "create_entity": CreateEntityTool(),
+            "create_entities": CreateEntitiesTool(),
             "patch_entity": PatchEntityTool(),
             "update_entity": UpdateEntityTool(),
             "relation_creation": RelationCreationTool(),
@@ -225,6 +227,50 @@ class AIToolsTest(unittest.TestCase):
             ([{"other_entity_id": 999, "relation_type": "ally"}], 422)):
             with self.subTest(relations=relations):
                 self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal({**self.entity, "relations": relations}, context), status)
+
+    def test_create_entities_returns_distinct_review_cards_with_batch_metadata(self):
+        context = self.relation_context()
+        first = {**self.entity, "name": "North Gate", "relations": [
+            {"other_entity_id": 20, "relation_type": "owns"},
+        ]}
+        second = {**self.entity, "name": "Ash Captain", "entity_type": "character", "relations": []}
+        proposals = self.tools["create_entities"].build_proposal({"entities": [first, second]}, context)
+
+        self.assertEqual(len(proposals), 2)
+        self.assertEqual([proposal["arguments"]["name"] for proposal in proposals], ["North Gate", "Ash Captain"])
+        self.assertEqual([proposal["batch_index"] for proposal in proposals], [0, 1])
+        self.assertTrue(all(proposal["batch_count"] == 2 for proposal in proposals))
+        self.assertEqual(proposals[0]["batch_id"], proposals[1]["batch_id"])
+        self.assertNotIn("relationships", proposals[1])
+        self.assertEqual(len(proposals[0]["relationships"]), 1)
+        self.assertEqual(proposals[0]["relationships"][0]["arguments"]["other_entity_id"], 20)
+
+    def test_create_entities_requires_a_saved_world_and_rejects_mixed_creation_calls(self):
+        args = {"entities": [{**self.entity, "name": "One"}, {**self.entity, "name": "Two"}]}
+        self.assert_ai_error(lambda: self.tools["create_entities"].build_proposal(args, {}), 422)
+        self.assert_ai_error(lambda: self.tools["create_entities"].build_proposal(args, {"world": self.world}), 422)
+        self.tools["create_entities"].validate_calls([
+            FunctionCall(name="create_entities", args={}),
+        ])
+        with self.assertRaises(AIError) as caught:
+            self.tools["create_entities"].validate_calls([
+                FunctionCall(name="create_entities", args={}), FunctionCall(name="create_entity", args={}),
+            ])
+        self.assertEqual(caught.exception.status_code, 502)
+
+    def test_create_entity_rejects_a_separate_relationship_creation_call(self):
+        with self.assertRaises(AIError) as caught:
+            self.tools["create_entity"].validate_calls([
+                FunctionCall(name="relation_creation", args={"other_entity_id": 30}),
+            ])
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertIn("Include new entity relationships", str(caught.exception))
+
+    def test_create_entity_with_relationships_waits_for_relation_context(self):
+        args = {**self.entity, "relations": [{"other_entity_id": 20, "relation_type": "owns"}]}
+        self.assert_ai_error(lambda: self.tools["create_entity"].build_proposal(args, {
+            "world": {**self.world, "id": "1"},
+        }), 422)
 
     def test_world_can_be_created_without_context_but_entity_requires_saved_world(self):
         result = self.tools["create_world"].build_proposal(self.world, {})

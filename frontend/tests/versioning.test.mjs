@@ -51,6 +51,12 @@ test("name validation is distinct from a stale version and retains the response"
   assert.equal((await response.json()).field, "version_name");
 });
 
+test("unexpected server failures block retrying a mutation with an uncertain outcome", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => json({ error: "Database unavailable" }, 500));
+  await assert.rejects(versionMutate(root, release, { method: "PATCH" }), VersionConflictError);
+  assert.equal(globalThis.fetch.mock.callCount(), 1);
+});
+
 test("unknown save outcome blocks a blind retry", async (t) => {
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("connection closed"); });
   await assert.rejects(versionMutate(root, release, { method: "PATCH" }), VersionConflictError);
@@ -131,6 +137,14 @@ test("revoked edit permission blocks hydration", async (t) => {
   assert.equal(calls.length, 1);
 });
 
+test("an edit snapshot without a write token stops before loading dependent data", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => json({
+    world: { world_id: 7, can_edit: true, user_role: "collaborator" },
+  }));
+  await assert.rejects(loadEntityEditSnapshot("http://test", "7", "3", new AbortController().signal), VersionConflictError);
+  assert.equal(globalThis.fetch.mock.callCount(), 1);
+});
+
 const saveOptions = { worldUrl: root, entityUrl: `${root}/entities`, context: release, worldPatch: { version_name: "v2", notes: "Notes" }, entityRequest: { method: "POST", body: '{"name":"new entity"}' } };
 
 test("checkpoint success chains its token and records the committed release before entry failure", async (t) => {
@@ -158,6 +172,22 @@ test("failed checkpoint never attempts the entity mutation", async (t) => {
   t.mock.method(globalThis, "fetch", async () => json({ code: "NAME_EXISTS", error: "Version exists" }, 409));
   await assert.rejects(saveEntityEdit({ ...saveOptions, onWorldSaved: () => assert.fail("No commit") }), (error) => error instanceof VersionValidationError && error.field === "version_name");
   assert.equal(globalThis.fetch.mock.callCount(), 1);
+});
+
+test("version-detail validation errors keep safe fallback messages and optional field names", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => json({ code: "OTHER_ERROR" }, 409));
+  await assert.rejects(
+    saveEntityEdit({ ...saveOptions, onWorldSaved: () => assert.fail("No commit") }),
+    (error) => error instanceof VersionValidationError &&
+      error.message === "Could not save version details." && error.field === undefined,
+  );
+
+  globalThis.fetch.mock.mockImplementation(async () => json({ code: "NAME_EXISTS", error: "Already used" }, 409));
+  await assert.rejects(
+    saveEntityEdit({ ...saveOptions, onWorldSaved: () => assert.fail("No commit") }),
+    (error) => error instanceof VersionValidationError && error.field === "version_name",
+  );
+  assert.equal(globalThis.fetch.mock.callCount(), 2);
 });
 
 test("a concurrent draft change after notes commit stops the entry save without retry", async (t) => {
