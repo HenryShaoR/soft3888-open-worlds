@@ -255,6 +255,8 @@ class CommentsDatabaseTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_deleting_recorded_version_preserves_comment(self):
         comment_id = await self.create()
+        # Without a released privacy snapshot, only members may read the world.
+        self.conn.execute("INSERT INTO worlds_viewers (world_id,user_id) VALUES (%s,%s)", (self.world,self.author))
         self.conn.execute("DELETE FROM versions WHERE world_id = %s", (self.world,))
         self.conn.commit()
         result = (await comments.get_world_comments(self.request()))["comments"][0]

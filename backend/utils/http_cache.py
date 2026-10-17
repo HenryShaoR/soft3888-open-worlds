@@ -30,6 +30,11 @@ def cache_control_for(method: str, status_code: int, path: str) -> str:
     if method != "GET" or status_code != 200:
         return "no-store"
 
+    # Versioned content may contain drafts, mutable releases and current roles.
+    # Recheck permissions and revisions even when the browser has an old body.
+    if re.match(r"^/worlds/\d+(?:/|$)", path):
+        return "no-store"
+
     for pattern, max_age in PRIVATE_MAX_AGE:
         if pattern.match(path):
             # Entity lists and details change when entities or world versions

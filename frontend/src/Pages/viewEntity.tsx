@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, useMemo, useRef } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { apiGet, apiMutate } from "../utils/apiCache";
+import { versionMutate, VersionConflictError, type VersionContext } from "../utils/versioning";
+import { apiGet } from "../utils/apiCache";
 import {
   ArrowLeft,
   Edit3,
@@ -36,6 +37,8 @@ import { EntityTypeIcon } from "../Components/World/EntityTypeIcon";
 import { VersionHistoryTimeline } from "../Components/World/VersionHistoryTimeline";
 import { DetailPageTabBar } from "../Components/World/DetailPageTabBar";
 import { HistoricalSnapshotBanner } from "../Components/World/HistoricalSnapshotBanner";
+import { PendingVersionBanner } from "../Components/World/PendingVersionBanner";
+import { DraftPreviewBanner } from "../Components/World/DraftPreviewBanner";
 import { VersionTabHeader } from "../Components/World/VersionTabHeader";
 import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
 import { WorldCard } from "../Components/World/WorldCard";
@@ -109,6 +112,8 @@ function EntityDetails() {
   };
 
   // Data states
+  const [entityContext, setEntityContext] = useState<VersionContext | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [entity, setEntity] = useState<ApiEntity | null>(null);
   const [world, setWorld] = useState<ApiWorldDetails | null>(null);
   const configureChatbot = useContext(ChatbotContext);
@@ -192,25 +197,34 @@ function EntityDetails() {
   const isLoading = loadedFor !== requestKey;
   useEffect(() => {
     if (!world || !entity || isLoading || String(world.world_id) !== worldId) return;
-    configureChatbot({ context: {
-      world: { id: String(world.world_id), title: world.name, genre: world.genre,
-        tags: world.tags ?? [], description: world.description ?? "" },
-      entity: { id: String(entity.entity_id), name: entity.name, entity_type: entity.entity_type,
-        tags: entity.tags ?? [], description: entity.description ?? "" },
-      ...(choicesFor === requestKey && relationsFor === requestKey && !relationsError ? { relation: {
-        world_id: String(world.world_id), entity_id: String(entity.entity_id),
-        entities: relationEntities.filter((item) => item.entity_id !== entity.entity_id)
-          .map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })),
-        relations: relations.map((item) => relationDraftFromApi(item, String(entity.entity_id))),
-      } } : {}),
-    } });
+    configureChatbot({
+      context: {
+        world: {
+          id: String(world.world_id), title: world.name, genre: world.genre,
+          tags: world.tags ?? [], description: world.description ?? ""
+        },
+        entity: {
+          id: String(entity.entity_id), name: entity.name, entity_type: entity.entity_type,
+          tags: entity.tags ?? [], description: entity.description ?? ""
+        },
+        ...(choicesFor === requestKey && relationsFor === requestKey && !relationsError ? {
+          relation: {
+            world_id: String(world.world_id), entity_id: String(entity.entity_id),
+            entities: relationEntities.filter((item) => item.entity_id !== entity.entity_id)
+              .map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })),
+            relations: relations.map((item) => relationDraftFromApi(item, String(entity.entity_id))),
+          }
+        } : {}),
+      }
+    });
     return () => configureChatbot(null);
   }, [configureChatbot, world, worldId, entity, isLoading, choicesFor, relationsFor, requestKey, relationsError, relationEntities, relations]);
 
   useEffect(() => {
     if (!worldId) return;
     const controller = new AbortController();
-    fetchWorldEntities(API_URL, worldId, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), versionQuery ?? undefined)
+    const draftVersion = versionQuery ?? undefined;
+    fetchWorldEntities(API_URL, worldId, AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), draftVersion)
       .then((entities) => {
         if (controller.signal.aborted) return;
         setRelationEntities(entities);
@@ -247,7 +261,7 @@ function EntityDetails() {
       : `${API_URL}/worlds/${worldId}`;
 
     Promise.all([
-      apiGet<{ entity: ApiEntity; can_delete?: boolean }>(entityUrl),
+      apiGet<{ entity: ApiEntity; can_delete?: boolean; version_context?: VersionContext }>(entityUrl),
       apiGet<{ world: ApiWorldDetails }>(worldUrl, { cache: "no-store" }).catch(() => null),
     ])
       .then(([entityData, worldData]) => {
@@ -255,7 +269,10 @@ function EntityDetails() {
 
         const loadedEntity = entityData.entity;
         setEntity(loadedEntity);
-        setCanDelete(Boolean(entityData.can_delete) && !versionQuery);
+        setEntityContext(entityData.version_context ?? null);
+        setDeleteError(null);
+        const isHistorical = Boolean(versionQuery) && versionQuery !== "pending" && entityData.version_context?.is_approved !== false;
+        setCanDelete(Boolean(entityData.can_delete) && !isHistorical);
         setActiveImageIndex(0);
         setErrorMessage(null);
 
@@ -264,7 +281,7 @@ function EntityDetails() {
           setWorld(loadedWorld);
           setIsLiked(Boolean(loadedWorld?.is_liked));
           setLikeCount(Number(loadedWorld?.likes || 0));
-          setCanEdit(Boolean(loadedWorld?.can_edit) && !versionQuery);
+          setCanEdit(Boolean(loadedWorld?.can_edit || (entityData as { can_edit?: boolean }).can_edit) && !isHistorical);
         }
       })
       .catch((err) => {
@@ -375,13 +392,16 @@ function EntityDetails() {
     setIsLightboxOpen(true);
   };
 
+  const mustPreviewDraftForDelete = Boolean(world?.has_pending_version && entityContext?.is_approved);
+
   const handleDeleteEntity = async () => {
-    if (!worldId || !entityId || isDeleting) return;
+    if (!worldId || !entityId || isDeleting || isLoading || deleteError || mustPreviewDraftForDelete || !entityContext) return;
 
     setIsDeleting(true);
     try {
-      const response = await apiMutate(
+      const response = await versionMutate(
         `${API_URL}/worlds/${worldId}/entities/${entityId}`,
+        entityContext,
         {
           method: "DELETE",
           credentials: "include",
@@ -396,13 +416,16 @@ function EntityDetails() {
 
       setIsDeleteModalOpen(false);
       showToast(
-        "Entry removed from the current version. Previous versions are preserved.",
+        data.version_context?.is_approved === false
+          ? "Entry removed from the pending draft. The release is unchanged until approval."
+          : "Entry removed from the current release. Previous versions are preserved.",
         "success"
       );
-      navigate(`/worlds/${worldId}?tab=entities`);
+      navigate(`/worlds/${worldId}?tab=entities${data.version_context?.is_approved === false ? "&version=pending" : ""}`);
     } catch (err) {
       console.error("Failed to delete entity:", err);
-      showToast("Network error while deleting this codex entry", "error");
+      if (err instanceof VersionConflictError) setDeleteError(err.message);
+      showToast(err instanceof Error ? err.message : "Could not delete this entry.", "error");
     } finally {
       setIsDeleting(false);
     }
@@ -537,8 +560,22 @@ function EntityDetails() {
               <span>Back to {world?.name || "Realm"} Codex</span>
             </Link>
 
-            {/* Action Menu (Vertical ... icon): Share, Edit, Delete */}
+            {/* Action Bar: Edit Entry button, Action Menu */}
             <div className="flex items-center gap-2">
+              {canEdit && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const isDraft = versionQuery === "pending";
+                    navigate(`/worlds/${worldId}/entities/${entityId}/edit${isDraft ? "?version=pending" : ""}`);
+                  }}
+                  leftIcon={<Edit3 className="h-3.5 w-3.5" />}
+                  className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all cursor-pointer"
+                >
+                  Edit Entry
+                </Button>
+              )}
               <ActionMenu
                 items={[
                   {
@@ -551,7 +588,10 @@ function EntityDetails() {
                       {
                         label: "Edit Entry",
                         icon: <Edit3 className="h-4 w-4" />,
-                        onClick: () => navigate(`/worlds/${worldId}/entities/${entityId}/edit`),
+                        onClick: () => {
+                          const isDraft = versionQuery === "pending";
+                          navigate(`/worlds/${worldId}/entities/${entityId}/edit${isDraft ? "?version=pending" : ""}`);
+                        },
                       },
                     ]
                     : []),
@@ -665,12 +705,27 @@ function EntityDetails() {
       {/* ========================================================================= */}
       <main className="mx-auto max-w-[1500px] px-6 py-8 lg:px-10">
         {/* Historical Snapshot Alert Banner */}
-        {versionQuery && entity && (
+        {versionQuery && versionQuery !== "pending" && entity && (
           <HistoricalSnapshotBanner
             versionIdentifier={versionQuery}
             versionName={world?.version_name || versionQuery}
             targetType="character"
           />
+        )}
+
+        {/* Banners: In preview mode, show the purple DraftPreviewBanner. When not previewing and there is a pending draft, show the yellow PendingVersionBanner */}
+        {versionQuery === "pending" ? (
+          <DraftPreviewBanner
+            onExitPreview={() => setSearchParams({})}
+          />
+        ) : (
+          canEdit && world && Boolean(world.has_pending_version) && (
+            <PendingVersionBanner
+              worldId={world.world_id}
+              onTogglePreview={() => setSearchParams({ version: "pending" })}
+              onViewDiff={() => navigate(`/worlds/${world.world_id}/diff`)}
+            />
+          )
         )}
 
         {/* ======================================================================= */}
@@ -1011,7 +1066,7 @@ function EntityDetails() {
               activeVersion={versionQuery}
               onSelectVersion={(ver) => {
                 setSearchParams({ version: String(ver.version) });
-                showToast(`Switched view to version ${ver.version_name}`, "info");
+                showToast(`Switched view to ${ver.is_approved === false ? "pending draft" : `version ${ver.version_name}`}`, "info");
               }}
               targetType="character"
               isLoading={isLoadingVersions}
@@ -1032,6 +1087,8 @@ function EntityDetails() {
         maxWidth="md"
         showCloseButton={!isDeleting}
       >
+        {(deleteError || mustPreviewDraftForDelete) && <p role="alert" className="mb-4 text-amber-200">{deleteError || "A pending draft exists. Preview its entry before deleting it."} <a className="underline" href={`/worlds/${worldId}/entities/${entityId}${world?.has_pending_version ? "?version=pending" : ""}`}>Open the latest entry before deleting</a></p>}
+
         <div className="space-y-5">
           <div className="flex gap-3 rounded-xl border border-red-500/25 bg-red-500/10 p-4">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
@@ -1052,6 +1109,7 @@ function EntityDetails() {
             <Button
               variant="danger"
               onClick={handleDeleteEntity}
+              disabled={!entityContext || Boolean(deleteError) || mustPreviewDraftForDelete}
               isLoading={isDeleting}
               leftIcon={<Trash2 className="h-4 w-4" />}
             >

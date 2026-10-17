@@ -11,6 +11,7 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 
 from util import auth_dependency_fakes
+from version_test_support import VersionServiceUnitMixin
 
 with auth_dependency_fakes():
     from endpoint import relations
@@ -131,7 +132,9 @@ def happy_path_results() -> list[Any]:
     ]
 
 
-class RelationAccessAndHistoryTest(unittest.IsolatedAsyncioTestCase):
+class RelationAccessAndHistoryTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = relations
+
     async def test_invalid_path_ids_are_rejected_before_database_access(self):
         for endpoint in (relations.list_entity_relations, relations.list_relations, relations.get_relation,
                          relations.create_relation, relations.update_relation, relations.delete_relation):
@@ -413,7 +416,9 @@ class SyncEntityRelationsTest(unittest.TestCase):
             relations.sync_entity_relations(cursor, 1, 10, 3, requested)
 
 
-class ListEntityRelationsTest(unittest.IsolatedAsyncioTestCase):
+class ListEntityRelationsTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = relations
+
     async def test_lists_relations_at_latest_version(self):
         rows = [
             {
@@ -446,7 +451,9 @@ class ListEntityRelationsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params, (3, 3, 3, 1, 10, 10))
 
 
-class ReadRelationTest(unittest.IsolatedAsyncioTestCase):
+class ReadRelationTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = relations
+
     async def test_lists_all_world_relations(self):
         rows = [CURRENT_RELATION]
         cursor = FakeCursor([ALLOWED, VERSION_3, rows])
@@ -491,7 +498,9 @@ class ReadRelationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 404)
 
 
-class UpdateRelationTest(unittest.IsolatedAsyncioTestCase):
+class UpdateRelationTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = relations
+
     async def _call(self, payload=None, results=None):
         cursor = FakeCursor(
             results
@@ -539,7 +548,9 @@ class UpdateRelationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.connection.commit_count, 0)
 
 
-class DeleteRelationTest(unittest.IsolatedAsyncioTestCase):
+class DeleteRelationTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = relations
+
     async def _call(self, results=None):
         cursor = FakeCursor(
             results if results is not None else [ALLOWED, VERSION_3, CURRENT_RELATION]
@@ -556,7 +567,7 @@ class DeleteRelationTest(unittest.IsolatedAsyncioTestCase):
     async def test_soft_deletes_relation_in_current_version(self):
         result = await self._call()
 
-        self.assertEqual(result.response, {"success": True})
+        self.assertTrue(result.response["success"])
         blob_write = next(
             query
             for query in result.cursor.queries
@@ -574,7 +585,9 @@ class DeleteRelationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.connection.commit_count, 0)
 
 
-class CreateRelationTest(unittest.IsolatedAsyncioTestCase):
+class CreateRelationTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
+    version_module = relations
+
     async def _call(
         self,
         payload: Any = VALID_PAYLOAD,
