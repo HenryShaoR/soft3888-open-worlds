@@ -1,7 +1,9 @@
 """Tool commands validate arguments once, then prepare reviewable proposals."""
 
 from abc import ABC, abstractmethod
+import json
 import re
+import sys
 from typing import ClassVar, Generic, TypeVar
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -37,7 +39,15 @@ class AITool(ABC, Generic[Arguments]):
         self.check_context(current)
         try:
             draft = self.arguments_model.model_validate(arguments)
-        except ValidationError:
+        except ValidationError as error:
+            # Log exact generated arguments and field-level rejection details
+            # to the backend stdout; keep the client-facing error concise.
+            print(f"AI tool argument validation failed ({self.name})", file=sys.stdout, flush=True)
+            print(json.dumps(arguments, ensure_ascii=False, indent=2, default=str), file=sys.stdout, flush=True)
+            # Pydantic error contexts can contain exception instances (for
+            # example ValueError from a model-level validator), which the
+            # standard JSON encoder cannot serialize by default.
+            print(json.dumps(error.errors(include_input=False), ensure_ascii=False, indent=2, default=str), file=sys.stdout, flush=True)
             raise AIError(502, self.argument_error) from None
         return self.execute(draft, current)
 
