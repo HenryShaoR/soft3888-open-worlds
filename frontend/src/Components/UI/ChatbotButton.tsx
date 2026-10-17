@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { ArrowUp, BotMessageSquare, ChevronDown, LoaderCircle, Sparkles, X } from "lucide-react";
 import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
@@ -34,8 +34,6 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const messagesRef = useRef<ChatMessage[]>([]);
-  messagesRef.current = messages;
   const [expandedBatchMessages, setExpandedBatchMessages] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,18 +174,17 @@ export function ChatbotButton(props: ChatbotButtonProps) {
   };
 
   const applyChange = async (message: ChatMessage, mode: ApplyMode): Promise<boolean> => {
-    const currentMessage = messagesRef.current.find((item) => item.id === message.id);
-    if (!currentMessage?.proposal) return false;
-    if (currentMessage.applied) return true;
+    if (!message.proposal) return false;
+    if (message.applied) return true;
     if (pendingMessageIdsRef.current.has(message.id)) return false;
     pendingMessageIdsRef.current.add(message.id);
     setPendingMessageIds([...pendingMessageIdsRef.current]);
     try {
-      const createAnother = currentMessage.proposal.target !== "relation" && currentMessage.proposal.operation === "create" && props.context?.[currentMessage.proposal.target]?.id;
-      const directCreate = mode === "accept" && currentMessage.proposal.target !== "relation" && currentMessage.proposal.operation === "create";
-      const handler = createAnother || directCreate ? props.onApply : props.handlers?.[currentMessage.proposal.target] ?? props.onApply;
+      const createAnother = message.proposal.target !== "relation" && message.proposal.operation === "create" && props.context?.[message.proposal.target]?.id;
+      const directCreate = mode === "accept" && message.proposal.target !== "relation" && message.proposal.operation === "create";
+      const handler = createAnother || directCreate ? props.onApply : props.handlers?.[message.proposal.target] ?? props.onApply;
       if (!handler) throw new Error("Open a creation or edit form to apply this change.");
-      await handler(currentMessage.proposal, mode);
+      await handler(message.proposal, mode);
       setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, applied: mode } : item));
       setError(null);
       return true;
@@ -198,6 +195,13 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       pendingMessageIdsRef.current.delete(message.id);
       setPendingMessageIds([...pendingMessageIdsRef.current]);
     }
+  };
+
+  const handleApplyClick = (event: MouseEvent<HTMLButtonElement>) => {
+    const messageId = event.currentTarget.dataset.messageId;
+    const mode = event.currentTarget.dataset.mode;
+    const message = messages.find((item) => item.id === messageId);
+    if (message && (mode === "accept" || mode === "edit")) void applyChange(message, mode);
   };
 
   const acceptAll = async (batchId: string) => {
@@ -221,6 +225,11 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       pendingBatchIdsRef.current.delete(batchId);
       setPendingBatchIds([...pendingBatchIdsRef.current]);
     }
+  };
+
+  const handleAcceptAllClick = (event: MouseEvent<HTMLButtonElement>) => {
+    const batchId = event.currentTarget.dataset.batchId;
+    if (batchId) void acceptAll(batchId);
   };
 
   const lastBatchMessageIds = new Map<string, string>();
@@ -359,12 +368,16 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                         <p className="w-full text-xs text-[#9599a6]">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
                       )}
                       <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
-                        onClick={() => applyChange(message, "accept")}
+                        data-message-id={message.id}
+                        data-mode="accept"
+                        onClick={handleApplyClick}
                         className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
                         {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
                       </Button>
                       <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
-                        onClick={() => applyChange(message, "edit")}
+                        data-message-id={message.id}
+                        data-mode="edit"
+                        onClick={handleApplyClick}
                         className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
                         Edit this change
                       </Button>
@@ -384,7 +397,8 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       <Button
                         type="button"
                         disabled={allHandled || batchIsPending || messageIsPending || isSubmitting}
-                        onClick={() => acceptAll(message.batchId!)}
+                        data-batch-id={message.batchId}
+                        onClick={handleAcceptAllClick}
                         className="w-full rounded-lg bg-[#8d74ff] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#a18cff] disabled:opacity-40"
                       >
                         {batchIsPending ? "Accepting entities…" : "Accept all"}
