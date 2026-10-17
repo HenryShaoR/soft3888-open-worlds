@@ -16,6 +16,101 @@ with auth_dependency_fakes():
     from tests.test_worlds import FakeRequest, FakeCursor, FakeConnection
 
 
+class ComputeWorldDiffTest(unittest.TestCase):
+    def test_no_pending_version_returns_small_result_without_queries(self):
+        cursor = FakeCursor()
+        with patch.object(worlds, "get_pending_version", return_value=None):
+            self.assertEqual(worlds.compute_world_diff(cursor, 42), {"has_pending": False})
+        self.assertEqual(cursor.queries, [])
+
+    def test_diff_reports_world_entity_image_and_relationship_changes(self):
+        entity_rows = [
+            {"entity_id": 1, "name": "Added", "description": "new", "tags": None,
+             "entity_type": "character", "glyph_shape": "circle", "glyph_color": "red",
+             "is_active": True, "p_active": False},
+            {"entity_id": 2, "name": "Removed", "description": "gone", "tags": [],
+             "entity_type": "place", "glyph_shape": "square", "glyph_color": "blue",
+             "is_active": False, "p_active": True, "p_name": "Old Removed", "p_entity_type": "location"},
+            {"entity_id": 3, "name": "Changed", "description": "new description", "tags": ["new"],
+             "entity_type": "character", "glyph_shape": "star", "glyph_color": "green",
+             "is_active": True, "p_active": True, "p_name": "Before", "p_description": "old description",
+             "p_tags": ["old"], "p_entity_type": "character", "p_glyph_shape": "circle",
+             "p_glyph_color": "green"},
+            {"entity_id": 4, "name": "Unchanged", "description": "same", "tags": [],
+             "entity_type": "object", "glyph_shape": "circle", "glyph_color": "gray",
+             "is_active": True, "p_active": True, "p_name": "Unchanged", "p_description": "same",
+             "p_tags": [], "p_entity_type": "object", "p_glyph_shape": "circle", "p_glyph_color": "gray"},
+            {"entity_id": 5, "name": "Inactive", "description": "same", "tags": [],
+             "entity_type": "object", "glyph_shape": "circle", "glyph_color": "gray",
+             "is_active": False, "p_active": False},
+        ]
+        relation_rows = [
+            {"relation_id": 10, "relation_type": "owns", "directed": True, "color": "red",
+             "is_active": True, "p_active": False, "entity_1": 1, "entity_2": 2,
+             "e1_name": "One", "e2_name": "Two", "p_relation_type": None},
+            {"relation_id": 11, "relation_type": "connects", "directed": False, "color": "blue",
+             "is_active": False, "p_active": True, "entity_1": 2, "entity_2": 3,
+             "e1_name": "Two", "e2_name": "Three", "p_relation_type": "connects"},
+            {"relation_id": 12, "relation_type": "leads", "directed": True, "color": "green",
+             "is_active": True, "p_active": True, "entity_1": 3, "entity_2": 4,
+             "e1_name": "Three", "e2_name": "Four", "p_relation_type": "knows",
+             "p_directed": False, "p_color": "gray"},
+            {"relation_id": 13, "relation_type": "knows", "directed": True, "color": "gray",
+             "is_active": True, "p_active": True, "entity_1": 4, "entity_2": 5,
+             "e1_name": "Four", "e2_name": "Five", "p_relation_type": "knows",
+             "p_directed": True, "p_color": "gray"},
+            {"relation_id": 14, "relation_type": "", "directed": False, "color": "gray",
+             "is_active": True, "p_active": False, "entity_1": 5, "entity_2": 6,
+             "e1_name": None, "e2_name": "Six", "p_relation_type": "legacy"},
+        ]
+        cursor = FakeCursor(fetch_results=[
+            {"name": "New World", "p_name": "Old World", "description": "same", "p_description": "same",
+             "genre": "fantasy", "p_genre": "fantasy", "tags": ["new"], "p_tags": ["old"],
+             "is_private": False, "p_is_private": False, "image_hash": "new-image", "p_image_hash": "old-image"},
+            entity_rows,
+            relation_rows,
+        ])
+        pending = {"version": 2, "version_name": "Pending Review", "revision": 7, "is_approved": False}
+        image_sets = {(1, 2): ["added-image"], (3, 1): ["old-image"], (3, 2): ["new-image"],
+                      (4, 1): [], (4, 2): []}
+
+        with patch.object(worlds, "get_pending_version", return_value=pending), \
+             patch.object(worlds, "get_latest_approved_version", return_value={"version": 1}), \
+             patch.object(worlds, "image_hashes", side_effect=lambda _cur, entity_id, version: image_sets[(entity_id, version)]):
+            result = worlds.compute_world_diff(cursor, 42)
+
+        self.assertTrue(result["has_pending"])
+        self.assertTrue(result["has_changes"])
+        self.assertTrue(result["world_changed"])
+        self.assertEqual(result["world"]["name"], {"base": "Old World", "pending": "New World"})
+        self.assertEqual(result["world"]["tags"], {"base": ["old"], "pending": ["new"]})
+        self.assertEqual(result["entities"]["added"][0]["tags"], [])
+        self.assertEqual(result["entities"]["added"][0]["images"], ["added-image"])
+        self.assertEqual(result["entities"]["deleted"][0]["name"], "Old Removed")
+        self.assertEqual(result["entities"]["deleted"][0]["entity_type"], "location")
+        changed_entity = result["entities"]["modified"][0]
+        self.assertEqual(changed_entity["changes"]["name"], {"base": "Before", "pending": "Changed"})
+        self.assertEqual(changed_entity["changes"]["images"], {"base": ["old-image"], "pending": ["new-image"]})
+        self.assertEqual(len(result["entities"]["modified"]), 1)  # unchanged entity omitted
+        self.assertEqual(len(result["relations"]["added"]), 2)
+        self.assertEqual(result["relations"]["added"][1]["relation_type"], "legacy")
+        self.assertEqual(result["relations"]["deleted"][0]["relation_id"], 11)
+        self.assertEqual(result["relations"]["modified"][0]["changes"]["directed"], {"base": False, "pending": True})
+        self.assertEqual(len(result["relations"]["modified"]), 1)  # unchanged relation omitted
+
+    def test_empty_pending_snapshot_uses_version_zero_and_reports_no_changes(self):
+        cursor = FakeCursor(fetch_results=[None, [], []])
+        pending = {"version": 1, "version_name": "Pending Review", "revision": 1,
+                   "is_approved": False, "notes": "", "edited_at": None, "edited_by": None}
+        with patch.object(worlds, "get_pending_version", return_value=pending), \
+             patch.object(worlds, "get_latest_approved_version", return_value=None):
+            result = worlds.compute_world_diff(cursor, 5)
+        self.assertEqual(result["base_version"], 0)
+        self.assertEqual(result["world"], {})
+        self.assertFalse(result["has_changes"])
+        self.assertFalse(result["world_changed"])
+
+
 class VersionDiffEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioTestCase):
     version_module = worlds
 
