@@ -26,6 +26,7 @@ fake_utils_session.create_session = lambda user_id, username=None, is_guest=Fals
 fake_utils_session.require_session = lambda func: func
 fake_utils_session.invalidate_session = lambda key: True
 fake_utils_session.extend_session = lambda key: True
+fake_utils_session.get_session = lambda key: {"user_id": 42, "username": "user", "is_guest": False}
 fake_utils.session = fake_utils_session
 
 
