@@ -183,15 +183,16 @@ NA
 
 **Goals**
 
-- Clarify my responsibilities for the next development stage and identify a remaining task I can support.
+- Clarify my responsibilities for final testing and preparation for the final deliverables.
 
 **Progress Made**
 
-- No new implementation or testing work was completed by me this week.
+- Attended the client/group meeting on 13 October and the tutorial on 16 October.
+- Followed the image-generation demonstration and team discussions about final testing, the final demo, presentation and report.
 
 **Blockers to Progress/Issues**
 
-- My next step is to agree on a specific follow-up task with the team.
+- Specific follow-up tasks and deadlines need to be agreed with the team.
 
 
 ## Xieyu Huang (540313453)
