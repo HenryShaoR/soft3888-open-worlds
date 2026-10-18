@@ -177,11 +177,14 @@ it is difficult to desgin the database and the collaborative thing comes with so
 
 ## Xuhao Qiu (540254949)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
+- keep testing and fixing issues
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+**Progress Made** 
+- maintainance applied
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Blockers to Progress/Issues** 
+- NA
 
 
 ## Xiang Li (530216124)
