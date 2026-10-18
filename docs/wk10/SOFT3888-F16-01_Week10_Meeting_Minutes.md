@@ -180,11 +180,18 @@ Everyone automatically gets the roles of developer and tester
 
 ## Yuchen Liu (540761263)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+Complete the entire AI Image Generation
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made** 
+
+1. Complete the AI Image Generation, from frontend to backend to testcase, all functionality works
+2. Further improved the AI chat, provide more meaningful error message
+3. Contributed to the collaboration workflow
+
+**Blockers to Progress/Issues** 
+NA
 
 ## Fudong Chen (540237920)
 
