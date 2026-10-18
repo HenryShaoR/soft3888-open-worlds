@@ -122,11 +122,15 @@ Everyone automatically gets the roles of developer and tester
 
 ## Ruiheng Shao (540760716)
 
-**Goals** *\[What were your goals? These should be the ones outlined in last week’s minutes\]*
+**Goals** 
 
-**Progress Made** *\[What progress was made? Are the goals satisfied?\]*
+Image generation
 
-**Blockers to Progress/Issues** *\[What stopped you from making progress? What issues need group or client decisions?\]*
+**Progress Made**
+
+Contributed in image generation, peer-programming with Jason, review Pull requests
+
+**Blockers to Progress/Issues** NA
 
 ## Yuchen Liu (540761263)
 
