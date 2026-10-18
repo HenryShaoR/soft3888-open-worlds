@@ -19,154 +19,104 @@
 | **5**  | Xuhao Qiu | 540254949 | xqiu0841 |  |
 | **6**  | Xiang Li | 530216124 | xili7505 |  |
 | **7**  | Xieyu Huang | 540313453 | xhua0036 |  |
-| **~~8~~** | — | — | — | — |
 
 Everyone automatically gets the roles of developer and tester
 
-**Submission Date:** DD/MM/2026
+**Submission Date:** 18/10/2026
 
 | \# | Agenda Item | Description/ Comments | Decision/Action | Who? | Items for escalation |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| **1** | What has been completed?  |  |  |  |  |
-| **2** | What is in progress?  |  |  |  |  |
-| **3** | What is working well?  |  |  |  |  |
-| **4** | What needs improvement?  |  |  |  |  |
-| **5** | Reminders  |  |  |  |  |
-| **6** | What needs to be completed before the next meeting?  |  |  |  |  |
-| **7** | **What’s Next** |  |  |  |  |
-| **…** | …..   |  |  |  |  |
+| **1** | Applied the image generation  | Image generation with the api provided by client | None | Yucheng Liu | None |
+| **2** | Final demo preparation  | Prepare the final demo and presentation | Discuss about the demo and presentation | All members | None |
+| **3** | Test the entire system  | Test the system to find potential issues before the final demo | All members will start the final testing | All members | None |
 
 ## In-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 16/10/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** Tutorial room
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Chengye Li
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** All
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** None
 
 ### Main Discussions
-
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+- Summary of what we implement during since the last group meeting
+- Comment on the implemented features and future works
 
 ### Key Takeaways
-
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- Talked about the image generation and made a quick demo to tutor.
 
 ### What Happened
-
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- Confirmed the implemented features
+- Discussed about the result of existing features
 
 ### What’s Next
-
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+- Prepare for the final demo to both tutor and client
+- Keep testing and polish the project
+- Prepare for the final presentation
+- Final report
 
 ## Out-Tutorial Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 13/10/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Chengye Li
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Fudong Chen, Yuchen Liu, Chengye Li, Xuhao Qiu, Xiang Li
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** Xieyu Huang 
 
 ### Main Discussions
-
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+- Summary of what we implement during since the last group meeting
+- Discuss about our progress and implemented features in from the last week
 
 ### Key Takeaways
-
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- A quick demo of the implemented feature to the groups
 
 ### What Happened
-
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- Demonstrate the image generation, and evaluate based on the in-group review.
 
 ### What’s Next
-
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction
+- Prepare for the final demo to both tutor and client
+- Prepare for the final presentation
+- Final report
+- Keep testing and polish the project
 
 ## Client Meeting
 
 ### Weekly Group Meeting Minutes
 
-**Time:** *\[e.g., 5 Aug 2026, the 1st meeting\]*
+**Time:** 13/10/2026
 
-**Venue:** *\[place/zoom link\]*
+**Venue:** https://uni-sydney.zoom.us/j/88163317432
 
-**Meeting Minute Taker:** *\[the person who records this meeting minutes, for example: Mickey Mouse\]*
+**Meeting Minute Taker:** Chengye Li
 
-**Attendances:** *\[the names of all people who attend the meeting\]*
+**Attendances:** Fudong Chen, Yuchen Liu, Chengye Li, Xuhao Qiu, Xiang Li
 
-**Apologies:** *\[the name of the people who do NOT attend the meeting\]* 
+**Apologies:** Xieyu Huang
 
 ### Main Discussions
-
-*\[What we have discussed during the meeting with client, an example could be found as follows.\]*
-
-* Winnie Bear presented …  
-* Doraemon asked …
+- Demonstrate the image generation function to the client
 
 ### Key Takeaways
-
-*\[Key points we can take/learn/conclude from the meeting, an example could be found as follows.\]*
-
-* Use xx method to ...  
-* Xxx needs to be updated.  
-* Xxx would be a tool to help ...
+- Demonstrate the image generation function to the client
 
 ### What Happened
-
-* From last week XXX was completed  
-* From last week, YYY is carried over and is present in the What’s Next list
+- Every functions are implemented as the client requirements
 
 ### What’s Next
-
-*\[Actions for the coming weeks, an example could be found as follows.*
-
-*Note: Each action must be tagged with one person’s name and include a deliverable.\]*
-
-* Mickey is responsible for ensuring the team will finish XXX part by next week  
-* Donald is responsible for ensuring the codebase on github will compile correctly by next week.  
-* Jungliu is responsible for creating the project report on a shared document and writing the introduction  
+- Prepare for the final demo to the client and tutor
+- Test for potential bugs and polish the existing system 
 
 # Individual Progress Report
 
