@@ -234,6 +234,7 @@ class ChatRequest(AISchema):
     prompt: Annotated[str, StringConstraints(min_length=1, max_length=6000)]
     context: AIContext
     history: list[ChatMessage] = Field(default_factory=list, max_length=12)
+    conversation_id: int | None = None
 
     @model_validator(mode="after")
     def nonblank_prompt(self) -> Self:
