@@ -3,6 +3,72 @@
 
 @plugin "@tailwindcss/typography";
 
+@theme {
+  /* Tier 1: Raw Numeric Palettes */
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ece7ff;
+  --color-brand-200: #c9bdff;
+  --color-brand-300: #b9a8ff;
+  --color-brand-400: #a08aff;
+  --color-brand-500: #8d74ff;
+  --color-brand-600: #7d38e8;
+  --color-brand-700: #6929c4;
+  --color-brand-800: #491d8b;
+  --color-brand-900: #2c2254;
+  --color-brand-950: #17132b;
+
+  --color-cyan-300: #72e5ff;
+  --color-cyan-400: #00c6eb;
+  --color-cyan-500: #00b4d8;
+  --color-cyan-600: #0096b7;
+  --color-cyan-700: #007796;
+
+  --color-avatar-400: #4e89ff;
+  --color-avatar-600: #3b72de;
+  --color-avatar-800: #254ea3;
+
+  --color-dark-700: #242b40;
+  --color-dark-750: #1c2132;
+  --color-dark-800: #151926;
+  --color-dark-850: #121620;
+  --color-dark-900: #10141e;
+  --color-dark-950: #090c12;
+
+  /* Tier 2: Semantic Theme Aliases */
+  --color-surface-base: var(--color-dark-950);
+  --color-surface-card: var(--color-dark-900);
+  --color-surface-modal: var(--color-dark-850);
+  --color-surface-input: #0d111a;
+  --color-surface-hover: var(--color-dark-750);
+  --color-surface-active: var(--color-dark-700);
+
+  --color-brand-primary: var(--color-brand-500);
+  --color-brand-hover: var(--color-brand-400);
+  --color-brand-subtle: rgba(141, 116, 255, 0.15);
+
+  --color-text-primary: #ececf2;
+  --color-text-secondary: #c9c6d6;
+  --color-text-muted: #8e93a0;
+  --color-text-subtle: #717684;
+
+  --color-muted: #8e93a0;
+  --color-subtle: #717684;
+  --color-secondary-text: #c9c6d6;
+
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+  --color-border-default: rgba(255, 255, 255, 0.12);
+  --color-border-strong: rgba(255, 255, 255, 0.2);
+
+  /* Micro Typography Scale */
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: 0.875rem;
+
+  /* Elevated Shadows & Glows */
+  --shadow-brand-glow: 0 8px 24px rgba(125, 56, 232, 0.35);
+  --shadow-brand-glow-lg: 0 12px 30px rgba(125, 56, 232, 0.48);
+  --shadow-cyan-glow: 0 8px 24px rgba(0, 180, 216, 0.3);
+}
+
 /* MDXEditor Dark Theme — :root covers portaled dropdowns/dialogs,
    [class*="_editorRoot"] overrides the library's internal CSS-module
    class that sets the light defaults (._editorRoot_er3ed_53) */

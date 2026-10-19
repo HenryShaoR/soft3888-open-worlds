@@ -170,7 +170,7 @@ export function WorldCard({
           onClick();
         }
       }}
-      className={`group relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.1] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-[#8d74ff]/40 hover:shadow-[0_20px_50px_rgba(141,116,255,0.18)] focus-visible:-translate-y-1 focus-visible:border-[#8d74ff] focus-visible:ring-2 focus-visible:ring-[#8d74ff]/30 outline-none ${
+      className={`group relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.1] bg-surface-card shadow-[0_14px_40px_rgba(0,0,0,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-brand-primary/40 hover:shadow-brand-glow/30 focus-visible:-translate-y-1 focus-visible:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary/30 outline-none ${
         onClick ? "cursor-pointer" : ""
       } ${className}`}
     >
@@ -183,9 +183,9 @@ export function WorldCard({
           loading="lazy"
         />
       ) : (
-        <div className="absolute inset-0 flex h-full w-full rounded-2xl items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#2a174f] via-[#121524] to-[#0a0d14]">
-          <div className="flex flex-col items-center gap-2 text-center text-[#7d8294] p-4">
-            <Sparkles className="h-8 w-8 text-[#8d74ff]/40" />
+        <div className="absolute inset-0 flex h-full w-full rounded-2xl items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand-950 via-dark-850 to-surface-base">
+          <div className="flex flex-col items-center gap-2 text-center text-text-muted p-4">
+            <Sparkles className="h-8 w-8 text-brand-primary/40" />
             <span className="text-xs font-medium">Cover Art Preview</span>
           </div>
         </div>
@@ -196,7 +196,7 @@ export function WorldCard({
 
       {/* Category Badge (Top Left) */}
       <div className="absolute left-3.5 top-3.5 z-10">
-        <span className="inline-flex items-center rounded-full border border-white/15 bg-black/60 px-3 py-1 text-[11px] font-semibold text-[#ded9ec] backdrop-blur-md shadow-md">
+        <span className="inline-flex items-center rounded-full border border-white/15 bg-black/60 px-3 py-1 text-xs font-semibold text-text-secondary backdrop-blur-md shadow-md">
           {category || "Uncategorized"}
         </span>
       </div>
@@ -204,7 +204,7 @@ export function WorldCard({
       {/* Visibility Badge (Top Right) */}
       <div className="absolute right-3.5 top-3.5 z-10">
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md shadow-md border ${
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur-md shadow-md border ${
             isPrivate
               ? "bg-amber-500/20 text-amber-200 border-amber-500/30"
               : "bg-emerald-500/20 text-emerald-200 border-emerald-500/30"
@@ -228,7 +228,7 @@ export function WorldCard({
       <div className="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-b-2xl">
         {/* Layer 1 (Default State): Feathered background gradient + feathered blur edge at the top */}
         <div
-          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-black/85 via-black/45 to-transparent backdrop-blur-[6px]"
+          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-black/85 via-black/45 to-transparent backdrop-blur-sm"
           style={{
             maskImage: "linear-gradient(to top, black 50%, transparent 100%)",
             WebkitMaskImage: "linear-gradient(to top, black 50%, transparent 100%)",
@@ -237,7 +237,7 @@ export function WorldCard({
 
         {/* Layer 2 (Hover State): Smooth transparency transition from transparent to darker background */}
         <div
-          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-[#06080e]/98 via-[#06080e]/92 to-[#06080e]/75 backdrop-blur-md opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-dark-950/98 via-dark-950/92 to-dark-950/75 backdrop-blur-md opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
           style={{
             maskImage: "linear-gradient(to top, black 75%, transparent 100%)",
             WebkitMaskImage: "linear-gradient(to top, black 75%, transparent 100%)",
@@ -252,12 +252,12 @@ export function WorldCard({
               <h3 className="truncate text-base sm:text-lg font-bold text-white tracking-tight drop-shadow-md">
                 {name || "Untitled World"}
               </h3>
-              <p className="text-xs text-[#b8b4c7] font-medium flex items-center gap-1.5 mt-0.5">
+              <p className="text-xs text-text-muted font-medium flex items-center gap-1.5 mt-0.5">
                 <span>by {creatorName}</span>
                 {version && !version.toLowerCase().includes("pending") && (
                   <>
                     <span className="text-white/30">•</span>
-                    <span className="text-[#8d74ff]">{version}</span>
+                    <span className="text-brand-primary">{version}</span>
                   </>
                 )}
               </p>
@@ -269,7 +269,7 @@ export function WorldCard({
                 type="button"
                 onClick={handleLikeClick}
                 disabled={currentIsLiking}
-                className={`group/like inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-sm shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`group/like inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur-sm shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   currentIsLiked
                     ? "border-rose-500/40 bg-rose-500/25 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.3)] hover:bg-rose-500/35 hover:border-rose-500/60"
                     : "border-white/10 bg-black/40 text-rose-300 hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-200 hover:scale-105 active:scale-95"
@@ -288,10 +288,10 @@ export function WorldCard({
               </button>
 
               <span
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2.5 py-0.5 text-[11px] font-medium text-[#72e5ff] backdrop-blur-sm shadow-sm"
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2.5 py-0.5 text-xs font-medium text-cyan-300 backdrop-blur-sm shadow-sm"
                 title={`${views} views`}
               >
-                <Eye className="h-3 w-3 text-[#54d8e4]" />
+                <Eye className="h-3 w-3 text-cyan-400" />
                 <span>{views}</span>
               </span>
             </div>
@@ -310,19 +310,19 @@ export function WorldCard({
                       </Badge>
                     ))
                   ) : (
-                    <span className="text-[11px] italic text-[#6a6f7d]">
+                    <span className="text-xs italic text-text-subtle">
                       No tags selected
                     </span>
                   )}
                   {tags.length > 3 && (
-                    <span className="text-[11px] font-semibold text-[#8b8f9e] self-center">
+                    <span className="text-xs font-semibold text-text-muted self-center">
                       +{tags.length - 3} more
                     </span>
                   )}
                 </div>
 
                 {/* Description Snippet */}
-                <p className="text-xs leading-relaxed text-[#c3c0ca] line-clamp-2">
+                <p className="text-xs leading-relaxed text-text-secondary line-clamp-2">
                   {cleanSummary}
                 </p>
               </div>
@@ -337,7 +337,7 @@ export function WorldCard({
 export function WorldCardSkeleton({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.08] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] ${className}`}
+      className={`relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.08] bg-surface-card shadow-[0_14px_40px_rgba(0,0,0,0.32)] ${className}`}
     >
       {/* Background Pulse / Shimmer */}
       <div className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/[0.03] via-transparent to-white/[0.01] animate-pulse" />

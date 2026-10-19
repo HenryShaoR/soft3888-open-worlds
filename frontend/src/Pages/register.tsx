@@ -138,21 +138,22 @@ export default function RegisterPage() {
       heading={(
         <h1
           className="
-                max-w-[650px]
-                text-[40px]
+                max-w-2xl
+                text-4xl
                 font-bold
-                leading-[1.04]
-                text-[#eef1f8]
-                xl:text-[48px]
+                leading-tight
+                tracking-tight
+                text-text-primary
+                xl:text-5xl
               "
         >
           Start building.{"\n"}
           <span
             className="
                   bg-gradient-to-r
-                  from-[#9d78ff]
-                  via-[#79a8f8]
-                  to-[#51d6df]
+                  from-brand-primary
+                  via-brand-300
+                  to-cyan-400
                   bg-clip-text
                   text-transparent
                 "
@@ -167,7 +168,7 @@ export default function RegisterPage() {
       footer={
         <>
           Already have an account?{" "}
-          <a className="font-medium text-[#bbb3ca] transition hover:text-white" href="/login">
+          <a className="font-medium text-text-muted transition hover:text-white" href="/login">
             Sign in
           </a>
         </>
@@ -175,7 +176,7 @@ export default function RegisterPage() {
     >
       <form onSubmit={handleRegister} className="space-y-4">
         <div>
-          <label htmlFor="username" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+          <label htmlFor="username" className="mb-2 block text-xs font-medium tracking-wide text-text-muted">
             USERNAME
           </label>
           <input
@@ -197,7 +198,7 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label htmlFor="email" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+          <label htmlFor="email" className="mb-2 block text-xs font-medium tracking-wide text-text-muted">
             EMAIL
           </label>
           <input
@@ -221,7 +222,7 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]">
+          <label htmlFor="code" className="mb-2 block text-xs font-medium tracking-wide text-text-muted">
             VERIFICATION CODE
           </label>
           <VerificationCodeField

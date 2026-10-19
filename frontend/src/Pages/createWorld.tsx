@@ -40,6 +40,7 @@ import {
 } from "../Components/World/worldConstants";
 import type { ApiWorldDetails } from "./viewWorld";
 
+const CONFETTI_COLORS = ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"];
 
 export default function CreateWorldPage() {
   const navigate = useNavigate();
@@ -388,7 +389,7 @@ export default function CreateWorldPage() {
             particleCount: 80,
             spread: 70,
             origin: { y: 0.6 },
-            colors: ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"],
+            colors: CONFETTI_COLORS,
           });
         } catch {
           // ignore confetti error
@@ -461,7 +462,7 @@ export default function CreateWorldPage() {
           particleCount: 80,
           spread: 70,
           origin: { y: 0.6 },
-          colors: ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"],
+          colors: CONFETTI_COLORS,
         });
       } catch {
         // ignore confetti error
@@ -547,8 +548,8 @@ export default function CreateWorldPage() {
   // Loading skeleton for Edit Mode
   if (isEditMode && isLoadingWorld) {
     return (
-      <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
-        <div className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10 animate-pulse space-y-8">
+      <div className="min-h-screen bg-surface-base text-text-primary pb-24">
+        <div className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pt-10 lg:px-10 animate-pulse space-y-8">
           <div className="h-4 w-32 rounded bg-white/10" />
           <div className="space-y-3">
             <div className="h-8 w-64 rounded bg-white/10" />
@@ -571,19 +572,19 @@ export default function CreateWorldPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
+    <div className="min-h-screen bg-surface-base text-text-primary pb-24">
       {/* Background ambient lighting */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-[10%] top-[8%] h-96 w-96 rounded-full bg-[#8a52ff]/[0.08] blur-[120px]" />
-        <div className="absolute right-[12%] top-[30%] h-[420px] w-[420px] rounded-full bg-[#00b4d8]/[0.06] blur-[140px]" />
+        <div className="absolute left-[10%] top-[8%] h-96 w-96 rounded-full bg-brand-primary/10 blur-3xl" />
+        <div className="absolute right-[12%] top-[30%] h-96 w-96 rounded-full bg-cyan-500/5 blur-3xl" />
       </div>
 
-      <div className="relative mx-auto max-w-[1500px] px-6 pt-8 lg:px-10">
+      <div className="relative mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pt-8 lg:px-10">
         {/* Navigation Breadcrumb / Back Link */}
         <div className="mb-6 flex items-center justify-between">
           <Link
             to={isEditMode && worldId ? `/worlds/${worldId}` : "/home"}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#8c91a0] hover:text-white transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-text-muted hover:text-white transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>{isEditMode ? "Back to Realm" : "Back to Explore"}</span>
@@ -591,8 +592,8 @@ export default function CreateWorldPage() {
 
 
           {isEditMode && (
-            <div className="flex items-center gap-2 text-xs text-[#767b8b]">
-              <Clock className="h-3.5 w-3.5 text-[#8d74ff]" />
+            <div className="flex items-center gap-2 text-xs text-text-subtle">
+              <Clock className="h-3.5 w-3.5 text-brand-primary" />
               <span>
                 {hasChanges ? "Unsaved changes detected" : "All changes up to date"}
               </span>
@@ -603,7 +604,7 @@ export default function CreateWorldPage() {
         {/* Page Hero Header */}
         <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/[0.08] pb-8">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-3 py-1 text-xs font-semibold text-[#c7abff] mb-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand-primary/30 bg-brand-primary/10 px-3 py-1 text-xs font-semibold text-brand-300 mb-3">
               <Sparkles className="h-3.5 w-3.5" />
               <span>{isEditMode ? "WorldForge Editor" : "WorldForge Architecture"}</span>
             </div>
@@ -611,7 +612,7 @@ export default function CreateWorldPage() {
             <h1 className="text-3xl font-extrabold tracking-tight text-white md:text-4xl">
               {isEditMode ? `Edit Realm: ${originalWorld?.name || name}` : "Forge a New World"}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#959aa9]">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-muted">
               {isEditMode
                 ? "Update your realm's lore, geography, cosmology, and visibility settings."
                 : "Define your world’s lore, geography, cosmology, and rules."}
@@ -645,14 +646,14 @@ export default function CreateWorldPage() {
 
         {/* Pending Draft Notice Banner */}
         {(hasPendingDraft || isCollaborator) && (
-          <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-[#181528] to-purple-500/10 p-4 sm:p-5 backdrop-blur-xl shadow-[0_8px_32px_rgba(245,158,11,0.12)]">
+          <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-dark-900 to-purple-500/10 p-4 sm:p-5 backdrop-blur-xl shadow-lg shadow-amber-500/10">
             <div className="flex items-start gap-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/20 text-amber-300">
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                  <span className="rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
                     {hasPendingDraft ? "Pending Draft" : "Collaborator Editing"}
                   </span>
                   <span className="text-xs font-semibold text-white/90">
@@ -707,10 +708,10 @@ export default function CreateWorldPage() {
                       <button
                         type="button"
                         onClick={handleRollName}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 py-1 text-xs font-semibold text-[#cfc2ff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary/10 px-2.5 py-1 text-xs font-semibold text-brand-300 hover:bg-brand-primary/20 hover:text-white transition-colors cursor-pointer"
                         title="Generate random name suggestion"
                       >
-                        <Dices className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                        <Dices className="h-3.5 w-3.5 text-brand-300" />
                         <span>Name Ideas</span>
                       </button>
                     }
@@ -726,7 +727,7 @@ export default function CreateWorldPage() {
                       placeholder="e.g. Aethelgard: The Shattered Realm"
                       maxLength={80}
                       autoFocus={!isEditMode}
-                      className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-base font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20"
+                      className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-base font-semibold text-text-primary placeholder:text-text-subtle outline-none transition duration-200 hover:bg-white/[0.06] focus:border-brand-primary/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-brand-primary/20"
                     />
                   </FormField>
 
@@ -742,13 +743,13 @@ export default function CreateWorldPage() {
                         id="category"
                         value={category}
                         onChange={(e) => setCategory(e.target.value)}
-                        className="w-full rounded-xl border border-white/[0.1] bg-[#111520] px-4 py-3.5 text-sm text-[#efedf4] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:ring-2 focus:ring-[#8d74ff]/20 cursor-pointer"
+                        className="w-full rounded-xl border border-white/[0.1] bg-surface-card px-4 py-3.5 text-sm text-text-primary outline-none transition duration-200 hover:bg-white/[0.06] focus:border-brand-primary/60 focus:ring-2 focus:ring-brand-primary/20 cursor-pointer"
                       >
                         {!CATEGORIES.includes(category) && (
                           <option value={category}>{category || "No genre"}</option>
                         )}
                         {CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat} className="bg-[#121620]">
+                          <option key={cat} value={cat} className="bg-dark-900">
                             {cat}
                           </option>
                         ))}
@@ -792,10 +793,10 @@ export default function CreateWorldPage() {
                     <button
                       type="button"
                       onClick={() => setIsTemplateModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-2.5 py-1 text-xs font-semibold text-[#cfc2ff] hover:bg-[#8d74ff]/20 hover:text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary/10 px-2.5 py-1 text-xs font-semibold text-brand-300 hover:bg-brand-primary/20 hover:text-white transition-colors cursor-pointer"
                       title="Insert a lore template"
                     >
-                      <BookOpen className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                      <BookOpen className="h-3.5 w-3.5 text-brand-300" />
                       <span>Insert Template</span>
                     </button>
                   }
@@ -882,13 +883,13 @@ export default function CreateWorldPage() {
                 {/* Live Card Preview */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#a4a0b5] flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-brand-300" />
                       <span>Live Explore Preview</span>
                     </span>
                     {isEditMode && (
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${hasChanges
+                        className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${hasChanges
                           ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                           : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                           }`}
@@ -949,19 +950,19 @@ export default function CreateWorldPage() {
                 }
 
                 {/* Readiness Checklist Card */}
-                <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">
-                  <h3 className="text-sm font-bold text-[#f1eff7] mb-3">
+                <div className="rounded-2xl border border-white/[0.08] bg-surface-card/80 p-5 backdrop-blur-xl">
+                  <h3 className="text-sm font-bold text-text-primary mb-3">
                     {isEditMode ? "Realm Update Checklist" : "World Creation Readiness"}
                   </h3>
 
-                  <ul className="space-y-2.5 text-xs text-[#8c91a0]">
+                  <ul className="space-y-2.5 text-xs text-text-muted">
                     <li className="flex items-center gap-2.5">
                       {isNameValid ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isNameValid ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isNameValid ? "text-text-primary font-medium" : ""}>
                         Realm Name ({name.trim().length >= 3 ? "Complete" : "Min 3 chars"})
                       </span>
                     </li>
@@ -970,9 +971,9 @@ export default function CreateWorldPage() {
                       {isTagsValid ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isTagsValid ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isTagsValid ? "text-text-primary font-medium" : ""}>
                         Genre & Tags ({tags.length} added)
                       </span>
                     </li>
@@ -981,9 +982,9 @@ export default function CreateWorldPage() {
                       {isLoreValid ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isLoreValid ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isLoreValid ? "text-text-primary font-medium" : ""}>
                         Lore Overview Written
                       </span>
                     </li>
@@ -992,9 +993,9 @@ export default function CreateWorldPage() {
                       {isCoverSelected ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isCoverSelected ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isCoverSelected ? "text-text-primary font-medium" : ""}>
                         Cover Art Selected
                       </span>
                     </li>

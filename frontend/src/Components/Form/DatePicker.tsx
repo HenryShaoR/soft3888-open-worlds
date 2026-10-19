@@ -163,10 +163,10 @@ export function DatePicker({
     (view.year === maxDate.getFullYear() && view.month < maxDate.getMonth());
 
   const selectClass =
-    "cursor-pointer rounded-lg border border-white/[0.09] bg-[#1b1f2b] px-2 py-1.5 text-sm font-semibold text-[#e8e6f0] outline-none transition hover:border-white/[0.18] focus:border-[#8d74ff]/50";
+    "cursor-pointer rounded-lg border border-white/[0.09] bg-surface-card px-2 py-1.5 text-sm font-semibold text-text-primary outline-none transition hover:border-white/[0.18] focus:border-brand-primary/50";
 
   const navClass =
-    "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-[#b6b3c4] transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white/[0.04]";
+    "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-text-muted transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white/[0.04]";
 
   return (
     <div className="relative w-full min-w-0">
@@ -182,10 +182,10 @@ export function DatePicker({
           disabled ? "pointer-events-none" : "cursor-pointer"
         } ${
           !selected
-            ? "text-[#5f6472]"
+            ? "text-text-subtle"
             : disabled
-              ? "text-[#d8d6e2]"
-              : "text-[#efedf3]"
+              ? "text-text-secondary"
+              : "text-text-primary"
         }`}
       >
         {label}
@@ -204,7 +204,7 @@ export function DatePicker({
               top: anchor.top,
               width: PANEL_WIDTH,
             }}
-            className="z-[60] rounded-2xl border border-white/[0.11] bg-[#141824] p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.65)] animate-scaleUp"
+            className="z-[60] rounded-2xl border border-white/[0.11] bg-surface-modal p-3.5 shadow-2xl animate-scaleUp"
           >
             {/* Month & year navigation */}
             <div className="mb-3 flex items-center gap-2">
@@ -266,7 +266,7 @@ export function DatePicker({
               {WEEKDAYS.map((weekday) => (
                 <div
                   key={weekday}
-                  className="text-center text-[10px] font-bold uppercase tracking-wider text-[#6f7482]"
+                  className="text-center text-2xs font-bold uppercase tracking-wider text-text-subtle"
                 >
                   {weekday}
                 </div>
@@ -294,11 +294,11 @@ export function DatePicker({
                     onClick={() => pick(day)}
                     className={`flex h-9 items-center justify-center rounded-lg text-sm font-medium transition ${
                       isSelected
-                        ? "bg-gradient-to-br from-[#7d38e8] to-[#9247ff] font-bold text-white shadow-[0_4px_14px_rgba(125,56,232,0.45)]"
+                        ? "bg-gradient-to-br from-brand-600 to-brand-400 font-bold text-white shadow-md shadow-brand-glow/40"
                         : isOutOfRange
-                          ? "cursor-not-allowed text-[#43464f]"
-                          : `cursor-pointer text-[#d4d1e0] hover:bg-white/[0.08] hover:text-white ${
-                              isToday ? "ring-1 ring-inset ring-[#8d74ff]/45" : ""
+                          ? "cursor-not-allowed text-text-subtle/50"
+                          : `cursor-pointer text-text-secondary hover:bg-white/[0.08] hover:text-white ${
+                              isToday ? "ring-1 ring-inset ring-brand-primary/45" : ""
                             }`
                     }`}
                   >
@@ -316,11 +316,11 @@ export function DatePicker({
                   onChange("");
                   setIsOpen(false);
                 }}
-                className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-[#8f93a3] transition hover:bg-white/[0.06] hover:text-white"
+                className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-text-muted transition hover:bg-white/[0.06] hover:text-white"
               >
                 Clear
               </button>
-              <span className="text-xs text-[#6f7482]">
+              <span className="text-xs text-text-subtle">
                 {selected ? label : "No date selected"}
               </span>
             </div>

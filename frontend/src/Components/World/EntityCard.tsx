@@ -49,7 +49,7 @@ export function EntityCard({
           onClick();
         }
       }}
-      className={`group relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.1] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-[#8d74ff]/40 hover:shadow-[0_20px_50px_rgba(141,116,255,0.18)] focus-visible:-translate-y-1 focus-visible:border-[#8d74ff] focus-visible:ring-2 focus-visible:ring-[#8d74ff]/30 outline-none ${
+      className={`group relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.1] bg-surface-card shadow-[0_14px_40px_rgba(0,0,0,0.32)] transition-all duration-300 hover:-translate-y-1 hover:border-brand-primary/40 hover:shadow-brand-glow/30 focus-visible:-translate-y-1 focus-visible:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary/30 outline-none ${
         onClick ? "cursor-pointer" : ""
       } ${className}`}
     >
@@ -62,12 +62,12 @@ export function EntityCard({
           loading="lazy"
         />
       ) : (
-        <div className="absolute inset-0 flex h-full w-full rounded-2xl items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#23153d] via-[#111422] to-[#090c12]">
-          <div className="flex flex-col items-center gap-2 text-center text-[#7d8294] p-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-[#8d74ff]/60 shadow-inner">
+        <div className="absolute inset-0 flex h-full w-full rounded-2xl items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand-950 via-dark-850 to-surface-base">
+          <div className="flex flex-col items-center gap-2 text-center text-text-muted p-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-brand-primary/60 shadow-inner">
               <EntityTypeIcon type={entityType} className="h-6 w-6" />
             </div>
-            <span className="text-xs font-medium text-[#8e93a4]">
+            <span className="text-xs font-medium text-text-muted">
               {entityType ? entityTypeLabel(entityType) : "Codex Entry"}
             </span>
           </div>
@@ -92,8 +92,8 @@ export function EntityCard({
       {/* Image Count / Media Badge (Top Right) */}
       {imageCount !== undefined && imageCount > 1 && (
         <div className="absolute right-3.5 top-3.5 z-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 text-[11px] font-semibold text-[#ded9ec] backdrop-blur-md shadow-md">
-            <ImageIcon className="h-3 w-3 text-[#b6a0ff]" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 text-xs font-semibold text-text-secondary backdrop-blur-md shadow-md">
+            <ImageIcon className="h-3 w-3 text-brand-300" />
             <span>{imageCount}</span>
           </span>
         </div>
@@ -103,7 +103,7 @@ export function EntityCard({
       <div className="absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-b-2xl">
         {/* Layer 1 (Default State): Feathered background gradient */}
         <div
-          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-black/90 via-black/50 to-transparent backdrop-blur-[6px]"
+          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-black/90 via-black/50 to-transparent backdrop-blur-sm"
           style={{
             maskImage: "linear-gradient(to top, black 50%, transparent 100%)",
             WebkitMaskImage: "linear-gradient(to top, black 50%, transparent 100%)",
@@ -112,7 +112,7 @@ export function EntityCard({
 
         {/* Layer 2 (Hover State): Smooth darker background transition */}
         <div
-          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-[#06080e]/98 via-[#06080e]/92 to-[#06080e]/75 backdrop-blur-md opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute inset-0 rounded-b-2xl bg-gradient-to-t from-dark-950/98 via-dark-950/92 to-dark-950/75 backdrop-blur-md opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
           style={{
             maskImage: "linear-gradient(to top, black 75%, transparent 100%)",
             WebkitMaskImage: "linear-gradient(to top, black 75%, transparent 100%)",
@@ -124,11 +124,11 @@ export function EntityCard({
           {/* Main Title & Subtitle */}
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-base sm:text-lg font-bold text-white tracking-tight drop-shadow-md group-hover:text-[#c7abff] transition-colors">
+              <h3 className="truncate text-base sm:text-lg font-bold text-white tracking-tight drop-shadow-md group-hover:text-brand-300 transition-colors">
                 {name || "Untitled Entry"}
               </h3>
-              <p className="text-xs text-[#b8b4c7] font-medium flex items-center gap-1.5 mt-0.5">
-                <span className="text-[#8d74ff]">{entityType ? entityTypeLabel(entityType) : "Entry"}</span>
+              <p className="text-xs text-text-muted font-medium flex items-center gap-1.5 mt-0.5">
+                <span className="text-brand-primary">{entityType ? entityTypeLabel(entityType) : "Entry"}</span>
               </p>
             </div>
           </div>
@@ -143,25 +143,25 @@ export function EntityCard({
                     tags.slice(0, 3).map((tag, idx) => (
                       <span
                         key={idx}
-                        className="rounded bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-[#c0bdd2]"
+                        className="rounded bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-2xs font-medium text-text-secondary"
                       >
                         #{tag}
                       </span>
                     ))
                   ) : (
-                    <span className="text-[11px] italic text-[#6a6f7d]">
+                    <span className="text-xs italic text-text-subtle">
                       No tags attached
                     </span>
                   )}
                   {tags && tags.length > 3 && (
-                    <span className="text-[11px] font-semibold text-[#8b8f9e] self-center">
+                    <span className="text-xs font-semibold text-text-muted self-center">
                       +{tags.length - 3} more
                     </span>
                   )}
                 </div>
 
                 {/* Description Snippet */}
-                <p className="text-xs leading-relaxed text-[#c3c0ca] line-clamp-2">
+                <p className="text-xs leading-relaxed text-text-secondary line-clamp-2">
                   {cleanSummary}
                 </p>
               </div>
@@ -176,7 +176,7 @@ export function EntityCard({
 export function EntityCardSkeleton({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.08] bg-[#10131a] shadow-[0_14px_40px_rgba(0,0,0,0.32)] ${className}`}
+      className={`relative h-64 sm:h-72 w-full overflow-hidden rounded-2xl isolate [transform:translateZ(0)] border border-white/[0.08] bg-surface-card shadow-[0_14px_40px_rgba(0,0,0,0.32)] ${className}`}
     >
       <div className="absolute inset-0 rounded-2xl bg-gradient-to-b from-white/[0.03] via-transparent to-white/[0.01] animate-pulse" />
 

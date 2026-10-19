@@ -75,7 +75,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       <div
         role="region"
         aria-label="Notifications"
-        className="pointer-events-none fixed bottom-12 left-12 z-50 flex w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2.5"
+        className="pointer-events-none fixed bottom-12 left-12 z-50 flex w-96 max-w-[calc(100vw-3rem)] flex-col gap-2.5"
       >
         {toasts.map((toast) => (
           <ToastItem

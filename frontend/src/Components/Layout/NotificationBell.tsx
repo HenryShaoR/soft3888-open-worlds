@@ -250,26 +250,26 @@ export default function NotificationBell() {
         onClick={handleToggle}
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
         aria-expanded={isOpen}
-        className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-white/[0.08] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#8d74ff]/40"
+        className="relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-white/[0.08] text-text-muted transition hover:bg-white/[0.08] hover:text-white focus:outline-none focus:ring-2 focus:ring-brand-primary/40"
       >
         <Bell className="h-4.5 w-4.5" />
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[#10131d]"
+            className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-surface-card"
           />
         )}
       </button>
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 z-50 w-80 sm:w-96 rounded-2xl border border-white/[0.12] bg-[#10131d] shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-2xl overflow-hidden animate-scaleUp">
+        <div className="absolute right-0 top-full mt-2 z-50 w-80 sm:w-96 rounded-2xl border border-border-default bg-surface-card shadow-2xl backdrop-blur-2xl overflow-hidden animate-scaleUp">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3 bg-white/[0.02]">
+          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3 bg-white/[0.02]">
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-white">Notifications</span>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-[#8d74ff]/20 px-2 py-0.5 text-[11px] font-semibold text-[#c7b9ff]">
+                <span className="rounded-full bg-brand-primary/20 px-2 py-0.5 text-xs font-semibold text-brand-200">
                   {unreadCount} new
                 </span>
               )}
@@ -279,7 +279,7 @@ export default function NotificationBell() {
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="text-xs font-semibold text-[#a98dff] hover:text-white transition-colors cursor-pointer"
+                className="text-xs font-semibold text-brand-300 hover:text-white transition-colors cursor-pointer"
               >
                 Mark all read
               </button>
@@ -287,17 +287,17 @@ export default function NotificationBell() {
           </div>
 
           {/* Body / List */}
-          <div className="max-h-[380px] overflow-y-auto overscroll-contain divide-y divide-white/[0.04]">
+          <div className="max-h-96 overflow-y-auto overscroll-contain divide-y divide-white/[0.04]">
             {isLoading ? (
-              <div className="flex items-center justify-center py-12 text-sm text-[#8e93a0]">
-                <Clock className="h-4 w-4 animate-spin mr-2 text-[#8d74ff]" />
+              <div className="flex items-center justify-center py-12 text-sm text-text-muted">
+                <Clock className="h-4 w-4 animate-spin mr-2 text-brand-primary" />
                 Loading notifications...
               </div>
             ) : notifications.length === 0 ? (
               <div className="py-12 px-4 text-center">
-                <Bell className="mx-auto h-8 w-8 text-[#5c6070] mb-2 opacity-50" />
-                <p className="text-sm font-semibold text-[#8e93a0]">No notifications yet</p>
-                <p className="text-xs text-[#5c6070] mt-0.5">
+                <Bell className="mx-auto h-8 w-8 text-text-subtle mb-2 opacity-50" />
+                <p className="text-sm font-semibold text-text-muted">No notifications yet</p>
+                <p className="text-xs text-text-subtle mt-0.5">
                   Invitations and realm updates will show up here.
                 </p>
               </div>
@@ -319,7 +319,7 @@ export default function NotificationBell() {
                         ? "bg-transparent hover:bg-white/[0.02]"
                         : isRevoked
                           ? "bg-rose-500/[0.06] hover:bg-rose-500/[0.09]"
-                          : "bg-[#8d74ff]/[0.06] hover:bg-[#8d74ff]/[0.09]"
+                          : "bg-brand-primary/10 hover:bg-brand-primary/15"
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -329,7 +329,7 @@ export default function NotificationBell() {
                           <UserMinus className="h-4 w-4" />
                         </div>
                       ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#8d74ff]/20 text-[#c7b9ff] mt-0.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary/20 text-brand-200 mt-0.5">
                           <UserPlus className="h-4 w-4" />
                         </div>
                       )}
@@ -344,18 +344,18 @@ export default function NotificationBell() {
                                 ? "Access Revoked"
                                 : "Notification"}
                           </p>
-                          <span className="text-[10px] text-[#717684] shrink-0">
+                          <span className="text-2xs text-text-subtle shrink-0">
                             {formatRelativeTime(item.created_at)}
                           </span>
                         </div>
 
                         {isInvite ? (
-                          <div className="mt-1 text-xs text-[#c4c1d4] leading-relaxed">
+                          <div className="mt-1 text-xs text-text-secondary leading-relaxed">
                             <span className="font-semibold text-white">
                               {payload.invited_by || "Someone"}
                             </span>{" "}
                             invited you to be a{" "}
-                            <span className="inline-flex items-center px-1.5 py-0.2 rounded font-semibold text-[#a98dff] bg-[#8d74ff]/15">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded font-semibold text-brand-300 bg-brand-primary/15">
                               {payload.role || "viewer"}
                             </span>{" "}
                             on{" "}
@@ -363,7 +363,7 @@ export default function NotificationBell() {
                               <Link
                                 to={`/worlds/${payload.world_id}`}
                                 onClick={() => setIsOpen(false)}
-                                className="font-semibold text-white hover:text-[#31b9c8] underline underline-offset-2 transition-colors"
+                                className="font-semibold text-white hover:text-cyan-400 underline underline-offset-2 transition-colors"
                               >
                                 {payload.world_name || `World #${payload.world_id}`}
                               </Link>
@@ -374,12 +374,12 @@ export default function NotificationBell() {
                             )}
                           </div>
                         ) : isRevoked ? (
-                          <div className="mt-1 text-xs text-[#c4c1d4] leading-relaxed">
+                          <div className="mt-1 text-xs text-text-secondary leading-relaxed">
                             <span className="font-semibold text-white">
                               {payload.revoked_by || "The owner"}
                             </span>{" "}
                             has revoked your{" "}
-                            <span className="inline-flex items-center px-1.5 py-0.2 rounded font-semibold text-rose-300 bg-rose-500/15">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded font-semibold text-rose-300 bg-rose-500/15">
                               {payload.role || "collaborator"}
                             </span>{" "}
                             access to{" "}
@@ -388,7 +388,7 @@ export default function NotificationBell() {
                             </span>.
                           </div>
                         ) : (
-                          <div className="mt-1 text-xs text-[#c4c1d4]">
+                          <div className="mt-1 text-xs text-text-secondary">
                             {payload.message || "You have a new notification."}
                           </div>
                         )}
@@ -397,7 +397,7 @@ export default function NotificationBell() {
                         {isInvite && (
                           <div className="mt-2.5 flex items-center gap-2">
                             {item.is_actioned ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#717684]">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-text-subtle">
                                 <Check className="h-3 w-3 text-emerald-400" />
                                 Actioned
                               </span>
@@ -422,7 +422,7 @@ export default function NotificationBell() {
                                     e.stopPropagation();
                                     handleDecline(item);
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-[#a8adba] border border-white/[0.08] hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30 transition disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-text-muted border border-border-subtle hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30 transition disabled:opacity-50 cursor-pointer"
                                 >
                                   <X className="h-3 w-3" />
                                   Decline
@@ -441,7 +441,7 @@ export default function NotificationBell() {
                                 e.stopPropagation();
                                 handleMarkOneRead(item.notification_id);
                               }}
-                              className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-[#a8adba] hover:bg-white/[0.1] hover:text-white transition cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-2xs font-semibold text-text-muted hover:bg-white/[0.1] hover:text-white transition cursor-pointer"
                             >
                               <Check className="h-2.5 w-2.5" />
                               Dismiss

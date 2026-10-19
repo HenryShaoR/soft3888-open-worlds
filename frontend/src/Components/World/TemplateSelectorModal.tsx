@@ -34,7 +34,7 @@ export function TemplateSelectorModal({
       onClose={onClose}
       title={
         <div className="flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-[#8d74ff]" />
+          <BookOpen className="h-5 w-5 text-brand-primary" />
           <span>World Lore Starter Templates</span>
         </div>
       }
@@ -45,7 +45,7 @@ export function TemplateSelectorModal({
       <div className="space-y-4">
         {/* Template Choice Cards */}
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-[#aaa7b8] mb-2">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
             1. Select Template Framework
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -57,7 +57,7 @@ export function TemplateSelectorModal({
                   onClick={() => setSelectedTemplate(tmpl)}
                   className={`flex flex-col justify-between rounded-xl border p-3.5 transition-all duration-200 cursor-pointer select-none ${
                     isSelected
-                      ? "border-[#8d74ff] bg-[#8d74ff]/15 ring-2 ring-[#8d74ff]/40 shadow-[0_4px_16px_rgba(141,116,255,0.25)]"
+                      ? "border-brand-primary bg-brand-primary/15 ring-2 ring-brand-primary/40 shadow-brand-glow/20"
                       : "border-white/[0.08] bg-white/[0.03] hover:border-white/[0.18] hover:bg-white/[0.06]"
                   }`}
                 >
@@ -70,11 +70,11 @@ export function TemplateSelectorModal({
                         <h4 className="truncate text-xs font-bold text-white">
                           {tmpl.name}
                         </h4>
-                        <span className="text-[10px] font-medium text-[#8d74ff] bg-[#8d74ff]/10 px-1.5 py-0.5 rounded">
+                        <span className="text-2xs font-medium text-brand-primary bg-brand-primary/10 px-1.5 py-0.5 rounded">
                           {tmpl.category}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#9b97aa] leading-relaxed line-clamp-2">
+                      <p className="text-xs text-text-muted leading-relaxed line-clamp-2">
                         {tmpl.description}
                       </p>
                     </div>
@@ -87,25 +87,25 @@ export function TemplateSelectorModal({
 
         {/* Live Preview of Selected Template */}
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-[#aaa7b8] mb-2">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
             2. Template Preview
           </label>
-          <div className="max-h-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#090c13] p-4 text-xs">
+          <div className="max-h-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-dark-950 p-4 text-xs">
             <MarkdownEditor value={selectedTemplate.content} readOnly minHeight="120px" />
           </div>
         </div>
 
         {/* Insertion Mode Choice */}
         <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5">
-          <label className="block text-xs font-semibold uppercase tracking-wider text-[#aaa7b8] mb-2">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">
             3. Insertion Option
           </label>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <label
               className={`flex items-center gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-all ${
                 insertMode === "replace"
-                  ? "border-[#8d74ff] bg-[#8d74ff]/10 text-white font-semibold"
-                  : "border-white/[0.06] text-[#8d91a0] hover:bg-white/[0.03]"
+                  ? "border-brand-primary bg-brand-primary/10 text-white font-semibold"
+                  : "border-white/[0.06] text-text-muted hover:bg-white/[0.03]"
               }`}
             >
               <input
@@ -114,7 +114,7 @@ export function TemplateSelectorModal({
                 value="replace"
                 checked={insertMode === "replace"}
                 onChange={() => setInsertMode("replace")}
-                className="accent-[#8d74ff]"
+                className="accent-brand-primary"
               />
               <span>Replace entire text</span>
             </label>
@@ -122,8 +122,8 @@ export function TemplateSelectorModal({
             <label
               className={`flex items-center gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-all ${
                 insertMode === "append"
-                  ? "border-[#8d74ff] bg-[#8d74ff]/10 text-white font-semibold"
-                  : "border-white/[0.06] text-[#8d91a0] hover:bg-white/[0.03]"
+                  ? "border-brand-primary bg-brand-primary/10 text-white font-semibold"
+                  : "border-white/[0.06] text-text-muted hover:bg-white/[0.03]"
               }`}
             >
               <input
@@ -132,7 +132,7 @@ export function TemplateSelectorModal({
                 value="append"
                 checked={insertMode === "append"}
                 onChange={() => setInsertMode("append")}
-                className="accent-[#8d74ff]"
+                className="accent-brand-primary"
               />
               <span>Append to existing text</span>
             </label>

@@ -86,9 +86,9 @@ export default function LoginPage() {
   return (
     <AuthLayout
       heading={(
-        <h1 className="max-w-[650px] text-[40px] font-bold leading-[1.04] tracking-[-0.05em] text-[#eef1f8] xl:text-[48px]">
+        <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight text-text-primary xl:text-5xl">
           Create worlds.{" "}
-          <span className="bg-gradient-to-r from-[#9d78ff] via-[#79a8f8] to-[#51d6df] bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-brand-primary via-brand-300 to-cyan-400 bg-clip-text text-transparent">
             Share ideas.
           </span>
           <br />
@@ -101,7 +101,7 @@ export default function LoginPage() {
       footer={
         <>
           New to the archive?{" "}
-          <a href="/register" className="font-medium text-[#bbb3ca] transition hover:text-white">
+          <a href="/register" className="font-medium text-text-muted transition hover:text-white">
             Create an account
           </a>
         </>
@@ -112,7 +112,7 @@ export default function LoginPage() {
         <div>
           <label
             htmlFor="email"
-            className="mb-2 block text-xs font-medium tracking-wide text-[#aaa7b0]"
+            className="mb-2 block text-xs font-medium tracking-wide text-text-muted"
           >
             EMAIL
           </label>
@@ -137,7 +137,7 @@ export default function LoginPage() {
           <div className="mb-2 flex items-center justify-between">
             <label
               htmlFor="password"
-              className="block text-xs font-medium tracking-wide text-[#aaa7b0]"
+              className="block text-xs font-medium tracking-wide text-text-muted"
             >
               PASSWORD
             </label>
@@ -145,9 +145,9 @@ export default function LoginPage() {
             <a
               href="/forgot-password"
               className="
-                        text-xs text-[#918b9e]
+                        text-xs text-text-muted
                         transition
-                        hover:text-[#c5bdd4]
+                        hover:text-text-primary
                       "
             >
               Forgot password?
@@ -189,7 +189,7 @@ export default function LoginPage() {
       <div className="my-7 flex items-center gap-4">
         <div className="h-px flex-1 bg-white/[0.07]" />
 
-        <span className="text-[11px] uppercase tracking-[0.16em] text-[#686671]">
+        <span className="text-xs uppercase tracking-widest text-text-subtle">
           or
         </span>
 
@@ -206,7 +206,7 @@ export default function LoginPage() {
                   border border-white/[0.08]
                   bg-white/[0.035]
                   px-4 py-3.5
-                  text-sm font-medium text-[#c7c3cd]
+                  text-sm font-medium text-text-secondary
                   transition
                   hover:bg-white/[0.07]
                   hover:text-white
@@ -219,7 +219,7 @@ export default function LoginPage() {
         {isLoggingInGuest ?
           <Spinner /> :
           <>
-            <UserRound className="h-[18px] w-[18px] shrink-0" />
+            <UserRound className="h-4.5 w-4.5 shrink-0" />
             Continue as Guest
           </>
         }

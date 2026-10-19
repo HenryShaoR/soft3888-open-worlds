@@ -122,15 +122,15 @@ export function ImagePicker({
           onClick={() => !disabled && fileInputRef.current?.click()}
           className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-200 cursor-pointer ${
             isDragging
-              ? "border-[#8d74ff] bg-[#8d74ff]/15 ring-4 ring-[#8d74ff]/25 scale-[1.01]"
+              ? "border-brand-primary bg-brand-primary/15 ring-4 ring-brand-primary/25 scale-[1.01]"
               : "border-white/[0.14] bg-white/[0.02] hover:border-white/[0.28] hover:bg-white/[0.04]"
           } ${disabled ? "opacity-50 pointer-events-none" : ""}`}
         >
           <div
             className={`flex h-14 w-14 items-center justify-center rounded-2xl border transition-transform duration-300 ${
               isDragging
-                ? "border-[#8d74ff] bg-[#8d74ff]/25 text-[#d8cbff] scale-110"
-                : "border-white/[0.1] bg-white/[0.05] text-[#b6a0ff]"
+                ? "border-brand-primary bg-brand-primary/25 text-brand-200 scale-110"
+                : "border-white/[0.1] bg-white/[0.05] text-brand-300"
             }`}
           >
             <UploadCloud className="h-7 w-7" />
@@ -140,27 +140,27 @@ export function ImagePicker({
             {isDragging ? "Drop your image here" : "Drag and drop your cover image here"}
           </h4>
 
-          <p className="mt-1 text-xs text-[#8c91a0]">
-            or <span className="font-semibold text-[#b6a0ff] underline">click to browse files</span> from your device
+          <p className="mt-1 text-xs text-text-muted">
+            or <span className="font-semibold text-brand-300 underline">click to browse files</span> from your device
           </p>
 
-          <p className="mt-3 text-[11px] text-[#6b6f7d]">
+          <p className="mt-3 text-xs text-text-subtle">
             Supports JPG, PNG, WEBP, GIF • Auto-compressed & sanitized
           </p>
         </div>
       ) : (
         /* Selected Image Preview & File Meta */
-        <div className="relative overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0c0f17] shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+        <div className="relative overflow-hidden rounded-2xl border border-white/[0.12] bg-surface-card shadow-xl">
           <div className="relative h-44 sm:h-52 w-full">
             <img
               src={value}
               alt="Cover Preview"
               className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#090c12] via-black/20 to-black/40" />
+            <div className="absolute inset-0 bg-gradient-to-t from-surface-base via-black/20 to-black/40" />
 
             {/* Top Left Badge */}
-            <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/15 px-3 py-1 text-[11px] font-semibold text-white shadow">
+            <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/15 px-3 py-1 text-xs font-semibold text-white shadow">
               {selectedFile ? (
                 <>
                   <FileCheck className="h-3.5 w-3.5 text-emerald-400" />
@@ -168,7 +168,7 @@ export function ImagePicker({
                 </>
               ) : (
                 <>
-                  <ImageIcon className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                  <ImageIcon className="h-3.5 w-3.5 text-brand-300" />
                   <span>Cover Banner</span>
                 </>
               )}

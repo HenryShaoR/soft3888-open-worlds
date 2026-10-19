@@ -88,20 +88,20 @@ export function CommentItem({
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-sm font-semibold text-white [overflow-wrap:anywhere]">{comment.author.username}</span>
-            <span className="text-xs text-[#8c909f]">
+            <span className="text-xs text-text-muted">
               <time dateTime={comment.created_at} title={new Date(comment.created_at).toLocaleString()}>
                 {formatRelativeTime(comment.created_at)}
               </time>
               <span>
                 {" · "}
-                <strong className="font-bold text-[#cbb8ff]" title="World version when posted">
+                <strong className="font-bold text-brand-300" title="World version when posted">
                   {comment.created_version_name ?? "Version unavailable"}
                 </strong>
               </span>
               {edited && (
                 <span title={`Updated ${new Date(comment.updated_at).toLocaleString()}`}>
                   {" · Edited "}
-                  <strong className="font-bold text-[#cbb8ff]">
+                  <strong className="font-bold text-brand-300">
                     {comment.updated_version_name ?? "Version unavailable"}
                   </strong>
                 </span>
@@ -109,7 +109,7 @@ export function CommentItem({
             </span>
           </div>
           {mode === "edit" ? form : (
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-[#d6d2e6]">
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-text-secondary">
               {comment.content}
             </p>
           )}
@@ -123,7 +123,7 @@ export function CommentItem({
               aria-pressed={comment.liked_by_current_user}
               aria-busy={busy}
               title={userId == null ? "Sign in to like comments" : undefined}
-              className={comment.liked_by_current_user ? "!text-[#cbb8ff]" : ""}
+              className={comment.liked_by_current_user ? "!text-brand-300" : ""}
               leftIcon={<ThumbsUp className="h-4 w-4" fill={comment.liked_by_current_user ? "currentColor" : "none"} />}
               onClick={() => runAction("like")}
             >
@@ -167,7 +167,7 @@ export function CommentItem({
               type="button"
               variant="ghost"
               size="sm"
-              className="!text-[#cbb8ff]"
+              className="!text-brand-300"
               aria-expanded={expanded}
               aria-controls={repliesId}
               leftIcon={expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}

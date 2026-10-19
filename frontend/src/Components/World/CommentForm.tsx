@@ -51,7 +51,7 @@ export function CommentForm({
         onChange={(event) => setContent(event.target.value)}
         disabled={submitting}
         placeholder={mode === "reply" ? "Write a reply..." : "Write a comment..."}
-        className="w-full rounded-xl border border-white/10 bg-[#121622] p-3 text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff] disabled:opacity-50"
+        className="w-full rounded-xl border border-white/10 bg-surface-modal p-3 text-sm text-white placeholder-text-subtle focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary disabled:opacity-50"
       />
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">

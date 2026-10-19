@@ -375,14 +375,14 @@ export function ChatbotButton(props: ChatbotButtonProps) {
 
   return (
     <div
-      className={`fixed right-6 z-40 overflow-hidden border border-white/[0.16] bg-[#11141d] text-[#ececf2] transition-[width,height,bottom,border-radius,box-shadow] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:right-12 ${isOpen
+      className={`fixed right-6 z-40 overflow-hidden border border-white/[0.16] bg-surface-card text-text-primary transition-[width,height,bottom,border-radius,box-shadow] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:right-12 ${isOpen
         ? "bottom-0 h-[min(760px,calc(100dvh-6rem))] w-[min(360px,calc(100vw-3rem))] rounded-t-2xl rounded-b-none shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
-        : "bottom-6 h-14 w-14 rounded-[28px] shadow-[0_8px_28px_rgba(125,56,232,0.4)] sm:bottom-12 sm:h-16 sm:w-16 sm:rounded-[32px]"
+        : "bottom-6 h-14 w-14 rounded-[99px] shadow-[0_8px_28px_rgba(125,56,232,0.4)] sm:bottom-12 sm:h-16 sm:w-16"
         }`}
     >
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 bg-gradient-to-br from-[#7d38e8] to-[#00b4d8] transition-opacity duration-300 motion-reduce:transition-none ${isOpen ? "opacity-0" : "opacity-100"}`}
+        className={`pointer-events-none absolute inset-0 bg-gradient-to-br from-brand-600 to-cyan-500 transition-opacity duration-300 motion-reduce:transition-none ${isOpen ? "opacity-0" : "opacity-100"}`}
       />
       <section
         id={panelId}
@@ -401,14 +401,14 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#8d74ff]/25 bg-[#8d74ff]/10 text-[#b9a8ff]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-brand-primary/25 bg-brand-primary/10 text-brand-300">
               <BotMessageSquare className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 id={`${panelId}-title`} title={activeConversationTitle || "AI assistant"} className="text-xs font-semibold text-white truncate max-w-[130px] sm:max-w-[150px]">
+              <h2 id={`${panelId}-title`} title={activeConversationTitle || "AI assistant"} className="text-xs font-semibold text-white truncate max-w-32 sm:max-w-36">
                 {activeConversationTitle || "AI assistant"}
               </h2>
-              <p className="text-[10px] text-[#9599a6] truncate">
+              <p className="text-2xs text-text-muted truncate">
                 {currentWorldId ? "World Lore Scoped" : "General Assistant"}
               </p>
             </div>
@@ -419,7 +419,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               onClick={handleStartNewChat}
               title="New conversation"
               aria-label="Start new conversation"
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/[0.08] hover:text-white"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -433,8 +433,8 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               title={isHistoryOpen ? "Return to chat" : "Conversation history"}
               aria-label="Conversation history"
               className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${isHistoryOpen
-                ? "bg-[#8d74ff]/25 text-[#c9bdff]"
-                : "text-[#9599a6] hover:bg-white/[0.08] hover:text-white"
+                ? "bg-brand-primary/25 text-brand-200"
+                : "text-text-muted hover:bg-white/[0.08] hover:text-white"
                 }`}
             >
               <History className="h-3.5 w-3.5" aria-hidden="true" />
@@ -447,7 +447,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               }}
               title="All conversations page"
               aria-label="Open all conversations page"
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/[0.08] hover:text-white"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -455,7 +455,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               type="button"
               onClick={closePanel}
               aria-label="Close AI assistant"
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -465,17 +465,17 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         <div ref={historyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
           {isHistoryOpen ? (
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#8e93a0]">
+              <div className="flex items-center justify-between text-xs font-semibold text-text-muted">
                 <span>History ({currentWorldId ? "This World" : "General"})</span>
-                <span className="text-[10px] text-[#c9bdff]">{historyConversations.length} saved</span>
+                <span className="text-2xs text-brand-200">{historyConversations.length} saved</span>
               </div>
               {isLoadingHistory ? (
-                <div className="flex flex-col items-center justify-center py-12 text-[#8e93a0]">
-                  <LoaderCircle className="h-5 w-5 animate-spin text-[#8d74ff]" />
+                <div className="flex flex-col items-center justify-center py-12 text-text-muted">
+                  <LoaderCircle className="h-5 w-5 animate-spin text-brand-primary" />
                   <span className="mt-2 text-xs">Loading history…</span>
                 </div>
               ) : historyConversations.length === 0 ? (
-                <div className="py-12 text-center text-xs text-[#8e93a0]">
+                <div className="py-12 text-center text-xs text-text-muted">
                   No past conversations in this context.
                 </div>
               ) : (
@@ -485,13 +485,13 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       key={c.conversation_id}
                       onClick={() => void handleSelectHistoryConversation(c.conversation_id)}
                       className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-2.5 transition ${c.conversation_id === activeConversationId
-                        ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-white"
-                        : "border-white/[0.06] bg-white/[0.02] text-[#ececf2] hover:border-white/15 hover:bg-white/[0.05]"
+                        ? "border-brand-primary/50 bg-brand-primary/15 text-white"
+                        : "border-white/[0.06] bg-white/[0.02] text-text-primary hover:border-white/15 hover:bg-white/[0.05]"
                         }`}
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-medium leading-snug">{c.title}</p>
-                        <p className="mt-0.5 text-[10px] text-[#8e93a0]">
+                        <p className="mt-0.5 text-2xs text-text-muted">
                           {formatRelativeTime(c.updated_at)} · {c.message_count} msgs
                         </p>
                       </div>
@@ -499,7 +499,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                         type="button"
                         title="Delete conversation"
                         onClick={(e) => void handleDeleteHistoryConversation(c.conversation_id, e)}
-                        className="shrink-0 p-1 text-[#8e93a0] opacity-0 transition group-hover:opacity-100 hover:text-rose-400"
+                        className="shrink-0 p-1 text-text-muted opacity-0 transition group-hover:opacity-100 hover:text-rose-400"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -510,11 +510,11 @@ export function ChatbotButton(props: ChatbotButtonProps) {
             </div>
           ) : messages.length === 0 ? (
             <div className="flex min-h-full flex-col justify-center">
-              <Sparkles className="mb-3 h-6 w-6 text-[#b9a8ff]" aria-hidden="true" />
+              <Sparkles className="mb-3 h-6 w-6 text-brand-300" aria-hidden="true" />
               <h3 className="text-lg font-semibold tracking-tight text-white">
                 How can I help you build your world?
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#9599a6]">
+              <p className="mt-2 text-sm leading-relaxed text-text-muted">
                 Ask a question, develop your lore, or create and update entity relationships.
               </p>
               <div className="mt-5 flex flex-col gap-2">
@@ -526,7 +526,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       setPrompt(suggestion);
                       promptRef.current?.focus();
                     }}
-                    className="cursor-pointer rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-left text-xs leading-relaxed text-[#c9c6d6] transition-colors hover:border-[#8d74ff]/40 hover:bg-[#8d74ff]/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
+                    className="cursor-pointer rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5 text-left text-xs leading-relaxed text-text-secondary transition-colors hover:border-brand-primary/40 hover:bg-brand-primary/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
                   >
                     {suggestion}
                   </Button>
@@ -538,7 +538,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               {messages.map((message) => (
                 <Fragment key={message.id}>
                   <div className={message.role === "user"
-                    ? "ml-6 rounded-2xl rounded-br-md border border-[#8d74ff]/20 bg-[#8d74ff]/10 px-4 py-3"
+                    ? "ml-6 rounded-2xl rounded-br-md border border-brand-primary/20 bg-brand-primary/10 px-4 py-3"
                     : "rounded-2xl rounded-bl-md border border-white/[0.08] bg-white/[0.025] px-4 py-3"}>
                     {message.batchId && message.proposal?.target === "entity" ? (
                       <>
@@ -548,13 +548,13 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                           onClick={() => setExpandedBatchMessages((current) => current.includes(message.id)
                             ? current.filter((id) => id !== message.id)
                             : [...current, message.id])}
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
                         >
                           <span className="min-w-0 truncate">
                             {typeof message.proposal.arguments.name === "string" ? message.proposal.arguments.name : "New entity"}
                           </span>
                           <ChevronDown
-                            className={`h-4 w-4 shrink-0 text-[#b9a8ff] transition-transform ${expandedBatchMessages.includes(message.id) ? "rotate-180" : ""}`}
+                            className={`h-4 w-4 shrink-0 text-brand-300 transition-transform ${expandedBatchMessages.includes(message.id) ? "rotate-180" : ""}`}
                             aria-hidden="true"
                           />
                         </button>
@@ -568,7 +568,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       </>
                     ) : message.role === "assistant" ? (
                       <>
-                        <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">AI assistant</p>
+                        <p className="mb-1.5 text-xs font-semibold text-brand-300">AI assistant</p>
                         <MarkdownEditor
                           content={message.content}
                           className="min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
@@ -577,27 +577,27 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                       </>
                     ) : (
                       <>
-                        <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">You</p>
-                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#ececf2]">{message.content}</p>
+                        <p className="mb-1.5 text-xs font-semibold text-brand-300">You</p>
+                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-text-primary">{message.content}</p>
                       </>
                     )}
                     {message.proposal && (
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
                         {message.proposal.target === "relation" && message.proposal.operation === "update" && (
-                          <p className="w-full text-xs text-[#9599a6]">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
+                          <p className="w-full text-xs text-text-muted">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
                         )}
                         <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
                           data-message-id={message.id}
                           data-mode="accept"
                           onClick={handleApplyClick}
-                          className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
+                          className="rounded-lg bg-brand-primary px-3 py-2 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-40">
                           {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
                         </Button>
                         <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
                           data-message-id={message.id}
                           data-mode="edit"
                           onClick={handleApplyClick}
-                          className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
+                          className="rounded-lg border border-brand-primary/50 px-3 py-2 text-xs font-medium text-brand-200 hover:bg-brand-primary/10 disabled:opacity-40">
                           Edit this change
                         </Button>
                         {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
@@ -612,13 +612,13 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                     const batchIsPending = pendingBatchIds.includes(message.batchId);
                     const messageIsPending = batchMessages.some((item) => pendingMessageIds.includes(item.id));
                     return (
-                      <div className="rounded-2xl rounded-bl-md border border-[#8d74ff]/30 bg-[#8d74ff]/[0.06] px-4 py-3">
+                      <div className="rounded-2xl rounded-bl-md border border-brand-primary/30 bg-brand-primary/10 px-4 py-3">
                         <Button
                           type="button"
                           disabled={allHandled || batchIsPending || messageIsPending || isSubmitting}
                           data-batch-id={message.batchId}
                           onClick={handleAcceptAllClick}
-                          className="w-full rounded-lg bg-[#8d74ff] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#a18cff] disabled:opacity-40"
+                          className="w-full rounded-lg bg-brand-primary px-3 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40"
                         >
                           {batchIsPending ? "Accepting entities…" : "Accept all"}
                         </Button>
@@ -631,7 +631,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
             </div>
           )}
           {isSubmitting && (
-            <div role="status" className="mt-4 flex items-center gap-2 text-xs text-[#b9a8ff]">
+            <div role="status" className="mt-4 flex items-center gap-2 text-xs text-brand-300">
               <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
               Thinking…
             </div>
@@ -644,7 +644,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               {error}
             </p>
           )}
-          <div className="rounded-2xl border border-white/[0.14] bg-[#090c12] p-3 transition-colors focus-within:border-[#8d74ff]/60 focus-within:ring-1 focus-within:ring-[#8d74ff]/20">
+          <div className="rounded-2xl border border-white/[0.14] bg-surface-base p-3 transition-colors focus-within:border-brand-primary/60 focus-within:ring-1 focus-within:ring-brand-primary/20">
             <textarea
               ref={promptRef}
               value={prompt}
@@ -667,10 +667,10 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               aria-describedby={`${panelId}-hint`}
               placeholder="Ask a question or describe a change…"
               rows={2}
-              className="block max-h-40 min-h-14 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 text-[#ececf2] outline-none placeholder:text-[#767b8b] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              className="block max-h-40 min-h-14 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-subtle disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
             />
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span id={`${panelId}-hint`} className="text-[10px] text-[#9599a6]">
+              <span id={`${panelId}-hint`} className="text-2xs text-text-muted">
                 Enter to send · Shift+Enter for a new line
               </span>
               <Button
@@ -678,7 +678,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                 disabled={!prompt.trim() || isSubmitting}
                 aria-label="Send prompt"
                 title="Send prompt"
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#8d74ff] text-white transition-colors hover:bg-[#a18cff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b9a8ff] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090c12] disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-[#656a79]"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand-primary text-white transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-text-subtle"
               >
                 {isSubmitting
                   ? <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -701,7 +701,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         aria-controls={panelId}
         aria-haspopup="dialog"
         onClick={() => setIsOpen(true)}
-        className={`absolute inset-0 flex cursor-pointer items-center justify-center rounded-[inherit] text-white transition-opacity duration-150 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#b9a8ff] motion-reduce:delay-0 motion-reduce:transition-none ${isOpen ? "pointer-events-none opacity-0" : "opacity-100 delay-200"
+        className={`absolute inset-0 flex cursor-pointer items-center justify-center rounded-[inherit] text-white transition-opacity duration-150 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300 motion-reduce:delay-0 motion-reduce:transition-none ${isOpen ? "pointer-events-none opacity-0" : "opacity-100 delay-200"
           }`}
       >
         <BotMessageSquare className="h-7 w-7" aria-hidden="true" />

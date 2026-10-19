@@ -17,8 +17,8 @@ import {
 } from "../utils/worldSearch";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const fieldClass = "rounded-xl border border-white/[0.12] bg-[#111520] px-3.5 py-3 text-sm text-[#ececf2] outline-none placeholder:text-[#73798b] focus:border-[#a78bfa] focus:ring-2 focus:ring-[#8d74ff]/20";
-const actionClass = "inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.15] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a78bfa]";
+const fieldClass = "rounded-xl border border-white/[0.12] bg-surface-card px-3.5 py-3 text-sm text-text-primary outline-none placeholder:text-text-subtle focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20";
+const actionClass = "inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.15] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary";
 
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -45,10 +45,10 @@ export default function SearchPage() {
     applySearch(fields);
   }
   return (
-    <div className="mx-auto max-w-[1500px] px-6 pb-9 pt-6 lg:px-10">
+    <div className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pb-9 pt-6 lg:px-10">
       <form role="search" aria-label="World search" onSubmit={handleSubmit} className="pb-6 border-b border-white/[0.15]">
         <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]">
-          <label className="block text-xs font-medium text-[#c5c3d5]">
+          <label className="block text-xs font-medium text-text-secondary">
             Genre
             <input
               name="genre"
@@ -62,7 +62,7 @@ export default function SearchPage() {
               {CATEGORIES.filter((genre) => genre !== "Custom").map((genre) => <option key={genre} value={genre} />)}
             </datalist>
           </label>
-          <label className="block text-xs font-medium text-[#c5c3d5]">
+          <label className="block text-xs font-medium text-text-secondary">
             Tag or theme
             <input
               name="tag"
@@ -89,11 +89,11 @@ export default function SearchPage() {
             <h2 id="search-results-title" className="break-words text-xl font-bold text-white">
               {criteria.search ? `Results for “${criteria.search}”` : "Explore worlds"}
             </h2>
-            <p role="status" className="mb-4 text-sm text-[#999eaf]">
+            <p role="status" className="mb-4 text-sm text-text-muted">
               {subtitle}
             </p>
           </div>
-          <label className="flex shrink-0 items-center gap-3 whitespace-nowrap text-sm text-[#aaaabd] mb-4">
+          <label className="flex shrink-0 items-center gap-3 whitespace-nowrap text-sm text-text-muted mb-4">
             Sort by
             <select
               value={criteria.sort}
@@ -207,7 +207,7 @@ function SearchResults({ criteria, setSubtitle }: { criteria: SearchCriteria, se
                 onClick={() => navigate(`/worlds/${world.id}`)}
               />
               {matchReason && (
-                <p className="mt-3 break-words px-1 text-xs leading-5 text-[#c4b5fd]">{matchReason}</p>
+                <p className="mt-3 break-words px-1 text-xs leading-5 text-brand-300">{matchReason}</p>
               )}
             </div>
           );
@@ -215,10 +215,10 @@ function SearchResults({ criteria, setSubtitle }: { criteria: SearchCriteria, se
       </div>
       <nav aria-label="Search result pages" className="mt-8 flex flex-wrap items-center justify-center gap-4">
         {criteria.page > 1 && <Link to={pageLink(criteria.page - 1)} className={actionClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Previous page</Link>}
-        <span className="text-sm text-[#aaaabd]">Page {criteria.page}</span>
+        <span className="text-sm text-text-muted">Page {criteria.page}</span>
         {state.hasMore && criteria.page < MAX_SEARCH_PAGE && <Link to={pageLink(criteria.page + 1)} className={actionClass}>Next page <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>}
       </nav>
-      {state.hasMore && criteria.page === MAX_SEARCH_PAGE && <p className="mt-4 text-center text-sm text-[#aaaabd]">Refine your search to explore more specific results.</p>}
+      {state.hasMore && criteria.page === MAX_SEARCH_PAGE && <p className="mt-4 text-center text-sm text-text-muted">Refine your search to explore more specific results.</p>}
     </>
   );
 }
@@ -226,7 +226,7 @@ function SearchResults({ criteria, setSubtitle }: { criteria: SearchCriteria, se
 function SearchLoading() {
   return (
     <div role="status" aria-label="Loading search results">
-      <p className="mb-4 text-sm text-[#999eaf]">Loading worlds…</p>
+      <p className="mb-4 text-sm text-text-muted">Loading worlds…</p>
       <div aria-hidden="true" className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, index) => <WorldCardSkeleton key={index} />)}
       </div>
@@ -241,10 +241,10 @@ function SearchMessage({ title, body, children, isError = false }: {
   isError?: boolean;
 }) {
   return (
-    <div role={isError ? "alert" : "status"} className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.13] bg-[#111520]/70 p-8 text-center">
-      <Search className="h-8 w-8 text-[#b59cff]" aria-hidden="true" />
+    <div role={isError ? "alert" : "status"} className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.13] bg-surface-card/70 p-8 text-center">
+      <Search className="h-8 w-8 text-brand-primary" aria-hidden="true" />
       <h3 className="text-lg font-bold text-white">{title}</h3>
-      <p className="mb-5 mt-2 max-w-lg text-sm leading-6 text-[#aaaabd]">{body}</p>
+      <p className="mb-5 mt-2 max-w-lg text-sm leading-6 text-text-muted">{body}</p>
       {children}
     </div>
   );

@@ -223,19 +223,19 @@ export default function ConversationsPage() {
   };
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-5.5rem)] max-w-8xl flex-col overflow-hidden px-4 pt-4 sm:px-6 lg:px-8">
+    <div className="mx-auto flex h-[calc(100vh-theme(spacing.22))] max-w-8xl flex-col overflow-hidden px-4 pt-4 sm:px-6 lg:px-8">
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
         <div>
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#8d74ff]/25 text-[#c9bdff]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/25 text-brand-300">
               <BotMessageSquare className="h-5 w-5" />
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
                 AI Conversation History
               </h1>
-              <p className="text-xs text-[#8e93a0] sm:text-sm">
+              <p className="text-xs text-text-muted sm:text-sm">
                 Browse and review all past worldbuilding chats and ideas with OpenWorld Assistant.
               </p>
             </div>
@@ -243,37 +243,37 @@ export default function ConversationsPage() {
         </div>
 
         {/* Global Summary Badge */}
-        <div className="flex items-center gap-2 text-xs text-[#8e93a0]">
-          <span className="rounded-full bg-white/[0.06] px-3 py-1 font-medium text-[#c9bdff] ring-1 ring-white/10">
+        <div className="flex items-center gap-2 text-xs text-text-muted">
+          <span className="rounded-full bg-white/[0.06] px-3 py-1 font-medium text-brand-300 ring-1 ring-white/10">
             {conversations.length} conversation{conversations.length === 1 ? "" : "s"}
           </span>
         </div>
       </div>
 
       {/* Master-Detail Container */}
-      <div className="flex flex-1 gap-2 overflow-hidden bg-[#0c1019]/90 shadow-2xl backdrop-blur-xl">
+      <div className="flex flex-1 gap-2 overflow-hidden bg-dark-900/90 shadow-2xl backdrop-blur-xl">
         {/* Left Column: Master Conversation List */}
         <div
-          className={`flex w-full flex-col border-r border-white/[0.08] bg-[#090c12]/60 md:w-90 lg:w-100 ${isMobileDetailOpen ? "hidden md:flex" : "flex"
+          className={`flex w-full flex-col border-r border-white/[0.08] bg-dark-950/60 md:w-90 lg:w-100 ${isMobileDetailOpen ? "hidden md:flex" : "flex"
             }`}
         >
           {/* Search & Filter Controls */}
           <div className="space-y-3 border-b border-white/[0.08] p-4">
             {/* Search Input */}
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8e93a0]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search conversations..."
-                className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-9 pr-8 text-sm text-white placeholder-[#8e93a0] transition focus:border-[#8d74ff] focus:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]"
+                className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 pl-9 pr-8 text-sm text-white placeholder-text-subtle transition focus:border-brand-primary focus:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-brand-primary"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#8e93a0] hover:text-white cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:text-white cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -288,8 +288,8 @@ export default function ConversationsPage() {
                   type="button"
                   onClick={() => setFilterType(tab)}
                   className={`flex-1 rounded-md px-2.5 py-1.5 font-medium transition cursor-pointer ${filterType === tab
-                    ? "bg-[#8d74ff] text-white shadow-sm"
-                    : "text-[#8e93a0] hover:bg-white/[0.05] hover:text-[#ececf2]"
+                    ? "bg-brand-primary text-white shadow-sm"
+                    : "text-text-muted hover:bg-white/[0.05] hover:text-text-primary"
                     }`}
                 >
                   {tab === "all" ? "All Chats" : tab === "general" ? "General" : "World Lore"}
@@ -301,15 +301,15 @@ export default function ConversationsPage() {
           {/* Conversations Scroll Area */}
           <div className="flex-1 overflow-y-auto p-3 space-y-4">
             {isLoadingList ? (
-              <div className="flex flex-col items-center justify-center py-16 text-[#8e93a0]">
-                <LoaderCircle className="h-7 w-7 animate-spin text-[#8d74ff]" />
+              <div className="flex flex-col items-center justify-center py-16 text-text-muted">
+                <LoaderCircle className="h-7 w-7 animate-spin text-brand-primary" />
                 <span className="mt-2 text-xs font-medium">Loading history…</span>
               </div>
             ) : filteredConversations.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center text-[#8e93a0]">
+              <div className="flex flex-col items-center justify-center py-16 text-center text-text-muted">
                 <BotMessageSquare className="h-10 w-10 text-gray-400" />
-                <p className="mt-3 text-sm font-semibold text-[#ececf2]">No conversations found</p>
-                <p className="mt-1 text-xs text-[#8e93a0]">
+                <p className="mt-3 text-sm font-semibold text-text-primary">No conversations found</p>
+                <p className="mt-1 text-xs text-text-muted">
                   {searchTerm
                     ? "Try adjusting your search keywords or filter."
                     : "Start chatting with the assistant to keep history."}
@@ -320,10 +320,10 @@ export default function ConversationsPage() {
                 {/* General Conversations Section */}
                 {generalConversations.length > 0 && filterType !== "worlds" && (
                   <div>
-                    <div className="mb-2 flex items-center gap-1.5 px-2 text-[11px] font-bold uppercase tracking-wider text-[#8e93a0]">
-                      <Compass className="h-3.5 w-3.5 text-[#8d74ff]" />
+                    <div className="mb-2 flex items-center gap-1.5 px-2 text-xs font-bold uppercase tracking-wider text-text-muted">
+                      <Compass className="h-3.5 w-3.5 text-brand-primary" />
                       <span>General Conversations</span>
-                      <span className="ml-auto rounded-full bg-white/[0.06] px-1.5 py-0.2 text-[10px] text-[#c9bdff]">
+                      <span className="ml-auto rounded-full bg-white/[0.06] px-1.5 py-0.5 text-2xs text-brand-300">
                         {generalConversations.length}
                       </span>
                     </div>
@@ -335,13 +335,13 @@ export default function ConversationsPage() {
                             key={conv.conversation_id}
                             onClick={() => handleSelectConversation(conv.conversation_id)}
                             className={`group relative flex cursor-pointer flex-col rounded-xl border p-3 transition ${isSelected
-                              ? "border-[#8d74ff]/50 bg-[#8d74ff]/10 shadow-lg ring-1 ring-[#8d74ff]/30"
+                              ? "border-brand-primary/50 bg-brand-primary/10 shadow-lg ring-1 ring-brand-primary/30"
                               : "border-white/[0.06] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]"
                               }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <h3
-                                className={`text-sm font-semibold leading-snug line-clamp-1 ${isSelected ? "text-white" : "text-[#ececf2] group-hover:text-white"
+                                className={`text-sm font-semibold leading-snug line-clamp-1 ${isSelected ? "text-white" : "text-text-primary group-hover:text-white"
                                   }`}
                               >
                                 {conv.title}
@@ -353,24 +353,24 @@ export default function ConversationsPage() {
                                   e.stopPropagation();
                                   setDeletingId(conv.conversation_id);
                                 }}
-                                className="shrink-0 opacity-0 transition group-hover:opacity-100 hover:text-rose-400 p-0.5 text-[#8e93a0]"
+                                className="shrink-0 opacity-0 transition group-hover:opacity-100 hover:text-rose-400 p-0.5 text-text-muted"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             </div>
 
                             {conv.last_message_preview && (
-                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#8e93a0]">
+                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-text-muted">
                                 {conv.last_message_preview}
                               </p>
                             )}
 
-                            <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#8e93a0]">
+                            <div className="mt-2.5 flex items-center justify-between text-xs text-text-muted">
                               <span className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
                                 {formatRelativeTime(conv.updated_at)}
                               </span>
-                              <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#c9bdff]">
+                              <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-2xs font-medium text-brand-300">
                                 {conv.message_count} msg{conv.message_count === 1 ? "" : "s"}
                               </span>
                             </div>
@@ -386,12 +386,12 @@ export default function ConversationsPage() {
                   <div className="space-y-4">
                     {worldGroups.map((group) => (
                       <div key={group.world_id}>
-                        <div className="mb-2 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wider text-[#8e93a0]">
+                        <div className="mb-2 flex items-center justify-between px-2 text-xs font-bold uppercase tracking-wider text-text-muted">
                           <div className="flex items-center gap-1.5 truncate">
-                            <Globe className="h-3.5 w-3.5 shrink-0 text-[#8d74ff]" />
+                            <Globe className="h-3.5 w-3.5 shrink-0 text-brand-primary" />
                             <span className="truncate">{group.world_title}</span>
                           </div>
-                          <span className="ml-1 shrink-0 rounded-full bg-white/[0.06] px-1.5 py-0.2 text-[10px] text-[#c9bdff]">
+                          <span className="ml-1 shrink-0 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-2xs text-brand-300">
                             {group.items.length}
                           </span>
                         </div>
@@ -403,13 +403,13 @@ export default function ConversationsPage() {
                                 key={conv.conversation_id}
                                 onClick={() => handleSelectConversation(conv.conversation_id)}
                                 className={`group relative flex cursor-pointer flex-col rounded-xl border p-3 transition ${isSelected
-                                  ? "border-[#8d74ff]/50 bg-[#8d74ff]/10 shadow-lg ring-1 ring-[#8d74ff]/30"
+                                  ? "border-brand-primary/50 bg-brand-primary/10 shadow-lg ring-1 ring-brand-primary/30"
                                   : "border-white/[0.06] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]"
                                   }`}
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <h3
-                                    className={`text-sm font-semibold leading-snug line-clamp-1 ${isSelected ? "text-white" : "text-[#ececf2] group-hover:text-white"
+                                    className={`text-sm font-semibold leading-snug line-clamp-1 ${isSelected ? "text-white" : "text-text-primary group-hover:text-white"
                                       }`}
                                   >
                                     {conv.title}
@@ -421,24 +421,24 @@ export default function ConversationsPage() {
                                       e.stopPropagation();
                                       setDeletingId(conv.conversation_id);
                                     }}
-                                    className="shrink-0 opacity-0 transition group-hover:opacity-100 hover:text-rose-400 p-0.5 text-[#8e93a0]"
+                                    className="shrink-0 opacity-0 transition group-hover:opacity-100 hover:text-rose-400 p-0.5 text-text-muted"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 </div>
 
                                 {conv.last_message_preview && (
-                                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#8e93a0]">
+                                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-text-muted">
                                     {conv.last_message_preview}
                                   </p>
                                 )}
 
-                                <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#8e93a0]">
+                                <div className="mt-2.5 flex items-center justify-between text-xs text-text-muted">
                                   <span className="flex items-center gap-1">
                                     <Clock className="h-3 w-3" />
                                     {formatRelativeTime(conv.updated_at)}
                                   </span>
-                                  <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#c9bdff]">
+                                  <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-2xs font-medium text-brand-300">
                                     {conv.message_count} msg{conv.message_count === 1 ? "" : "s"}
                                   </span>
                                 </div>
@@ -457,13 +457,13 @@ export default function ConversationsPage() {
 
         {/* Right Column: View-Only Conversation Transcript */}
         <div
-          className={`flex flex-1 flex-col overflow-hidden bg-[#0a0d15]/50 ${isMobileDetailOpen ? "flex" : "hidden md:flex"
+          className={`flex flex-1 flex-col overflow-hidden bg-dark-900/50 ${isMobileDetailOpen ? "flex" : "hidden md:flex"
             }`}
         >
           {selectedConversation ? (
             <>
               {/* Detail Header Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#090c12]/80 px-6 py-4 backdrop-blur-md">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-dark-950/80 px-6 py-4 backdrop-blur-md">
                 <div className="flex items-center gap-3 min-w-0">
                   {/* Mobile Back Button */}
                   <button
@@ -479,17 +479,17 @@ export default function ConversationsPage() {
                     <h2 className="text-base font-bold text-white truncate sm:text-lg">
                       {selectedConversation.title}
                     </h2>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#8e93a0]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       {selectedConversation.world_id ? (
                         <Link
                           to={`/worlds/${selectedConversation.world_id}`}
-                          className="flex items-center gap-1 rounded bg-[#8d74ff]/15 px-2 py-0.5 text-[11px] font-medium text-[#c9bdff] hover:bg-[#8d74ff]/25"
+                          className="flex items-center gap-1 rounded bg-brand-primary/15 px-2 py-0.5 text-xs font-medium text-brand-300 hover:bg-brand-primary/25"
                         >
                           <Globe className="h-3 w-3" />
                           <span>{selectedConversation.world_title || "World"}</span>
                         </Link>
                       ) : (
-                        <span className="flex items-center gap-1 rounded bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[#ececf2]">
+                        <span className="flex items-center gap-1 rounded bg-white/[0.06] px-2 py-0.5 text-xs font-medium text-text-primary">
                           <Compass className="h-3 w-3" />
                           <span>General Assistant</span>
                         </span>
@@ -509,7 +509,7 @@ export default function ConversationsPage() {
                     variant="outline"
                     title="Delete this conversation"
                     onClick={() => setDeletingId(selectedConversation.conversation_id)}
-                    className="flex items-center gap-1.5 rounded-xl border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-[#8e93a0] hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-400"
+                    className="flex items-center gap-1.5 rounded-xl border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-text-muted hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-400"
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -519,12 +519,12 @@ export default function ConversationsPage() {
               {/* Transcript Scroll Area */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
                 {isLoadingDetail ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-[#8e93a0]">
-                    <LoaderCircle className="h-8 w-8 animate-spin text-[#8d74ff]" />
+                  <div className="flex flex-col items-center justify-center py-20 text-text-muted">
+                    <LoaderCircle className="h-8 w-8 animate-spin text-brand-primary" />
                     <span className="mt-2 text-sm font-medium">Loading conversation transcript…</span>
                   </div>
                 ) : selectedConversation.messages.length === 0 ? (
-                  <div className="py-12 text-center text-sm text-[#8e93a0]">
+                  <div className="py-12 text-center text-sm text-text-muted">
                     No messages recorded in this conversation.
                   </div>
                 ) : (
@@ -535,10 +535,10 @@ export default function ConversationsPage() {
                       return (
                         <div
                           key={message.message_id}
-                          className={`flex gap-3 max-w-[900px] ${isUser ? "ml-auto justify-end" : "mr-auto"}`}
+                          className={`flex gap-3 max-w-4xl ${isUser ? "ml-auto justify-end" : "mr-auto"}`}
                         >
                           {!isUser && (
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#6949ff]/20 text-[#c9bdff]">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary/20 text-brand-300">
                               <BotMessageSquare className="h-4 w-4" />
                             </div>
                           )}
@@ -547,11 +547,11 @@ export default function ConversationsPage() {
                             {/* Bubble Card */}
                             <div
                               className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser
-                                ? "bg-[#7859ff]/90 text-white shadow-md shadow-[#8d74ff]/10 rounded-tr-md"
-                                : "border border-white/10 bg-white/[0.04] text-[#ececf2] shadow-sm backdrop-blur-sm rounded-tl-md"
+                                ? "bg-brand-primary text-white shadow-md shadow-brand-glow/10 rounded-tr-md"
+                                : "border border-white/10 bg-white/[0.04] text-text-primary shadow-sm backdrop-blur-sm rounded-tl-md"
                                 }`}
                             >
-                              <div className="mb-1 flex items-center justify-between gap-3 text-[11px] font-semibold opacity-75">
+                              <div className="mb-1 flex items-center justify-between gap-3 text-xs font-semibold opacity-75">
                                 <span>{isUser ? "You" : "OpenWorld AI"}</span>
                                 <span className="font-normal">{formatRelativeTime(message.created_at)}</span>
                               </div>
@@ -570,8 +570,8 @@ export default function ConversationsPage() {
                               {message.proposal && (
                                 <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#c9bdff]">
-                                      <Sparkles className="h-3.5 w-3.5 text-[#8d74ff]" />
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-300">
+                                      <Sparkles className="h-3.5 w-3.5 text-brand-primary" />
                                       <span>
                                         Proposed: {message.proposal.operation} {message.proposal.target}
                                       </span>
@@ -579,7 +579,7 @@ export default function ConversationsPage() {
 
                                     {message.applied ? (
                                       <span
-                                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${message.applied === "accept"
+                                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold ${message.applied === "accept"
                                           ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
                                           : "bg-purple-500/15 text-purple-300 ring-1 ring-purple-500/30"
                                           }`}
@@ -597,7 +597,7 @@ export default function ConversationsPage() {
                                         )}
                                       </span>
                                     ) : (
-                                      <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#8e93a0]">
+                                      <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-2xs font-medium text-text-muted">
                                         Pending
                                       </span>
                                     )}
@@ -622,7 +622,7 @@ export default function ConversationsPage() {
               </div>
 
               {/* Bottom Message Input Area: Floating Pill to Continue Chat */}
-              <div className="absolute bottom-0 left-0 md:left-95 lg:left-105 right-5 shrink-0 flex items-center justify-center bg-transparent px-4 py-3 sm:py-4">
+              <div className="absolute bottom-0 left-0 md:left-96 lg:left-96 right-5 shrink-0 flex items-center justify-center bg-transparent px-4 py-3 sm:py-4">
                 <button
                   type="button"
                   onClick={() =>
@@ -631,7 +631,7 @@ export default function ConversationsPage() {
                       selectedConversation.conversation_id,
                     )
                   }
-                  className="group flex h-10 w-full items-center justify-center gap-3 rounded-full border border-white/15 bg-black/20 backdrop-blur-sm px-4 shadow-xl shadow-black/50 transition-all duration-200 hover:border-[#8d74ff]/60 hover:bg-[#151a2b]/20 hover:shadow-[#8d74ff]/20 text-xs text-gray-400 hover:text-[#8d74ff] cursor-pointer"
+                  className="group flex h-10 w-full items-center justify-center gap-3 rounded-full border border-white/15 bg-black/20 backdrop-blur-sm px-4 shadow-xl shadow-black/50 transition-all duration-200 hover:border-brand-primary/60 hover:bg-surface-card/20 hover:shadow-brand-glow/20 text-xs text-text-muted hover:text-brand-primary cursor-pointer"
                   aria-label="Continue conversation"
                 >
                   <span>Continue conversation</span>
@@ -640,12 +640,12 @@ export default function ConversationsPage() {
               </div>
             </>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-[#8e93a0]">
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-text-muted">
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/[0.03] ring-1 ring-white/10">
-                <BotMessageSquare className="h-8 w-8 text-gray-400" />
+                <BotMessageSquare className="h-8 w-8 text-text-muted" />
               </div>
               <h3 className="mt-4 text-base font-bold text-white">Select a conversation</h3>
-              <p className="mt-1 max-w-sm text-xs leading-relaxed text-[#8e93a0]">
+              <p className="mt-1 max-w-sm text-xs leading-relaxed text-text-muted">
                 Choose an AI conversation from the list on the left to read its transcript or resume it.
               </p>
             </div>
@@ -656,9 +656,9 @@ export default function ConversationsPage() {
       {/* Delete Confirmation Modal */}
       {deletingId !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0c1019] p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-surface-modal p-6 shadow-2xl">
             <h3 className="text-lg font-bold text-white">Delete conversation?</h3>
-            <p className="mt-2 text-sm text-[#8e93a0]">
+            <p className="mt-2 text-sm text-text-muted">
               This conversation and all its messages will be permanently deleted. This action cannot be undone.
             </p>
             <div className="mt-6 flex justify-end gap-3">

@@ -131,13 +131,13 @@ function RevertFormContent({
         {/* ================================================================= */}
         <div className="lg:col-span-5 flex flex-col gap-4 h-full">
           {/* Target Snapshot Details Card */}
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0c1019] p-4.5 flex-1 flex flex-col min-h-0 shadow-sm">
+          <div className="rounded-2xl border border-white/[0.08] bg-dark-900 p-4.5 flex-1 flex flex-col min-h-0 shadow-sm">
             <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] pb-3 shrink-0">
               <div className="flex items-center gap-2">
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#8d74ff]/20 text-[#8d74ff]">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-primary/20 text-brand-primary">
                   <History className="h-3.5 w-3.5" />
                 </div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#b8b5c8]">
+                <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
                   Target Snapshot
                 </span>
               </div>
@@ -153,18 +153,18 @@ function RevertFormContent({
             </div>
 
             {/* Snapshot Changelog Notes Preview: takes up exactly the height remaining */}
-            <div className="flex-1 min-h-[100px] lg:min-h-0 flex flex-col rounded-xl border border-white/[0.06] bg-[#07090f] p-3 text-xs text-[#c8c5d8] overflow-y-auto leading-relaxed">
+            <div className="flex-1 min-h-24 lg:min-h-0 flex flex-col rounded-xl border border-white/[0.06] bg-dark-950 p-3 text-xs text-text-secondary overflow-y-auto leading-relaxed">
               {targetVersion.notes ? (
                 <MarkdownEditor content={targetVersion.notes} readOnly />
               ) : (
-                <em className="text-[#646878]">No changelog notes recorded for this snapshot.</em>
+                <em className="text-text-subtle">No changelog notes recorded for this snapshot.</em>
               )}
             </div>
 
             {/* Metadata Rows: Date & Author */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#8c90a2] pt-3 shrink-0 border-t border-white/[0.06] mt-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-text-muted pt-3 shrink-0 border-t border-white/[0.06] mt-3">
               <div className="flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-[#8d74ff] shrink-0" />
+                <Calendar className="h-3.5 w-3.5 text-brand-primary shrink-0" />
                 <span>
                   {new Date(targetVersion.edited_at).toLocaleDateString(undefined, {
                     year: "numeric",
@@ -175,7 +175,7 @@ function RevertFormContent({
               </div>
               {targetVersion.edited_by_username && (
                 <div className="flex items-center gap-1.5 truncate">
-                  <User className="h-3.5 w-3.5 text-[#54d8e4] shrink-0" />
+                  <User className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
                   <span className="truncate">@{targetVersion.edited_by_username}</span>
                 </div>
               )}
@@ -192,7 +192,7 @@ function RevertFormContent({
               Reverting creates a <strong>brand new version checkpoint</strong> that restores
               world lore and entity data to this snapshot state.
             </p>
-            <ul className="space-y-1.5 text-[11px] text-amber-300/80 pt-1.5 border-t border-amber-500/20">
+            <ul className="space-y-1.5 text-xs text-amber-300/80 pt-1.5 border-t border-amber-500/20">
               <li className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                 <span>Complete chronological history is retained</span>
@@ -217,10 +217,10 @@ function RevertFormContent({
           <div className="shrink-0">
             <label
               htmlFor={versionNameInputId}
-              className="block text-xs font-semibold uppercase tracking-wider text-[#b8b5c8] mb-1.5 flex items-center justify-between"
+              className="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-1.5 flex items-center justify-between"
             >
               <span>New Version Name</span>
-              <span className="text-[11px] font-normal text-[#8d74ff]">Required</span>
+              <span className="text-xs font-normal text-brand-primary">Required</span>
             </label>
             <input
               id={versionNameInputId}
@@ -230,24 +230,24 @@ function RevertFormContent({
               placeholder={`Revert to ${targetVersion.version_name}`}
               disabled={isSubmitting}
               required
-              className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder-[#5a5f70] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff] transition"
+              className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder-text-subtle focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary transition"
             />
           </div>
 
           {/* New Version Notes Markdown Editor */}
           <div className="flex-1 flex flex-col min-h-0">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#b8b5c8] mb-1 flex items-center gap-1.5 shrink-0">
-              <FileText className="h-3.5 w-3.5 text-[#8d74ff]" />
+            <label className="block text-xs font-semibold uppercase tracking-wider text-text-muted mb-1 flex items-center gap-1.5 shrink-0">
+              <FileText className="h-3.5 w-3.5 text-brand-primary" />
               <span>Version Changelog & Notes</span>
             </label>
-            <p className="text-[11px] text-[#787c8d] mb-2 shrink-0">
+            <p className="text-xs text-text-muted mb-2 shrink-0">
               Document the reason or context for rolling back to this version snapshot.
             </p>
             <MarkdownEditor
               value={notes}
               onChange={(newMd) => setNotes(newMd)}
               placeholder="Describe the context or reason for this rollback..."
-              className="h-full max-h-[400px]"
+              className="h-full max-h-96"
               disabled={isSubmitting}
             />
           </div>
@@ -323,7 +323,7 @@ export function RevertVersionModal({
           </div>
           <div>
             <span className="text-white font-bold text-base">Revert to Historical Version</span>
-            <span className="block text-xs text-[#8e92a4] font-normal">
+            <span className="block text-xs text-text-muted font-normal">
               Restore realm to {targetVersion.version_name} (Snapshot #{versionNumber})
             </span>
           </div>

@@ -94,17 +94,17 @@ function FieldBox({
   const showLockedHint = Boolean(locked && editable && lockedHint);
 
   const boxClass = isOpen
-    ? "border-white/[0.10] bg-white/[0.06] text-[#efedf3] hover:bg-white/[0.08] focus-within:border-[#8d74ff]/45 focus-within:bg-white/[0.09] focus-within:ring-4 focus-within:ring-[#8d74ff]/[0.10]"
-    : "border-white/[0.06] bg-white/[0.025] text-[#c6c4d2]";
+    ? "border-white/[0.10] bg-white/[0.06] text-text-primary hover:bg-white/[0.08] focus-within:border-brand-primary/50 focus-within:bg-white/[0.09] focus-within:ring-4 focus-within:ring-brand-primary/10"
+    : "border-white/[0.06] bg-white/[0.025] text-text-muted";
 
   return (
     <div className="space-y-2">
       <label
         htmlFor={id}
-        className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#8f93a3]"
+        className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted"
       >
         <span>{label}</span>
-        {required && isOpen && <span className="font-bold text-[#ff7b92]">*</span>}
+        {required && isOpen && <span className="font-bold text-rose-400">*</span>}
       </label>
 
       <div
@@ -112,7 +112,7 @@ function FieldBox({
           error ? "border-red-400/45" : ""
         } ${showLockedHint ? "cursor-not-allowed" : ""}`}
       >
-        <span className={isOpen ? "text-[#b6a0ff]" : "text-[#6f7482]"}>{icon}</span>
+        <span className={isOpen ? "text-brand-300" : "text-text-subtle"}>{icon}</span>
 
         {control ?? (
           <input
@@ -126,26 +126,26 @@ function FieldBox({
             onChange={(event) => onChange?.(event.target.value)}
             // A disabled input swallows mouse events in some browsers, so hover
             // has to reach the box itself for the tooltip to trigger.
-            className={`w-full min-w-0 bg-transparent text-base outline-none placeholder:text-[#5f6472] ${
-              isOpen ? "text-[#efedf3]" : "pointer-events-none text-[#d8d6e2]"
+            className={`w-full min-w-0 bg-transparent text-base outline-none placeholder:text-text-subtle ${
+              isOpen ? "text-text-primary" : "pointer-events-none text-text-muted"
             }`}
           />
         )}
 
-        {locked && <Lock className="h-4 w-4 shrink-0 text-[#6f7482]" />}
+        {locked && <Lock className="h-4 w-4 shrink-0 text-text-subtle" />}
 
         {showLockedHint && (
           <div
             role="tooltip"
-            className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg border border-white/[0.12] bg-[#191d29] px-3 py-1.5 text-xs font-medium text-[#d9d6e4] opacity-0 shadow-[0_10px_30px_rgba(0,0,0,0.55)] transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100"
+            className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg border border-white/[0.12] bg-surface-modal px-3 py-1.5 text-xs font-medium text-text-secondary opacity-0 shadow-2xl transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100"
           >
             {lockedHint}
-            <span className="absolute left-1/2 top-full -ml-1 -mt-1 h-2 w-2 rotate-45 border-b border-r border-white/[0.12] bg-[#191d29]" />
+            <span className="absolute left-1/2 top-full -ml-1 -mt-1 h-2 w-2 rotate-45 border-b border-r border-white/[0.12] bg-surface-modal" />
           </div>
         )}
       </div>
 
-      {error && <p className="text-xs font-medium text-[#ff8080]">{error}</p>}
+      {error && <p className="text-xs font-medium text-rose-400">{error}</p>}
     </div>
   );
 }
@@ -285,25 +285,25 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090c12] pb-24 text-[#ececf2]">
+    <div className="min-h-screen bg-surface-base pb-24 text-text-primary">
       {/* Background ambient lighting */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-[12%] top-[10%] h-96 w-96 rounded-full bg-[#8a52ff]/[0.08] blur-[120px]" />
-        <div className="absolute right-[14%] top-[34%] h-[420px] w-[420px] rounded-full bg-[#00b4d8]/[0.06] blur-[140px]" />
+        <div className="absolute left-[12%] top-[10%] h-96 w-96 rounded-full bg-brand-primary/10 blur-3xl" />
+        <div className="absolute right-[14%] top-[34%] h-96 w-96 rounded-full bg-cyan-500/5 blur-3xl" />
       </div>
 
       <div className="relative mx-auto max-w-3xl px-6 pt-10 lg:px-8">
         {/* Identity header */}
         <div className="mb-8 flex items-center justify-between gap-4 border-b border-white/[0.08] pb-8">
           <div className="flex min-w-0 items-center gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#4e89ff]/40 bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-2xl font-black text-white shadow-[0_8px_28px_rgba(59,114,222,0.35)]">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-brand-primary/40 bg-gradient-to-tr from-brand-700 to-brand-500 text-2xl font-black text-white shadow-lg shadow-brand-glow/20">
               {initial}
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                 {user?.username ?? "My Profile"}
               </h1>
-              <p className="mt-1 truncate text-sm text-[#959aa9]">{user?.email}</p>
+              <p className="mt-1 truncate text-sm text-text-muted">{user?.email}</p>
             </div>
           </div>
 
@@ -311,9 +311,9 @@ export default function ProfilePage() {
           {user?.user_id && (
             <Link
               to={`/users/${user.user_id}`}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.10] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:border-[#8d74ff]/50 hover:bg-white/[0.08] hover:text-white"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.10] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-text-secondary transition hover:border-brand-primary/50 hover:bg-white/[0.08] hover:text-white"
             >
-              <Compass className="h-3.5 w-3.5 text-[#b6a0ff]" />
+              <Compass className="h-3.5 w-3.5 text-brand-300" />
               <span className="hidden sm:inline">My creator profile</span>
               <span className="sm:hidden">Profile</span>
             </Link>
@@ -323,7 +323,7 @@ export default function ProfilePage() {
         <form onSubmit={handleSubmit}>
           <Card
             title="Account information"
-            icon={<UserIcon className="h-[18px] w-[18px]" />}
+            icon={<UserIcon className="h-4.5 w-4.5" />}
             action={
               isEditing ? (
                 <>
@@ -346,7 +346,7 @@ export default function ProfilePage() {
                   variant="secondary"
                   size="sm"
                   onClick={startEditing}
-                  leftIcon={<Pencil className="h-3.5 w-3.5 text-[#b6a0ff]" />}
+                  leftIcon={<Pencil className="h-3.5 w-3.5 text-brand-300" />}
                 >
                   Edit
                 </Button>
@@ -357,7 +357,7 @@ export default function ProfilePage() {
               <FieldBox
                 id="username"
                 label="Username"
-                icon={<UserIcon className="h-[18px] w-[18px]" />}
+                icon={<UserIcon className="h-4.5 w-4.5" />}
                 value={shown.username}
                 editable={isEditing}
                 required
@@ -369,7 +369,7 @@ export default function ProfilePage() {
               <FieldBox
                 id="email"
                 label="Email"
-                icon={<AtSign className="h-[18px] w-[18px]" />}
+                icon={<AtSign className="h-4.5 w-4.5" />}
                 value={user?.email ?? ""}
                 locked
                 editable={isEditing}
@@ -380,7 +380,7 @@ export default function ProfilePage() {
               <FieldBox
                 id="firstName"
                 label="First name"
-                icon={<UserIcon className="h-[18px] w-[18px]" />}
+                icon={<UserIcon className="h-4.5 w-4.5" />}
                 value={shown.first_name}
                 editable={isEditing}
                 error={errors.first_name}
@@ -391,7 +391,7 @@ export default function ProfilePage() {
               <FieldBox
                 id="lastName"
                 label="Last name"
-                icon={<UserIcon className="h-[18px] w-[18px]" />}
+                icon={<UserIcon className="h-4.5 w-4.5" />}
                 value={shown.last_name}
                 editable={isEditing}
                 error={errors.last_name}
@@ -402,7 +402,7 @@ export default function ProfilePage() {
               <FieldBox
                 id="dob"
                 label="Date of birth"
-                icon={<CalendarDays className="h-[18px] w-[18px]" />}
+                icon={<CalendarDays className="h-4.5 w-4.5" />}
                 value={shown.dob}
                 editable={isEditing}
                 error={errors.dob}
@@ -420,7 +420,7 @@ export default function ProfilePage() {
               <FieldBox
                 id="phone"
                 label="Phone number"
-                icon={<Phone className="h-[18px] w-[18px]" />}
+                icon={<Phone className="h-4.5 w-4.5" />}
                 value={shown.phone}
                 editable={isEditing}
                 error={errors.phone}

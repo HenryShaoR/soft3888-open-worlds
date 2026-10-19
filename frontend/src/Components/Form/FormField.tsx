@@ -30,21 +30,21 @@ export function FormField({
           {label && (
             <label
               htmlFor={id}
-              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#aaa7b8]"
+              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-secondary"
             >
               <span>{label}</span>
-              {required && <span className="text-[#ff7b92] font-bold">*</span>}
+              {required && <span className="text-rose-400 font-bold">*</span>}
             </label>
           )}
           <div className="flex items-center gap-3 ml-auto">
             {counter && (
               <span
-                className={`text-[11px] font-mono ${
+                className={`text-xs font-mono ${
                   counter.current > counter.max
                     ? "text-red-400 font-bold"
                     : counter.current >= counter.max * 0.9
                     ? "text-amber-400"
-                    : "text-[#717684]"
+                    : "text-text-subtle"
                 }`}
               >
                 {counter.current} / {counter.max}
@@ -58,11 +58,11 @@ export function FormField({
       {children}
 
       {description && !error && (
-        <p className="text-xs text-[#828694] leading-relaxed">{description}</p>
+        <p className="text-xs text-text-muted leading-relaxed">{description}</p>
       )}
 
       {error && (
-        <p className="text-xs font-medium text-[#ff8080] flex items-center gap-1.5 animate-fadeIn">
+        <p className="text-xs font-medium text-red-400 flex items-center gap-1.5 animate-fadeIn">
           <svg
             className="h-3.5 w-3.5 shrink-0"
             fill="currentColor"

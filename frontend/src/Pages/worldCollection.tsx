@@ -199,12 +199,12 @@ export default function WorldCollectionPage({ mode }: { mode: WorldCollectionMod
     : "Worlds you open will appear here for seven days, making it easy to continue exploring.";
 
   return (
-    <div className="mx-auto max-w-[1500px] px-6 lg:px-10">
+    <div className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 lg:px-10">
       <section className="py-9">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-[#f1f1f6]">{isLikedPage ? "Your favourites" : "Pick up where you left off"}</h2>
-            <p className="mt-1 text-xs text-[#858a98]">
+            <h2 className="text-xl font-bold text-text-primary">{isLikedPage ? "Your favourites" : "Pick up where you left off"}</h2>
+            <p className="mt-1 text-xs text-text-muted">
               {isLoading ? "Loading worlds…" : `${filteredWorlds.length} ${filteredWorlds.length === 1 ? "world" : "worlds"} shown`}
             </p>
           </div>
@@ -279,12 +279,12 @@ function CollectionMessage({
   onAction: () => void;
 }) {
   return (
-    <div className="mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8d74ff]/20 bg-[#8d74ff]/10 text-[#b59cff] shadow-[0_0_26px_rgba(141,116,255,0.14)]">
+    <div className="mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-dark-900/60 to-dark-950/80 px-6 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-brand-primary/20 bg-brand-primary/10 text-brand-300 shadow-md shadow-brand-glow/15">
         {icon}
       </div>
       <h3 className="mt-5 text-lg font-bold text-white">{title}</h3>
-      <p className="mt-2 max-w-md text-sm leading-6 text-[#9296a3]">{body}</p>
+      <p className="mt-2 max-w-md text-sm leading-6 text-text-muted">{body}</p>
       <button
         type="button"
         onClick={onAction}

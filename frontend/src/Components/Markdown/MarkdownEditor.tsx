@@ -124,7 +124,7 @@ function ReadOnlyMarkdown({ text, className, contentEditableClassName }: {
           readOnly={true}
           onError={() => setFailed(true)}
           plugins={readOnlyPlugins}
-          contentEditableClassName={`prose prose-invert max-w-none text-sm text-[#dcd8ea] leading-relaxed ${contentEditableClassName}`.trim()}
+          contentEditableClassName={`prose prose-invert max-w-none text-sm text-text-secondary leading-relaxed ${contentEditableClassName}`.trim()}
         />
       )}
     </div>
@@ -152,7 +152,7 @@ function FullscreenButton({
     <button
       type="button"
       onClick={onToggle}
-      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8c90a2] hover:bg-white/[0.08] hover:text-white transition cursor-pointer"
+      className="flex h-7 w-7 items-center justify-center rounded-lg text-text-muted hover:bg-white/[0.08] hover:text-white transition cursor-pointer"
       title={isFullscreen ? "Exit Fullscreen (Esc)" : "Toggle Fullscreen"}
       aria-label="Toggle Fullscreen"
     >
@@ -299,9 +299,9 @@ function EditableMDXEditor({
   const editorElement = (
     <div
       ref={containerRef}
-      className={`dark-theme dark-editor flex flex-col bg-[#0b0e16] transition-all duration-200 ${isFullscreen
+      className={`dark-theme dark-editor flex flex-col bg-dark-900 transition-all duration-200 ${isFullscreen
         ? "fixed inset-0 z-[60] h-screen w-screen rounded-none border-0 overflow-hidden shadow-2xl"
-        : `relative rounded-2xl border border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:ring-2 focus-within:ring-[#8d74ff]/20 ${className}`
+        : `relative rounded-2xl border border-white/[0.1] hover:border-white/[0.18] focus-within:border-brand-primary/60 focus-within:ring-2 focus-within:ring-brand-primary/20 ${className}`
         }`.trim()}
     >
       {/* Editor Content Area */}
@@ -316,25 +316,25 @@ function EditableMDXEditor({
           readOnly={isReadOnly}
           placeholder={placeholder}
           plugins={editablePlugins}
-          contentEditableClassName={`p-5 prose prose-invert max-w-none text-sm leading-relaxed text-[#efedf4] ${isFullscreen ? "max-w-5xl mx-auto p-8 text-base" : ""
+          contentEditableClassName={`p-5 prose prose-invert max-w-none text-sm leading-relaxed text-text-primary ${isFullscreen ? "max-w-5xl mx-auto p-8 text-base" : ""
             } ${contentEditableClassName}`.trim()}
           className="dark-theme"
         />
       </div>
 
       {/* Bottom Status Bar with Metrics & Inspiration Template Action */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] bg-[#090c13] px-4 py-2 text-[11px] text-[#787c8b] shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] bg-dark-950 px-4 py-2 text-xs text-text-muted shrink-0">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5 font-medium">
-            <FileText className="h-3 w-3 text-[#b6a0ff]" />
-            <strong className="text-[#d7d4e5]">{wordCount}</strong> words
+            <FileText className="h-3 w-3 text-brand-300" />
+            <strong className="text-text-secondary">{wordCount}</strong> words
           </span>
           <span className="flex items-center gap-1.5 font-medium">
-            <Hash className="h-3 w-3 text-[#54d8e4]" />
-            <strong className="text-[#d7d4e5]">{charCount}</strong> chars
+            <Hash className="h-3 w-3 text-cyan-400" />
+            <strong className="text-text-secondary">{charCount}</strong> chars
           </span>
           <span className="flex items-center gap-1.5 font-medium hidden sm:flex">
-            <Clock className="h-3 w-3 text-[#f59e0b]" />
+            <Clock className="h-3 w-3 text-amber-400" />
             ~{readTimeMin} min read
           </span>
         </div>
@@ -347,7 +347,7 @@ function EditableMDXEditor({
     <>
       {isFullscreen && (
         <div
-          className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] flex items-center justify-center text-xs text-[#8c90a2] p-6 transition-all"
+          className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] flex items-center justify-center text-xs text-text-muted p-6 transition-all"
           style={{ minHeight }}
         >
           <span>Editor is open in fullscreen mode</span>

@@ -72,10 +72,10 @@ export function TagInput({
         className={`flex flex-wrap items-center gap-2 rounded-xl border bg-white/[0.04] p-2.5 transition-all ${
           inputError
             ? "border-red-500/50 ring-2 ring-red-500/10"
-            : "border-white/[0.1] hover:border-white/[0.18] focus-within:border-[#8d74ff]/60 focus-within:bg-white/[0.06] focus-within:ring-2 focus-within:ring-[#8d74ff]/20"
+            : "border-white/[0.1] hover:border-white/[0.18] focus-within:border-brand-primary/60 focus-within:bg-white/[0.06] focus-within:ring-2 focus-within:ring-brand-primary/20"
         } ${disabled ? "opacity-50 pointer-events-none" : ""}`}
       >
-        <div className="flex items-center text-[#727785] pl-1.5 shrink-0">
+        <div className="flex items-center text-text-subtle pl-1.5 shrink-0">
           <TagIcon className="h-4 w-4" />
         </div>
 
@@ -106,7 +106,7 @@ export function TagInput({
             }}
             placeholder={tags.length === 0 ? placeholder : "Add another..."}
             disabled={disabled}
-            className="min-w-[140px] flex-1 bg-transparent px-2 py-1 text-sm text-[#efedf4] placeholder-[#6e727e] outline-none"
+            className="min-w-36 flex-1 bg-transparent px-2 py-1 text-sm text-text-primary placeholder-text-subtle outline-none"
           />
         )}
       </div>
@@ -118,7 +118,7 @@ export function TagInput({
       {/* Quick Add Preset Tags */}
       {availablePresets.length > 0 && tags.length < maxTags && (
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6c707d] mr-1">
+          <span className="text-xs font-semibold uppercase tracking-wider text-text-subtle mr-1">
             Suggested:
           </span>
           {availablePresets.slice(0, 7).map((preset) => (
@@ -127,9 +127,9 @@ export function TagInput({
               type="button"
               onClick={() => addTag(preset)}
               disabled={disabled}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs font-medium text-[#9a9ead] transition hover:border-[#8d74ff]/40 hover:bg-[#8d74ff]/10 hover:text-[#d3c7ff] cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs font-medium text-text-muted transition hover:border-brand-primary/40 hover:bg-brand-primary/10 hover:text-brand-200 cursor-pointer active:scale-95"
             >
-              <Plus className="h-3 w-3 text-[#797d8b]" />
+              <Plus className="h-3 w-3 text-text-subtle" />
               <span>{preset}</span>
             </button>
           ))}

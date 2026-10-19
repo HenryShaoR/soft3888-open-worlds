@@ -23,6 +23,7 @@ import {
 } from "./entityConstants";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const DEFAULT_RELATION_COLOR = "#8d74ff";
 
 const WIDTH = 900;
 const HEIGHT = 520;
@@ -225,7 +226,7 @@ function EntityHoverCard({
       onMouseLeave={onMouseLeave}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onClick}
-      className="group relative flex h-full flex-col rounded-xl border border-[#8d74ff]/[0.8] bg-gray-900/35 p-3 shadow-2xl blur-xs hover:blur-none hover:backdrop-blur-sm transition-all duration-200 cursor-pointer opacity-100 hover:bg-[#0d111a]/75 hover:border-[#8d74ff]/60 hover:shadow-black/95 hover:scale-[1.01]"
+      className="group relative flex h-full flex-col rounded-xl border border-brand-primary/80 bg-surface-card/60 p-3 shadow-2xl blur-xs hover:blur-none hover:backdrop-blur-sm transition-all duration-200 cursor-pointer opacity-100 hover:bg-surface-card hover:border-brand-primary/60 hover:shadow-black/95 hover:scale-[1.01]"
     >
       {/* Invisible hover bridge area to prevent card from disappearing when cursor traverses the gap */}
       <div className="absolute -inset-5 pointer-events-auto -z-10" />
@@ -257,16 +258,16 @@ function EntityHoverCard({
         <div className="min-w-0 flex-1 pr-1">
           <p className="truncate text-xs font-bold text-white">{entity.name}</p>
           <div className="mt-1 flex items-center gap-1.5">
-            <span className="truncate text-[10px] font-semibold text-[#8f95a6]">
+            <span className="truncate text-2xs font-semibold text-text-muted">
               {entityTypeLabel(entity.entity_type)}
             </span>
-            <span className="text-[10px] text-[#555b6e]">·</span>
-            <span className="text-[10px] text-[#a78bfa] font-bold">{degree} linked</span>
+            <span className="text-2xs text-text-subtle">·</span>
+            <span className="text-2xs text-brand-300 font-bold">{degree} linked</span>
           </div>
         </div>
       </div>
 
-      <p className="mt-2 line-clamp-3 text-[11px] leading-relaxed text-[#9ca3b5]">
+      <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-text-muted">
         {summary || "No description recorded yet."}
       </p>
     </div>
@@ -759,13 +760,13 @@ export function KnowledgeGraph({
       {/* ========================================================================= */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Left Side: Layout Toggle Switch (Graph vs Tree) */}
-        <div className="flex items-center rounded-xl border border-white/10 bg-[#0d1119]/90 p-1 shadow-md backdrop-blur-md">
+        <div className="flex items-center rounded-xl border border-white/10 bg-dark-900/90 p-1 shadow-md backdrop-blur-md">
           <button
             type="button"
             onClick={() => setLayoutMode("graph")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${layoutMode === "graph"
-              ? "bg-[#8d74ff]/25 text-white shadow-sm border border-[#8d74ff]/40"
-              : "text-[#8f95a6] hover:text-white"
+              ? "bg-brand-primary/25 text-white shadow-sm border border-brand-primary/40"
+              : "text-text-muted hover:text-white"
               }`}
           >
             <Network className="h-3.5 w-3.5" />
@@ -775,8 +776,8 @@ export function KnowledgeGraph({
             type="button"
             onClick={() => setLayoutMode("tree")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${layoutMode === "tree"
-              ? "bg-[#8d74ff]/25 text-white shadow-sm border border-[#8d74ff]/40"
-              : "text-[#8f95a6] hover:text-white"
+              ? "bg-brand-primary/25 text-white shadow-sm border border-brand-primary/40"
+              : "text-text-muted hover:text-white"
               }`}
           >
             <GitBranch className="h-3.5 w-3.5" />
@@ -792,19 +793,19 @@ export function KnowledgeGraph({
               type="button"
               onClick={() => setOpenDropdown((cur) => (cur === "entityType" ? null : "entityType"))}
               className={`flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${selectedEntityType
-                ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-[#d7ceff]"
-                : "border-white/10 bg-[#0d1119]/80 text-[#8f95a6] hover:border-white/20 hover:text-white"
+                ? "border-brand-primary/50 bg-brand-primary/15 text-brand-200"
+                : "border-white/10 bg-dark-900/80 text-text-muted hover:border-white/20 hover:text-white"
                 }`}
             >
               <span>
-                <span className="text-[#676d80]">Entity:</span>{" "}
+                <span className="text-text-subtle">Entity:</span>{" "}
                 {selectedEntityType ? entityTypeLabel(selectedEntityType) : "All Types"}
               </span>
               <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
 
             {openDropdown === "entityType" && (
-              <div className="absolute right-0 top-11 z-30 min-w-44 rounded-xl border border-white/10 bg-[#121622] p-1.5 shadow-2xl backdrop-blur-xl">
+              <div className="absolute right-0 top-11 z-30 min-w-44 rounded-xl border border-white/10 bg-surface-modal p-1.5 shadow-2xl backdrop-blur-xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -812,12 +813,12 @@ export function KnowledgeGraph({
                     setOpenDropdown(null);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedEntityType === null
-                    ? "bg-[#8d74ff]/20 text-white font-bold"
-                    : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                    ? "bg-brand-primary/20 text-white font-bold"
+                    : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                     }`}
                 >
                   <span>All Types</span>
-                  {selectedEntityType === null && <Check className="h-3.5 w-3.5 text-[#8d74ff]" />}
+                  {selectedEntityType === null && <Check className="h-3.5 w-3.5 text-brand-primary" />}
                 </button>
                 {availableEntityTypes.map((type) => (
                   <button
@@ -828,12 +829,12 @@ export function KnowledgeGraph({
                       setOpenDropdown(null);
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedEntityType === type
-                      ? "bg-[#8d74ff]/20 text-white font-bold"
-                      : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                    ? "bg-brand-primary/20 text-white font-bold"
+                    : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                       }`}
                   >
                     <span>{entityTypeLabel(type)}</span>
-                    {selectedEntityType === type && <Check className="h-3.5 w-3.5 text-[#8d74ff]" />}
+                    {selectedEntityType === type && <Check className="h-3.5 w-3.5 text-brand-primary" />}
                   </button>
                 ))}
               </div>
@@ -846,19 +847,19 @@ export function KnowledgeGraph({
               type="button"
               onClick={() => setOpenDropdown((cur) => (cur === "relationType" ? null : "relationType"))}
               className={`flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${selectedRelationType
-                ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-[#d7ceff]"
-                : "border-white/10 bg-[#0d1119]/80 text-[#8f95a6] hover:border-white/20 hover:text-white"
+                ? "border-brand-primary/50 bg-brand-primary/15 text-brand-200"
+                : "border-white/10 bg-dark-900/80 text-text-muted hover:border-white/20 hover:text-white"
                 }`}
             >
               <span>
-                <span className="text-[#676d80]">Relation:</span>{" "}
+                <span className="text-text-subtle">Relation:</span>{" "}
                 {selectedRelationType || "All Relations"}
               </span>
               <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
 
             {openDropdown === "relationType" && (
-              <div className="absolute right-0 top-11 z-30 min-w-44 max-h-60 overflow-y-auto rounded-xl border border-white/10 bg-[#121622] p-1.5 shadow-2xl backdrop-blur-xl">
+              <div className="absolute right-0 top-11 z-30 min-w-44 max-h-60 overflow-y-auto rounded-xl border border-white/10 bg-surface-modal p-1.5 shadow-2xl backdrop-blur-xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -866,12 +867,12 @@ export function KnowledgeGraph({
                     setOpenDropdown(null);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedRelationType === null
-                    ? "bg-[#8d74ff]/20 text-white font-bold"
-                    : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                    ? "bg-brand-primary/20 text-white font-bold"
+                    : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                     }`}
                 >
                   <span>All Relations</span>
-                  {selectedRelationType === null && <Check className="h-3.5 w-3.5 text-[#8d74ff]" />}
+                  {selectedRelationType === null && <Check className="h-3.5 w-3.5 text-brand-primary" />}
                 </button>
                 {availableRelationTypes.map((type) => (
                   <button
@@ -882,12 +883,12 @@ export function KnowledgeGraph({
                       setOpenDropdown(null);
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${selectedRelationType === type
-                      ? "bg-[#8d74ff]/20 text-white font-bold"
-                      : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                    ? "bg-brand-primary/20 text-white font-bold"
+                    : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                       }`}
                   >
                     <span className="truncate">{type}</span>
-                    {selectedRelationType === type && <Check className="h-3.5 w-3.5 text-[#8d74ff]" />}
+                    {selectedRelationType === type && <Check className="h-3.5 w-3.5 text-brand-primary" />}
                   </button>
                 ))}
               </div>
@@ -900,17 +901,17 @@ export function KnowledgeGraph({
               <button
                 type="button"
                 onClick={() => setOpenDropdown((cur) => (cur === "treeRoot" ? null : "treeRoot"))}
-                className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-[#0d1119]/80 px-3 text-xs font-semibold text-[#8f95a6] transition hover:border-white/20 hover:text-white"
+                className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-dark-900/80 px-3 text-xs font-semibold text-text-muted transition hover:border-white/20 hover:text-white"
               >
                 <span>
-                  <span className="text-[#676d80]">Tree Root:</span>{" "}
+                  <span className="text-text-subtle">Tree Root:</span>{" "}
                   {treeRootEntity?.name ? (treeRootEntity.name.length > 12 ? `${treeRootEntity.name.slice(0, 11)}…` : treeRootEntity.name) : "Select Entry"}
                 </span>
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
 
               {openDropdown === "treeRoot" && (
-                <div className="absolute right-0 top-11 z-30 min-w-48 max-h-60 overflow-y-auto rounded-xl border border-white/10 bg-[#121622] p-1.5 shadow-2xl backdrop-blur-xl">
+                <div className="absolute right-0 top-11 z-30 min-w-48 max-h-60 overflow-y-auto rounded-xl border border-white/10 bg-surface-modal p-1.5 shadow-2xl backdrop-blur-xl">
                   {activeEntities.map((entity) => (
                     <button
                       key={entity.entity_id}
@@ -920,12 +921,12 @@ export function KnowledgeGraph({
                         setOpenDropdown(null);
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${treeRootEntity?.entity_id === entity.entity_id
-                        ? "bg-[#8d74ff]/20 text-white font-bold"
-                        : "text-[#9fa5b5] hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-brand-primary/20 text-white font-bold"
+                        : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                         }`}
                     >
                       <span className="truncate">{entity.name}</span>
-                      <span className="text-[10px] text-[#676d80]">{degrees.get(entity.entity_id) || 0} links</span>
+                      <span className="text-2xs text-text-subtle">{degrees.get(entity.entity_id) || 0} links</span>
                     </button>
                   ))}
                 </div>
@@ -939,7 +940,7 @@ export function KnowledgeGraph({
               type="button"
               onClick={resetFilters}
               title="Reset filters"
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#0d1119]/80 px-2.5 text-xs text-[#8f95a6] transition hover:border-rose-400/40 hover:bg-rose-400/10 hover:text-rose-200"
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-dark-900/80 px-2.5 text-xs text-text-muted transition hover:border-rose-400/40 hover:bg-rose-400/10 hover:text-rose-200"
             >
               <RotateCcw className="h-3 w-3" />
               Reset
@@ -951,28 +952,28 @@ export function KnowledgeGraph({
       {/* ========================================================================= */}
       {/* GRAPH CANVAS CONTAINER                                                    */}
       {/* ========================================================================= */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0b0f18] to-[#070a10] shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-dark-900 to-dark-950 shadow-xl">
         {/* Loading / Error / Empty States */}
         {isLoading && (
-          <div className="flex h-96 items-center justify-center text-xs text-[#7d8395]">
-            <Sparkles className="mr-2 h-4 w-4 animate-spin text-[#8d74ff]" />
+          <div className="flex h-96 items-center justify-center text-xs text-text-muted">
+            <Sparkles className="mr-2 h-4 w-4 animate-spin text-brand-primary" />
             Charting connection network…
           </div>
         )}
 
         {error && !isLoading && (
-          <div className="m-4 rounded-2xl border border-dashed border-[#ff7b92]/30 bg-[#0c0e17]/80 px-6 py-14 text-center text-xs text-[#ffa8b8]">
+          <div className="m-4 rounded-2xl border border-dashed border-rose-400/30 bg-dark-900/80 px-6 py-14 text-center text-xs text-rose-300">
             {error}
           </div>
         )}
 
         {!isLoading && !error && activeEntities.length === 0 && (
-          <div className="m-4 rounded-2xl border border-dashed border-white/10 bg-[#0c0e17]/80 px-6 py-14 text-center">
-            <Network className="mx-auto h-9 w-9 text-[#626879]" />
-            <p className="mt-3 text-sm font-semibold text-[#a6aaba]">
+          <div className="m-4 rounded-2xl border border-dashed border-white/10 bg-dark-900/80 px-6 py-14 text-center">
+            <Network className="mx-auto h-9 w-9 text-text-subtle" />
+            <p className="mt-3 text-sm font-semibold text-text-secondary">
               {hasActiveFilters ? "No entries match the selected filters" : "No entries to chart yet"}
             </p>
-            <p className="mt-1 text-xs text-[#707687]">
+            <p className="mt-1 text-xs text-text-muted">
               {hasActiveFilters
                 ? "Try resetting filters to see all available connections."
                 : "Add codex entries and connect them to see this realm take shape."}
@@ -981,7 +982,7 @@ export function KnowledgeGraph({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-3 rounded-lg border border-[#8d74ff]/35 bg-[#8d74ff]/15 px-3 py-1.5 text-xs font-bold text-[#c7baff] transition hover:bg-[#8d74ff]/25"
+                className="mt-3 rounded-lg border border-brand-primary/35 bg-brand-primary/15 px-3 py-1.5 text-xs font-bold text-brand-200 transition hover:bg-brand-primary/25"
               >
                 Reset filters
               </button>
@@ -994,8 +995,8 @@ export function KnowledgeGraph({
           <>
             {/* Top Right Legend (Inside Canvas) */}
             {legendTypes.length > 0 && (
-              <div className="pointer-events-none absolute right-3 top-3 z-10 w-[168px] rounded-xl border border-white/[0.09] bg-[#0d1119]/85 p-3 shadow-lg shadow-black/50 backdrop-blur-md">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7d8395]">Entity type</p>
+              <div className="pointer-events-none absolute right-3 top-3 z-10 w-44 rounded-xl border border-white/[0.09] bg-dark-900/85 p-3 shadow-lg shadow-black/50 backdrop-blur-md">
+                <p className="text-2xs font-bold uppercase tracking-[0.14em] text-text-muted">Entity type</p>
                 <ul className="mt-2 space-y-1.5">
                   {legendTypes.map((entityType) => {
                     const visual = entityTypeVisual(entityType);
@@ -1004,7 +1005,7 @@ export function KnowledgeGraph({
                         <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true" className="shrink-0">
                           <EntityGlyph shape={visual.shape} x={7.5} y={7.5} radius={5.6} color={visual.color} strokeWidth={1.5} />
                         </svg>
-                        <span className="truncate text-[11px] font-semibold text-[#d6d9e3]">
+                        <span className="truncate text-xs font-semibold text-text-secondary">
                           {entityTypeLabel(entityType)}
                         </span>
                       </li>
@@ -1016,17 +1017,17 @@ export function KnowledgeGraph({
 
             {/* Top Left Canvas Zoom Controls (in Graph mode) */}
             {layoutMode === "graph" && (
-              <div className="absolute left-3 top-3 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.1] bg-[#0d1119]/85 p-0.5 shadow-md backdrop-blur-md">
+              <div className="absolute left-3 top-3 z-10 flex items-center gap-0.5 rounded-lg border border-white/[0.1] bg-dark-900/85 p-0.5 shadow-md backdrop-blur-md">
                 <button
                   type="button"
                   onClick={() => zoomBy(1 / 1.25)}
                   disabled={view.k <= MIN_ZOOM + 0.001}
                   aria-label="Zoom out"
-                  className="rounded-md p-1.5 text-[#a6aaba] transition hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[#a6aaba]"
+                  className="rounded-md p-1.5 text-text-secondary transition hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="min-w-[38px] text-center text-[11px] font-semibold tabular-nums text-[#8f95a6]">
+                <span className="min-w-10 text-center text-xs font-semibold tabular-nums text-text-muted">
                   {Math.round(view.k * 100)}%
                 </span>
                 <button
@@ -1034,7 +1035,7 @@ export function KnowledgeGraph({
                   onClick={() => zoomBy(1.25)}
                   disabled={view.k >= MAX_ZOOM - 0.001}
                   aria-label="Zoom in"
-                  className="rounded-md p-1.5 text-[#a6aaba] transition hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[#a6aaba]"
+                  className="rounded-md p-1.5 text-text-secondary transition hover:bg-white/[0.07] hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-text-secondary"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -1044,7 +1045,7 @@ export function KnowledgeGraph({
                     <button
                       type="button"
                       onClick={() => setView(IDENTITY)}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold text-[#a6aaba] transition hover:bg-white/[0.07] hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1.5 text-xs font-semibold text-text-secondary transition hover:bg-white/[0.07] hover:text-white"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Reset
@@ -1080,14 +1081,14 @@ export function KnowledgeGraph({
               >
                 <defs>
                   <radialGradient id="kg-glow" cx="50%" cy="50%" r="70%">
-                    <stop offset="0%" stopColor="#8d74ff" stopOpacity="0.09" />
-                    <stop offset="100%" stopColor="#070a10" stopOpacity="0" />
+                    <stop offset="0%" stopColor="var(--color-brand-primary)" stopOpacity="0.09" />
+                    <stop offset="100%" stopColor="var(--color-dark-950)" stopOpacity="0" />
                   </radialGradient>
                   <filter id="world-node-halo" x="-80%" y="-80%" width="260%" height="260%">
                     <feGaussianBlur stdDeviation="7" />
                   </filter>
                   <pattern id="kg-grid" width="46" height="46" patternUnits="userSpaceOnUse">
-                    <path d="M 46 0 L 0 0 0 46" fill="none" stroke="#ffffff" strokeOpacity="0.022" strokeWidth="1" />
+                    <path d="M 46 0 L 0 0 0 46" fill="none" stroke="white" strokeOpacity="0.022" strokeWidth="1" />
                   </pattern>
                   {activeEdges
                     .filter((relation) => relation.directed)
@@ -1102,7 +1103,7 @@ export function KnowledgeGraph({
                         markerHeight="5"
                         orient="auto-start-reverse"
                       >
-                        <path d="M 0 0 L 10 5 L 0 10 z" fill={hexFromRgbInt(relation.color) || "#8d74ff"} />
+                        <path d="M 0 0 L 10 5 L 0 10 z" fill={hexFromRgbInt(relation.color) || DEFAULT_RELATION_COLOR} />
                       </marker>
                     ))}
                 </defs>
@@ -1120,7 +1121,7 @@ export function KnowledgeGraph({
                     const touched =
                       traceId === null || relation.entity_1 === traceId || relation.entity_2 === traceId;
                     const traced = traceId !== null && touched;
-                    const color = hexFromRgbInt(relation.color) || "#8d74ff";
+                    const color = hexFromRgbInt(relation.color) || DEFAULT_RELATION_COLOR;
                     const span = Math.hypot(target.x - source.x, target.y - source.y) || 1;
                     const control = {
                       x: (source.x + target.x) / 2 - (target.y - source.y) * 0.11,
@@ -1158,7 +1159,7 @@ export function KnowledgeGraph({
                               fontSize="9.5"
                               fontWeight={isTracedEdge ? "800" : "600"}
                               opacity={traceId === null ? 0.88 : (touched ? 1 : 0.25)}
-                              stroke="#070a10"
+                              stroke="var(--color-dark-950)"
                               strokeWidth="3.2"
                               paintOrder="stroke"
                               className="select-none pointer-events-none"
@@ -1221,7 +1222,7 @@ export function KnowledgeGraph({
                             cy={node.y}
                             r={node.radius + 11}
                             fill="none"
-                            stroke="#8d74ff"
+                            stroke={DEFAULT_RELATION_COLOR}
                             strokeOpacity="0.65"
                             strokeWidth="1.8"
                             strokeDasharray="4 4"
@@ -1241,7 +1242,7 @@ export function KnowledgeGraph({
                           x={node.x}
                           y={node.y}
                           radius={node.radius + 3}
-                          color="#070a10"
+                          color="var(--color-dark-950)"
                           strokeWidth={4}
                           fillOpacity={0.92}
                         />
@@ -1258,10 +1259,10 @@ export function KnowledgeGraph({
                           x={node.x}
                           y={node.y + node.radius + 15}
                           textAnchor="middle"
-                          fill={isFocus || isHeroFocus ? "#ffffff" : "#c6cad6"}
+                          fill={isFocus || isHeroFocus ? "white" : "var(--color-text-secondary)"}
                           fontSize={Math.max(10, Math.min(13, node.radius * 0.55))}
                           fontWeight="700"
-                          stroke="#070a10"
+                          stroke="var(--color-dark-950)"
                           strokeWidth="3.5"
                           paintOrder="stroke"
                         >
@@ -1272,10 +1273,10 @@ export function KnowledgeGraph({
                             x={node.x}
                             y={node.y + node.radius + 27}
                             textAnchor="middle"
-                            fill="#b8a7ff"
+                            fill="var(--color-brand-light)"
                             fontSize="9"
                             fontWeight="700"
-                            stroke="#070a10"
+                            stroke="var(--color-dark-950)"
                             strokeWidth="2.5"
                             paintOrder="stroke"
                           >
@@ -1338,13 +1339,13 @@ export function KnowledgeGraph({
                 {treeData ? (
                   <svg
                     viewBox={`0 0 900 ${treeData.treeHeight}`}
-                    className="min-w-[800px] w-full"
+                    className="min-w-3xl w-full"
                     role="img"
                     aria-label="Tree view of entity relationships"
                   >
                     <defs>
                       <pattern id="tree-grid" width="46" height="46" patternUnits="userSpaceOnUse">
-                        <path d="M 46 0 L 0 0 0 46" fill="none" stroke="#ffffff" strokeOpacity="0.022" strokeWidth="1" />
+                        <path d="M 46 0 L 0 0 0 46" fill="none" stroke="white" strokeOpacity="0.022" strokeWidth="1" />
                       </pattern>
                       {activeEdges
                         .filter((relation) => relation.directed)
@@ -1359,7 +1360,7 @@ export function KnowledgeGraph({
                             markerHeight="6"
                             orient="auto-start-reverse"
                           >
-                            <path d="M 0 0 L 10 5 L 0 10 z" fill={hexFromRgbInt(relation.color) || "#8d74ff"} />
+                            <path d="M 0 0 L 10 5 L 0 10 z" fill={hexFromRgbInt(relation.color) || DEFAULT_RELATION_COLOR} />
                           </marker>
                         ))}
                     </defs>
@@ -1368,7 +1369,7 @@ export function KnowledgeGraph({
 
                     {/* Connecting Lines */}
                     {treeData.groupLayouts.map((group) => {
-                      const groupColor = hexFromRgbInt(group.relations[0]?.color) || "#8d74ff";
+                      const groupColor = hexFromRgbInt(group.relations[0]?.color) || DEFAULT_RELATION_COLOR;
                       return (
                         <g key={`tree-branches-${group.relationType}`}>
                           <path
@@ -1381,7 +1382,7 @@ export function KnowledgeGraph({
 
                           {group.relations.map((relation, idx) => {
                             const entityY = group.entityPositions[idx];
-                            const color = hexFromRgbInt(relation.color) || "#8d74ff";
+                            const color = hexFromRgbInt(relation.color) || DEFAULT_RELATION_COLOR;
                             return (
                               <path
                                 key={`tree-branch-edge-${relation.relation_id}`}
@@ -1408,7 +1409,7 @@ export function KnowledgeGraph({
                         .find((item) => item.r.entity_1 === relation.entity_2 || item.r.entity_2 === relation.entity_2);
 
                       if (!source || !target || source.y === target.y) return null;
-                      const color = hexFromRgbInt(relation.color) || "#8d74ff";
+                      const color = hexFromRgbInt(relation.color) || DEFAULT_RELATION_COLOR;
                       const curveX = 820;
 
                       return (
@@ -1444,12 +1445,12 @@ export function KnowledgeGraph({
                           width="170"
                           height="64"
                           rx="14"
-                          fill="#121622"
-                          stroke="#8d74ff"
+                          fill="var(--color-surface-card)"
+                          stroke={DEFAULT_RELATION_COLOR}
                           strokeWidth="2"
-                          className="transition hover:fill-[#1a2030]"
+                          className="transition hover:fill-surface-hover"
                         />
-                        <circle cx="62" cy={treeData.rootY} r="16" fill="#8d74ff" fillOpacity="0.22" />
+                        <circle cx="62" cy={treeData.rootY} r="16" fill={DEFAULT_RELATION_COLOR} fillOpacity="0.22" />
                         <svg width="24" height="24" x="50" y={treeData.rootY - 12} viewBox="0 0 24 24">
                           <EntityGlyph
                             shape={entityVisual(treeRootEntity).shape}
@@ -1460,10 +1461,10 @@ export function KnowledgeGraph({
                             strokeWidth={1.8}
                           />
                         </svg>
-                        <text x="90" y={treeData.rootY - 4} fill="#ffffff" fontSize="12" fontWeight="800">
+                        <text x="90" y={treeData.rootY - 4} fill="white" fontSize="12" fontWeight="800">
                           {treeRootEntity.name.length > 12 ? `${treeRootEntity.name.slice(0, 11)}…` : treeRootEntity.name}
                         </text>
-                        <text x="90" y={treeData.rootY + 14} fill="#b8a7ff" fontSize="9.5" fontWeight="600">
+                        <text x="90" y={treeData.rootY + 14} fill="var(--color-brand-light)" fontSize="9.5" fontWeight="600">
                           {focusEntity && treeRootEntity.entity_id === focusEntity.entity_id
                             ? "Current Entry"
                             : `${degrees.get(treeRootEntity.entity_id) || 0} relations`}
@@ -1473,7 +1474,7 @@ export function KnowledgeGraph({
 
                     {/* Relation Type Annotation on Edge (Without a Box) */}
                     {treeData.groupLayouts.map((group) => {
-                      const groupColor = hexFromRgbInt(group.relations[0]?.color) || "#8d74ff";
+                      const groupColor = hexFromRgbInt(group.relations[0]?.color) || DEFAULT_RELATION_COLOR;
                       return (
                         <g key={`tree-category-${group.relationType}`} className="pointer-events-none select-none">
                           <circle cx="320" cy={group.relationY} r="3" fill={groupColor} />
@@ -1483,7 +1484,7 @@ export function KnowledgeGraph({
                             fill={groupColor}
                             fontSize="11"
                             fontWeight="700"
-                            stroke="#070a10"
+                            stroke="var(--color-dark-950)"
                             strokeWidth="3.2"
                             paintOrder="stroke"
                           >
@@ -1507,7 +1508,7 @@ export function KnowledgeGraph({
                         const visual = targetEntity
                           ? entityVisual(targetEntity)
                           : entityTypeVisual(targetType || "entity");
-                        const color = hexFromRgbInt(relation.color) || "#8d74ff";
+                        const color = hexFromRgbInt(relation.color) || DEFAULT_RELATION_COLOR;
 
                         const directionLabel = relation.directed
                           ? relation.entity_1 === rootId
@@ -1534,24 +1535,24 @@ export function KnowledgeGraph({
                               width="220"
                               height="50"
                               rx="12"
-                              fill="#121622"
+                              fill="var(--color-surface-card)"
                               stroke={color}
                               strokeWidth="1.5"
-                              className="transition hover:fill-[#1a2030]"
+                              className="transition hover:fill-surface-hover"
                             />
                             <circle cx="566" cy={y} r="13" fill={color} fillOpacity="0.2" stroke={color} strokeWidth="1" />
                             <svg width="20" height="20" x="556" y={y - 10} viewBox="0 0 20 20">
                               <EntityGlyph shape={visual.shape} x={10} y={10} radius={6.5} color={visual.color} strokeWidth={1.5} />
                             </svg>
-                            <text x="588" y={y - 2} fill="#ffffff" fontSize="11.5" fontWeight="700">
+                            <text x="588" y={y - 2} fill="white" fontSize="11.5" fontWeight="700">
                               {(targetName || `Entity #${targetId}`).length > 15
                                 ? `${(targetName || `Entity #${targetId}`).slice(0, 14)}…`
                                 : targetName || `Entity #${targetId}`}
                             </text>
-                            <text x="588" y={y + 13} fill="#888e9f" fontSize="9">
+                            <text x="588" y={y + 13} fill="var(--color-text-muted)" fontSize="9">
                               {entityTypeLabel(targetType || "entity")} · {directionLabel}
                             </text>
-                            <ArrowRight className="h-3 w-3 text-[#727a8e]" x="734" y={y - 6} />
+                            <ArrowRight className="h-3 w-3 text-text-muted" x="734" y={y - 6} />
                           </g>
                         );
                       }),
@@ -1594,7 +1595,7 @@ export function KnowledgeGraph({
                     })()}
                   </svg>
                 ) : (
-                  <div className="flex h-64 items-center justify-center text-xs text-[#7d8395]">
+                  <div className="flex h-64 items-center justify-center text-xs text-text-muted">
                     Select an entry with connections to view its relational tree.
                   </div>
                 )}
@@ -1602,13 +1603,13 @@ export function KnowledgeGraph({
             )}
 
             {/* Bottom Status Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#090c12]/60 px-4 py-2.5">
-              <p className="text-[11px] text-[#7d8395]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-dark-950/60 px-4 py-2.5">
+              <p className="text-xs text-text-muted">
                 {activeEntities.length} {activeEntities.length === 1 ? "entry" : "entries"} · {activeEdges.length}{" "}
                 {activeEdges.length === 1 ? "connection" : "connections"}
                 {focusEntity ? ` · Centered on ${focusEntity.name}` : ""}
               </p>
-              <p className="text-[11px] text-[#7d8395]">
+              <p className="text-xs text-text-muted">
                 {layoutMode === "graph"
                   ? hoveredNode
                     ? `${hoveredNode.entity.name} · ${entityTypeLabel(hoveredNode.entity.entity_type)} · ${hoveredNode.degree} linked`

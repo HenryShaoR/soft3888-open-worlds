@@ -133,7 +133,7 @@ export function WorldSearchAutocomplete({
   return (
     <div className="relative min-w-0 w-full flex-1">
       <label htmlFor={id} className="sr-only">World name or keyword</label>
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#727783]" aria-hidden="true" />
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
       <input
         id={id}
         type="search"
@@ -169,15 +169,15 @@ export function WorldSearchAutocomplete({
         <button
           type="button"
           onClick={onClear}
-          className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-[#8e93a0] hover:text-white cursor-pointer"
+          className="absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-text-muted hover:text-white cursor-pointer"
           aria-label="Clear search"
         >
           ✕
         </button>
       )}
       {open && (
-        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-[#8d74ff]/40 bg-[#161529] shadow-[0_18px_50px_rgba(0,0,0,0.55)]">
-          <p className="border-b border-white/10 px-4 py-2 text-xs text-[#aaaabd]">Suggested searches</p>
+        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-brand-primary/40 bg-surface-modal shadow-2xl">
+          <p className="border-b border-white/10 px-4 py-2 text-xs text-text-muted">Suggested searches</p>
           <ul ref={listRef} id={listId} role="listbox" aria-label="World and tag suggestions" aria-busy={!current} className="max-h-72 overflow-y-auto overscroll-contain py-1">
             {items.map((suggestion, index) => {
               const Icon = suggestion.kind === "world" ? Globe : Tag;
@@ -192,16 +192,16 @@ export function WorldSearchAutocomplete({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(suggestion)}
                   onMouseMove={() => setSelection({ key: requestKey, index })}
-                  className={`flex cursor-pointer items-center gap-3 px-4 py-3 text-sm text-[#ececf2] ${index === activeIndex ? "bg-[#8651ec]/25" : "hover:bg-white/[0.06]"}`}
+                  className={`flex cursor-pointer items-center gap-3 px-4 py-3 text-sm text-white ${index === activeIndex ? "bg-brand-primary/25" : "hover:bg-white/[0.06]"}`}
                 >
-                  <Icon className="h-4 w-4 shrink-0 text-[#b7a1f1]" aria-hidden="true" />
+                  <Icon className="h-4 w-4 shrink-0 text-brand-300" aria-hidden="true" />
                   <span className="min-w-0 flex-1 break-words">{suggestion.value}</span>
-                  <span className="shrink-0 text-xs text-[#b7adc9]">{suggestion.kind === "world" ? "World" : "Tag"}</span>
+                  <span className="shrink-0 text-xs text-text-muted">{suggestion.kind === "world" ? "World" : "Tag"}</span>
                 </li>
               );
             })}
           </ul>
-          <p role="status" className={items.length ? "sr-only" : "px-4 pb-3 text-xs leading-5 text-[#c5c3d5]"}>{statusText}</p>
+          <p role="status" className={items.length ? "sr-only" : "px-4 pb-3 text-xs leading-5 text-text-secondary"}>{statusText}</p>
         </div>
       )}
     </div>

@@ -57,7 +57,7 @@ export default function PasswordField({
           aria-controls={id}
           aria-pressed={showPassword}
           onClick={() => setShowPassword((visible) => !visible)}
-          className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf] cursor-pointer"
+          className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-text-muted transition hover:text-text-primary cursor-pointer"
         >
           {showPassword ? "Hide" : "Show"}
         </button>
