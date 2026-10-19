@@ -1,12 +1,13 @@
 """Unit tests for AI chatbot conversation history endpoints and helpers."""
 
+import importlib.util
 import json
 import os
 import sys
 import unittest
 from datetime import datetime, timezone
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from unittest.mock import patch
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -16,10 +17,32 @@ if TESTS_DIR not in sys.path:
     sys.path.insert(0, TESTS_DIR)
 from util import auth_dependency_fakes
 
+
+def load_test_module(name, path, package=None):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    if package:
+        module.__package__ = package
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# Endpoint decorators retain the session module they were loaded with. Use
+# private module instances so another suite's cached imports cannot select a
+# different session module from the one patched in setUp.
+BACKEND_DIR = Path(TESTS_DIR).parent
 with auth_dependency_fakes():
-    from ai import conversation_routes, routes
-    from ai.conversation_routes import generate_title, save_chat_turn
-    from utils import session
+    session = load_test_module("ai_conversations_test_session", BACKEND_DIR / "utils/session.py")
+    with patch.dict(sys.modules, {"utils.session": session}):
+        conversation_routes = load_test_module(
+            "ai_conversations_test_routes", BACKEND_DIR / "ai/conversation_routes.py", package="ai",
+        )
+        with patch.dict(sys.modules, {"ai.conversation_routes": conversation_routes}):
+            routes = load_test_module("ai_conversations_test_chat", BACKEND_DIR / "ai/routes.py", package="ai")
+
+generate_title = conversation_routes.generate_title
+save_chat_turn = conversation_routes.save_chat_turn
 
 
 def make_request(method="GET", path="/ai/conversations", payload=None, cookie=True, user_id=42, is_guest=False):
@@ -166,6 +189,15 @@ class TestAIConversations(unittest.IsolatedAsyncioTestCase):
         req_guest = make_request(user_id=10, is_guest=True)
         res_guest = await conversation_routes.list_conversations(req_guest)
         self.assertEqual(res_guest.status_code, 401)
+
+    async def test_invalid_session_cookie_is_rejected_before_database_access(self):
+        self.get_session.return_value = None
+        with patch.object(conversation_routes.database, "get_db") as get_db:
+            res = await conversation_routes.list_conversations(make_request())
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(json.loads(res.body), {"error": "Invalid Access Token"})
+        self.get_session.assert_called_once_with("test-session")
+        get_db.assert_not_called()
 
     async def test_list_conversations_success(self):
         now = datetime.now(timezone.utc)
