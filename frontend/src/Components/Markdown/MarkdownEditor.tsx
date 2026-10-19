@@ -74,6 +74,30 @@ export function MarkdownEditor({
   const text = value ?? markdown ?? content ?? "";
   const isReadOnly = readOnly || disabled;
 
+  if (readOnly) {
+    if (!text.trim()) return null;
+    return <ReadOnlyMarkdown key={text} text={text} className={className} contentEditableClassName={contentEditableClassName} />;
+  }
+
+  return (
+    <EditableMDXEditor
+      text={text}
+      onChange={onChange}
+      placeholder={placeholder}
+      minHeight={minHeight}
+      isReadOnly={isReadOnly}
+      className={className}
+      contentEditableClassName={contentEditableClassName}
+    />
+  );
+}
+
+function ReadOnlyMarkdown({ text, className, contentEditableClassName }: {
+  text: string;
+  className: string;
+  contentEditableClassName: string;
+}) {
+  const [failed, setFailed] = useState(false);
   // ReadOnly plugins: lightweight, non-interactive rendering
   const readOnlyPlugins = useMemo(
     () => [
@@ -90,35 +114,20 @@ export function MarkdownEditor({
     []
   );
 
-  // If pure readonly mode requested (e.g. replacing MarkdownPreview)
-  if (readOnly) {
-    if (!text.trim()) {
-      return null;
-    }
-
-    return (
-      <div className={`mdxeditor-readOnly dark-theme ${className}`.trim()}>
+  return (
+    <div className={`mdxeditor-readOnly dark-theme ${className}`.trim()}>
+      {failed ? (
+        <div className={`whitespace-pre-wrap break-words text-sm text-[#dcd8ea] ${contentEditableClassName}`.trim()}>{text}</div>
+      ) : (
         <MDXEditor
-          key={text}
           markdown={text}
           readOnly={true}
+          onError={() => setFailed(true)}
           plugins={readOnlyPlugins}
           contentEditableClassName={`prose prose-invert max-w-none text-sm text-text-secondary leading-relaxed ${contentEditableClassName}`.trim()}
         />
-      </div>
-    );
-  }
-
-  return (
-    <EditableMDXEditor
-      text={text}
-      onChange={onChange}
-      placeholder={placeholder}
-      minHeight={minHeight}
-      isReadOnly={isReadOnly}
-      className={className}
-      contentEditableClassName={contentEditableClassName}
-    />
+      )}
+    </div>
   );
 }
 

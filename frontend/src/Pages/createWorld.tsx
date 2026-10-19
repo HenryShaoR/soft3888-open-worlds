@@ -84,7 +84,7 @@ export default function CreateWorldPage() {
     setTags(document.tags);
     setDescription(document.description);
   }, []);
-  useAIEditor("world", aiDocument, applyAIDocument, !isLoadingWorld);
+  useAIEditor("world", aiDocument, applyAIDocument, !isLoadingWorld, undefined, undefined, undefined, originalWorld?.version_context);
   const [isPrivate, setIsPrivate] = useState(false);
   const [newVersionName, setNewVersionName] = useState("");
   const [versionNotes, setVersionNotes] = useState("");

@@ -6,6 +6,7 @@ import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type 
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
 import { useToast } from "../../Context/Toast";
 import Button from "./Button.tsx";
+import type { VersionContext } from "../../utils/versioning";
 
 const AI_REQUEST_TIMEOUT_MS = 60000;
 const AI_TIMEOUT_MESSAGE = `AI did not respond within ${AI_REQUEST_TIMEOUT_MS / 1000} seconds. Edit your prompt and try again.`;
@@ -18,6 +19,7 @@ const SUGGESTED_PROMPTS = [
 
 export interface ChatbotButtonProps {
   context?: AIContext;
+  versionContext?: VersionContext | null;
   handlers?: Partial<Record<AITarget | "relation", (proposal: AIProposal, mode: ApplyMode) => void | Promise<void>>>;
   onApply?: (proposal: AIProposal, mode: ApplyMode) => void | Promise<void>;
 }
@@ -388,7 +390,6 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         inert={!isOpen}
         aria-hidden={!isOpen}
         aria-labelledby={`${panelId}-title`}
-        aria-describedby={`${panelId}-availability`}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing) {
             event.stopPropagation();
@@ -663,7 +664,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                 }
               }}
               aria-label="Prompt for AI assistant"
-              aria-describedby={`${panelId}-hint ${panelId}-availability`}
+              aria-describedby={`${panelId}-hint`}
               placeholder="Ask a question or describe a change…"
               rows={2}
               className="block max-h-40 min-h-14 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-subtle disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
@@ -685,9 +686,6 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               </Button>
             </div>
           </div>
-          <p id={`${panelId}-availability`} className="mt-2.5 text-center text-xs text-text-muted">
-            Accept creates new worlds and entities immediately, and saves relationship changes. Other updates apply to drafts; Edit opens the form.
-          </p>
         </form>
       </section>
 

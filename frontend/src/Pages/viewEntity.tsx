@@ -198,6 +198,7 @@ function EntityDetails() {
   useEffect(() => {
     if (!world || !entity || isLoading || String(world.world_id) !== worldId) return;
     configureChatbot({
+      versionContext: entityContext,
       context: {
         world: {
           id: String(world.world_id), title: world.name, genre: world.genre,
@@ -218,7 +219,7 @@ function EntityDetails() {
       }
     });
     return () => configureChatbot(null);
-  }, [configureChatbot, world, worldId, entity, isLoading, choicesFor, relationsFor, requestKey, relationsError, relationEntities, relations]);
+  }, [configureChatbot, world, worldId, entity, entityContext, isLoading, choicesFor, relationsFor, requestKey, relationsError, relationEntities, relations]);
 
   useEffect(() => {
     if (!worldId) return;

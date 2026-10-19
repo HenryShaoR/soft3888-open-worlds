@@ -381,7 +381,7 @@ export default function ViewWorldPage() {
   const configureChatbot = useContext(ChatbotContext);
   useEffect(() => {
     if (!world || String(world.world_id) !== worldId) return;
-    configureChatbot({ context: { world: {
+    configureChatbot({ versionContext: world.version_context, context: { world: {
       id: String(world.world_id), title: world.name, genre: world.genre,
       tags: world.tags ?? [], description: world.description ?? "",
     }, ...(entityChoicesFor === `${worldId}/${versionQuery ?? ""}/${refreshTrigger}` && !isLoadingEntities && !entitiesError ? { relation: {
