@@ -9,6 +9,7 @@ from typing import ClassVar, Generic, TypeVar
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from ..exceptions import AIError
+from ..markdown import normalize_generated_arguments
 from ..schemas import AIContext, FunctionCall, PatchFields
 
 Arguments = TypeVar("Arguments", bound=BaseModel)
@@ -38,7 +39,7 @@ class AITool(ABC, Generic[Arguments]):
             raise AIError(422, "Invalid document context. Refresh the editor and try again.") from None
         self.check_context(current)
         try:
-            draft = self.arguments_model.model_validate(arguments)
+            draft = self.arguments_model.model_validate(normalize_generated_arguments(arguments))
         except ValidationError as error:
             # Log exact generated arguments and field-level rejection details
             # to the backend stdout; keep the client-facing error concise.

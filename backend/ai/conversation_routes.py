@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from database import database
 from utils.logger import log_endpoint
 from utils.session import require_session
+from .markdown import normalize_ai_markdown, normalize_ai_proposal
 
 
 router = APIRouter(prefix="/conversations", tags=["AI Conversations"])
@@ -225,8 +226,8 @@ async def get_conversation(request: Request, conversation_id: int):
             "message_id": msg["message_id"],
             "conversation_id": msg["conversation_id"],
             "role": msg["role"],
-            "content": msg["content"],
-            "proposal": msg["proposal"],
+            "content": normalize_ai_markdown(msg["content"]) if msg["role"] == "assistant" else msg["content"],
+            "proposal": normalize_ai_proposal(msg["proposal"]) if msg["role"] == "assistant" and msg["proposal"] else msg["proposal"],
             "batch_id": msg["batch_id"],
             "applied": msg["applied"],
             "created_at": msg["created_at"].isoformat() if hasattr(msg["created_at"], "isoformat") else str(msg["created_at"]),

@@ -231,7 +231,7 @@ class TestAIConversations(unittest.IsolatedAsyncioTestCase):
                 "message_id": 11,
                 "conversation_id": 1,
                 "role": "user",
-                "content": "Hi bot",
+                "content": r"User literal \n stays unchanged",
                 "proposal": None,
                 "batch_id": None,
                 "applied": None,
@@ -241,8 +241,12 @@ class TestAIConversations(unittest.IsolatedAsyncioTestCase):
                 "message_id": 12,
                 "conversation_id": 1,
                 "role": "assistant",
-                "content": "Hello human",
-                "proposal": None,
+                "content": r"## History\\n\\nHello human",
+                "proposal": {
+                    "content": r"## History\\n\\nHello human",
+                    "arguments": {"description": r"## History\\n\\nHello human"},
+                    "base": {"description": r"Original literal \n"},
+                },
                 "batch_id": None,
                 "applied": None,
                 "created_at": now,
@@ -258,6 +262,12 @@ class TestAIConversations(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(res["conversation"]["messages"]), 2)
             self.assertEqual(res["conversation"]["messages"][0]["role"], "user")
             self.assertEqual(res["conversation"]["messages"][1]["role"], "assistant")
+            messages = res["conversation"]["messages"]
+            self.assertEqual(messages[0]["content"], msg_rows[0]["content"])
+            self.assertEqual(messages[1]["content"], "## History\n\nHello human")
+            self.assertEqual(messages[1]["proposal"]["arguments"]["description"], messages[1]["content"])
+            self.assertEqual(messages[1]["proposal"]["base"], msg_rows[1]["proposal"]["base"])
+            self.assertEqual(msg_rows[1]["content"], r"## History\\n\\nHello human")
 
     async def test_delete_conversation_success(self):
         cursor = FakeCursor(fetchone_results=[{"conversation_id": 5}])
