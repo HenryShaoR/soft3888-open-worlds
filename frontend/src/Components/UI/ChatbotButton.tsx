@@ -390,7 +390,6 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         inert={!isOpen}
         aria-hidden={!isOpen}
         aria-labelledby={`${panelId}-title`}
-        aria-describedby={`${panelId}-availability`}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing) {
             event.stopPropagation();
@@ -665,7 +664,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                 }
               }}
               aria-label="Prompt for AI assistant"
-              aria-describedby={`${panelId}-hint ${panelId}-availability`}
+              aria-describedby={`${panelId}-hint`}
               placeholder="Ask a question or describe a change…"
               rows={2}
               className="block max-h-40 min-h-14 w-full resize-none overflow-y-auto bg-transparent px-1 py-1 text-base leading-6 text-[#ececf2] outline-none placeholder:text-[#767b8b] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
@@ -687,9 +686,6 @@ export function ChatbotButton(props: ChatbotButtonProps) {
               </Button>
             </div>
           </div>
-          <p id={`${panelId}-availability`} className="mt-2.5 text-center text-[11px] text-[#9599a6]">
-            Accept creates new worlds and entities immediately, and saves relationship changes. Other updates apply to drafts; Edit opens the form.
-          </p>
         </form>
       </section>
 
