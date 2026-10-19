@@ -8,6 +8,7 @@ from typing import Annotated
 from pydantic import Field, TypeAdapter, ValidationError
 
 from .exceptions import AIError
+from .markdown import normalize_ai_markdown
 from .schemas import AIContext, FunctionCall
 from .tools.base import AITool
 
@@ -99,4 +100,4 @@ class ChatAIProvider(AIProvider):
                 result = self.dispatch_function(call, context)
                 proposals.extend(result if isinstance(result, list) else [result])
             return {"response": "", "proposals": proposals}
-        return {"response": result.text, "proposals": []}
+        return {"response": normalize_ai_markdown(result.text), "proposals": []}

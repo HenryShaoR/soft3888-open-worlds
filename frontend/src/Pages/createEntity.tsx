@@ -197,7 +197,7 @@ export default function CreateEntityPage() {
       .map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })),
     relations,
   }) : undefined, [worldId, entityId, choicesLoadedFor, isLoadingEntity, availableEntities, relations]);
-  useAIEditor("entity", aiDocument, applyAIDocument, Boolean(world?.can_edit) && !isLoadingEntity && !isSaving, aiWorld, aiRelations, setRelations);
+  useAIEditor("entity", aiDocument, applyAIDocument, Boolean(world?.can_edit) && !isLoadingEntity && !isSaving, aiWorld, aiRelations, setRelations, world?.version_context);
 
   const typeOptions = useMemo(() => [...ENTITY_TYPES, ...worldTypes] as string[], [worldTypes]);
 

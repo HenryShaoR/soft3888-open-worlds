@@ -10,6 +10,7 @@ import { parseSearchParams } from "../../utils/worldSearch";
 import { UserAvatar } from "../UI/UserAvatar";
 import Logo from "../../assets/react.svg";
 import { apiMutate } from "../../utils/apiCache";
+import { createAIWriteSession } from "../../utils/aiWriteSession";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -47,6 +48,7 @@ export default function MainLayout({
   onCreateWorld,
 }: MainLayoutProps) {
   const location = useLocation();
+  const aiWrites = useMemo(() => ({ routeKey: location.key, save: createAIWriteSession() }), [location.key]);
   const [chatbot, setChatbot] = useState<{
     routeKey: string;
     configuration: ChatbotButtonProps;
@@ -121,7 +123,7 @@ export default function MainLayout({
             ...(args.directed !== undefined ? { directed: args.directed } : {}),
             ...(args.color !== undefined ? { color: Number.parseInt(args.color.replace(/^#/, ""), 16) } : {}),
           };
-      const response = await apiMutate(url, {
+      const response = await aiWrites.save(url, chatbotProps.versionContext, {
         method: isCreate ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -163,12 +165,15 @@ export default function MainLayout({
           };
       const url = isWorld ? `${API_URL}/worlds/new` : worldId ? `${API_URL}/worlds/${worldId}/entities` : null;
       if (!url) throw new Error("Create or open a world before accepting a new entity.");
-      const response = await apiMutate(url, {
+      const request: RequestInit = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify(payload),
-      });
+      };
+      const response = isWorld
+        ? await apiMutate(url, request)
+        : await aiWrites.save(url, chatbotProps.versionContext, request);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || data?.detail || `Could not create ${isWorld ? "world" : "entity"}.`);
       if (!isWorld && worldId) notifyWorldContentChanged(worldId);
@@ -256,7 +261,7 @@ export default function MainLayout({
 
   // A creator's own page is where their worlds live now, and a guest has no
   // such page, so they get the same nudge the create button gives.
-  const handleMyWorlds = () => {
+  const handleNavRequiresAuth = (label: string) => {
     if (!isAuthenticatedUser) {
       showToast("You are not logged in", "warning", 6000, {
         label: "Login",
@@ -266,8 +271,14 @@ export default function MainLayout({
     }
 
     setIsMobileMenuOpen(false);
-    navigate(`/users/${user?.userId}`);
+    if (label === "AI History") {
+      navigate("/conversations");
+    } else {
+      navigate(`/users/${user?.userId}`);
+    }
   };
+
+  const handleMyWorlds = () => handleNavRequiresAuth("My Worlds");
 
   const handleCreateWorld = () => {
     if (!isAuthenticatedUser) {
@@ -297,6 +308,7 @@ export default function MainLayout({
     { label: "My Worlds", to: isAuthenticatedUser ? `/users/${user?.userId}` : null },
     { label: "Liked", to: "/worlds/liked" },
     { label: "Recent", to: "/worlds/recent" },
+    { label: "AI History", to: isAuthenticatedUser ? "/conversations" : null },
   ];
 
   const navLinkClass = (isActive: boolean) =>
@@ -339,7 +351,7 @@ export default function MainLayout({
                   <button
                     key={item.label}
                     type="button"
-                    onClick={handleMyWorlds}
+                    onClick={() => handleNavRequiresAuth(item.label)}
                     className={`cursor-pointer ${navLinkClass(false)}`}
                   >
                     {item.label}
@@ -521,7 +533,7 @@ export default function MainLayout({
                   <button
                     key={item.label}
                     type="button"
-                    onClick={handleMyWorlds}
+                    onClick={() => handleNavRequiresAuth(item.label)}
                     className={`cursor-pointer text-left ${mobileNavLinkClass(false)}`}
                   >
                     {item.label}
