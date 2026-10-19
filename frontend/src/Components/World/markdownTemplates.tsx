@@ -15,7 +15,7 @@ export const LORE_TEMPLATES: LoreTemplate[] = [
     id: "world-atlas",
     name: "Comprehensive World Atlas",
     category: "General Lore",
-    icon: <Compass className="h-4 w-4 text-[#8d74ff]" />,
+    icon: <Compass className="h-4 w-4 text-brand-primary" />,
     description: "A complete framework for geography, climate, major civilizations, and historical eras.",
     content: `# World Atlas & Foundations
 
@@ -41,7 +41,7 @@ Briefly introduce the essence of this world. What makes this setting unique? Wha
     id: "factions-politics",
     name: "Factions, Guilds & Power Dynamics",
     category: "Politics & Society",
-    icon: <Shield className="h-4 w-4 text-[#54d8e4]" />,
+    icon: <Shield className="h-4 w-4 text-cyan-400" />,
     description: "Detailed structure for competing factions, secret societies, agendas, and alliances.",
     content: `# Factions & Balance of Power
 
@@ -69,7 +69,7 @@ Outline active disputes, embargoes, and proxy skirmishes between the factions.
     id: "magic-cosmology",
     name: "Magic System, Aether & Cosmology",
     category: "Magic & Tech",
-    icon: <Sparkles className="h-4 w-4 text-[#f59e0b]" />,
+    icon: <Sparkles className="h-4 w-4 text-amber-400" />,
     description: "Rigid or soft magic rules, costs, sources, limitations, and cosmic deities.",
     content: `# Magic System & Cosmology
 
@@ -95,7 +95,7 @@ What fuels supernatural phenomena? (e.g. Ley lines, cosmic radiation, spiritual 
     id: "scifi-tech",
     name: "Sci-Fi Codex & Tech Tiers",
     category: "Magic & Tech",
-    icon: <Cpu className="h-4 w-4 text-[#10b981]" />,
+    icon: <Cpu className="h-4 w-4 text-emerald-400" />,
     description: "Classification of propulsion drives, synthetic intelligences, mega-structures, and planetary colonies.",
     content: `# Technological Codex & Infrastructure
 

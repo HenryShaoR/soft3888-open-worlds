@@ -62,13 +62,13 @@ function DeltaCompare({ before, after, label }: { before: unknown; after: unknow
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
       <div className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-2 text-rose-300">
-        <span className="text-[10px] text-rose-400/80 block uppercase font-mono">
+        <span className="text-2xs text-rose-400/80 block uppercase font-mono">
           {label ? `${label} (Before)` : "Live"}
         </span>
         {fmt(before)}
       </div>
       <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-2 text-emerald-300">
-        <span className="text-[10px] text-emerald-400/80 block uppercase font-mono">
+        <span className="text-2xs text-emerald-400/80 block uppercase font-mono">
           {label ? `${label} (After)` : "Draft"}
         </span>
         {fmt(after)}
@@ -83,7 +83,7 @@ function DiffBadge({ variant, label }: { variant: "emerald" | "amber" | "rose"; 
     amber: "bg-amber-500/20 text-amber-300",
     rose: "bg-rose-500/20 text-rose-300",
   }[variant];
-  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${colors}`}>{label}</span>;
+  return <span className={`rounded px-1.5 py-0.5 text-2xs font-bold uppercase ${colors}`}>{label}</span>;
 }
 
 export function VersionDiffModal(props: VersionDiffModalProps) {
@@ -283,7 +283,7 @@ function VersionDiffContent({
                     <Globe className="h-4 w-4 text-purple-400" />
                     Realm Metadata
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-[#171b26] p-4 space-y-3">
+                  <div className="rounded-xl border border-white/10 bg-surface-card p-4 space-y-3">
                     {Object.entries(diff.world).map(([field, delta]) => (
                       <div key={field} className="text-xs space-y-1">
                         <span className="font-semibold text-neutral-300 capitalize">{field}:</span>

@@ -59,6 +59,7 @@ const NAME_MAX = 120;
 const DESCRIPTION_MAX = 4000;
 const RELATION_TYPE_MAX = 80;
 const DEFAULT_RELATION_COLOR = "#8d74ff";
+const CONFETTI_COLORS = ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"];
 const PRESET_ENTITY_TYPE_SET = new Set<string>(ENTITY_TYPES);
 
 const RELATION_TYPE_TEMPLATES: Record<string, string[]> = {
@@ -511,7 +512,7 @@ export default function CreateEntityPage() {
           particleCount: 70,
           spread: 60,
           origin: { y: 0.6 },
-          colors: ["#8d74ff", "#54d8e4", "#f59e0b", "#10b981", "#ff7b92"],
+          colors: CONFETTI_COLORS,
         });
       } catch {
         // ignore confetti error
@@ -612,8 +613,8 @@ export default function CreateEntityPage() {
   }
   if (isLoadingEntity) {
     return (
-      <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24">
-        <div className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10 animate-pulse space-y-8">
+      <div className="min-h-screen bg-surface-base text-text-primary pb-24">
+        <div className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pt-10 lg:px-10 animate-pulse space-y-8">
           <div className="h-4 w-32 rounded bg-white/10" />
           <div className="space-y-3">
             <div className="h-8 w-64 rounded bg-white/10" />
@@ -636,14 +637,14 @@ export default function CreateEntityPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-24 selection:bg-[#8d74ff]/30 selection:text-white">
+    <div className="min-h-screen bg-surface-base text-text-primary pb-24 selection:bg-brand-primary/30 selection:text-white">
       {/* Background ambient lighting */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-[10%] top-[8%] h-96 w-96 rounded-full bg-[#8a52ff]/[0.08] blur-[120px]" />
-        <div className="absolute right-[12%] top-[30%] h-[420px] w-[420px] rounded-full bg-[#00b4d8]/[0.06] blur-[140px]" />
+        <div className="absolute left-[10%] top-[8%] h-96 w-96 rounded-full bg-brand-primary/10 blur-3xl" />
+        <div className="absolute right-[12%] top-[30%] h-96 w-96 rounded-full bg-cyan-500/5 blur-3xl" />
       </div>
 
-      <div className="relative mx-auto max-w-[1500px] px-6 pt-8 lg:px-10">
+      <div className="relative mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pt-8 lg:px-10">
         {/* Navigation Breadcrumb / Back Link */}
         <div className="mb-6 flex items-center justify-between">
           <Link
@@ -652,15 +653,15 @@ export default function CreateEntityPage() {
                 ? `/worlds/${worldId}/entities/${entityId}${targetVersion ? `?version=${encodeURIComponent(targetVersion)}` : ""}`
                 : `/worlds/${worldId}?tab=entities${targetVersion ? `&version=${encodeURIComponent(targetVersion)}` : ""}`
             }
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#8c91a0] hover:text-white transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-text-muted hover:text-white transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>{isEditMode ? "Back to Entry" : "Back to Codex"}</span>
           </Link>
 
           {isEditMode && (
-            <div className="flex items-center gap-2 text-xs text-[#767b8b]">
-              <Clock className="h-3.5 w-3.5 text-[#8d74ff]" />
+            <div className="flex items-center gap-2 text-xs text-text-subtle">
+              <Clock className="h-3.5 w-3.5 text-brand-primary" />
               <span>
                 {hasChanges ? "Unsaved changes detected" : "All changes up to date"}
               </span>
@@ -671,7 +672,7 @@ export default function CreateEntityPage() {
         {/* Page Hero Header */}
         <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/[0.08] pb-8">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#8d74ff]/30 bg-[#8d74ff]/10 px-3 py-1 text-xs font-semibold text-[#c7abff] mb-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-brand-primary/30 bg-brand-primary/10 px-3 py-1 text-xs font-semibold text-brand-300 mb-3">
               <Sparkles className="h-3.5 w-3.5" />
               <span>{isEditMode ? "Codex Entry Editor" : "Codex Architecture"}</span>
             </div>
@@ -679,7 +680,7 @@ export default function CreateEntityPage() {
             <h1 className="text-3xl font-extrabold tracking-tight text-white md:text-4xl">
               {isEditMode ? `Edit Entry: ${originalEntity?.name || name}` : "Create Codex Entry"}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#959aa9]">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-muted">
               {isEditMode
                 ? "Update lore, imagery, and classifications for this entity in the realm."
                 : "Add characters, factions, locations, artifacts, or concepts to your realm's codex."}
@@ -691,9 +692,9 @@ export default function CreateEntityPage() {
             {world && (
               <Link
                 to={`/worlds/${worldId}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-[#c0bcdc] hover:bg-white/[0.08] hover:text-white transition-all"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-text-secondary hover:bg-white/[0.08] hover:text-white transition-all"
               >
-                <Compass className="h-3.5 w-3.5 text-[#54d8e4]" />
+                <Compass className="h-3.5 w-3.5 text-cyan-400" />
                 <span>Realm: {world.name}</span>
               </Link>
             )}
@@ -748,7 +749,7 @@ export default function CreateEntityPage() {
                       }}
                       placeholder="e.g. Grand Magus Kimberly, Citadel of the Void, Solaris Blade..."
                       maxLength={NAME_MAX}
-                      className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white placeholder-[#5c606e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff] focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20"
+                      className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-semibold text-white placeholder:text-text-subtle outline-none transition duration-200 hover:bg-white/[0.06] focus:border-brand-primary focus:bg-white/[0.08] focus:ring-2 focus:ring-brand-primary/20"
                     />
                   </FormField>
 
@@ -775,11 +776,11 @@ export default function CreateEntityPage() {
                                 if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
                               }}
                               className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${isSelected
-                                ? "border border-[#8d74ff] bg-[#8d74ff]/20 text-[#cbb8ff] shadow-[0_2px_12px_rgba(141,116,255,0.25)] scale-[1.02]"
-                                : "border border-white/[0.08] bg-white/[0.03] text-[#8c909f] hover:bg-white/[0.08] hover:text-white"
+                                ? "border border-brand-primary bg-brand-primary/20 text-brand-300 shadow-sm shadow-brand-glow/25 scale-[1.02]"
+                                : "border border-white/[0.08] bg-white/[0.03] text-text-muted hover:bg-white/[0.08] hover:text-white"
                                 }`}
                             >
-                              <span className={isSelected ? "text-[#b6a0ff]" : "text-[#7a7e8e]"}>
+                              <span className={isSelected ? "text-brand-300" : "text-text-subtle"}>
                                 <EntityTypeIcon type={type} className="h-3.5 w-3.5" />
                               </span>
                               <span>{entityTypeLabel(type)}</span>
@@ -794,8 +795,8 @@ export default function CreateEntityPage() {
                             if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
                           }}
                           className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${isCustomOpen
-                            ? "border border-[#8d74ff] bg-[#8d74ff]/20 text-[#cbb8ff] shadow-[0_2px_12px_rgba(141,116,255,0.25)] scale-[1.02]"
-                            : "border border-dashed border-white/[0.15] bg-white/[0.02] text-[#8c909f] hover:border-white/30 hover:text-white"
+                            ? "border border-brand-primary bg-brand-primary/20 text-brand-300 shadow-sm shadow-brand-glow/25 scale-[1.02]"
+                            : "border border-dashed border-white/[0.15] bg-white/[0.02] text-text-muted hover:border-white/30 hover:text-white"
                             }`}
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -815,7 +816,7 @@ export default function CreateEntityPage() {
                               }}
                               placeholder="e.g. Starship, Deity, Spell, Guild, Era..."
                               maxLength={MAX_ENTITY_TYPE_LENGTH}
-                              className="w-full rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 py-2.5 text-xs text-white placeholder-[#676c7c] outline-none focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
+                              className="w-full rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 py-2.5 text-xs text-white placeholder:text-text-subtle outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
                             />
                             <Button
                               type="button"
@@ -901,7 +902,7 @@ export default function CreateEntityPage() {
                   setErrors((current) => ({ ...current, images: "" }));
                 }}
                 action={
-                  <span className="text-xs font-semibold text-[#8c91a0]">
+                  <span className="text-xs font-semibold text-text-muted">
                     {images.length}/{MAX_ENTITY_IMAGES}
                   </span>
                 }
@@ -923,8 +924,8 @@ export default function CreateEntityPage() {
                     }}
                     onClick={() => fileInputRef.current?.click()}
                     className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-all duration-200 ${isDraggingFile
-                      ? "border-[#8d74ff] bg-[#8d74ff]/10 scale-[1.01]"
-                      : "border-white/[0.12] bg-white/[0.02] hover:border-[#8d74ff]/50 hover:bg-white/[0.04]"
+                      ? "border-brand-primary bg-brand-primary/10 scale-[1.01]"
+                      : "border-border-subtle bg-surface-base/30 hover:border-brand-primary/50 hover:bg-surface-base/50"
                       }`}
                   >
                     <input
@@ -938,7 +939,7 @@ export default function CreateEntityPage() {
                         e.target.value = "";
                       }}
                     />
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-[#8d74ff] mb-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-brand-primary mb-2">
                       <Upload className="h-5 w-5" />
                     </div>
                     <span className="text-xs font-bold text-white">
@@ -946,7 +947,7 @@ export default function CreateEntityPage() {
                         ? "Uploading artwork to storage..."
                         : "Click to browse or drop an image file"}
                     </span>
-                    <span className="text-[11px] text-[#7d8294] mt-0.5">
+                    <span className="text-xs text-text-subtle mt-0.5">
                       Supports JPG, PNG, WebP, GIF (Max 10MB)
                     </span>
                   </div>
@@ -958,7 +959,7 @@ export default function CreateEntityPage() {
                   {/* Image Thumbnails Gallery */}
                   {images.length > 0 && (
                     <div className="pt-2 space-y-2">
-                      <span className="text-xs font-semibold text-[#8b8f9e]">
+                      <span className="text-xs font-semibold text-text-muted">
                         Attached Imagery (First image is the primary cover):
                       </span>
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -966,8 +967,8 @@ export default function CreateEntityPage() {
                           <div
                             key={idx}
                             className={`group relative aspect-video overflow-hidden rounded-xl border ${idx === 0
-                              ? "border-[#8d74ff] ring-2 ring-[#8d74ff]/30"
-                              : "border-white/10"
+                              ? "border-brand-primary ring-2 ring-brand-primary/30"
+                              : "border-border-subtle"
                               } bg-black/40`}
                           >
                             <img
@@ -978,18 +979,18 @@ export default function CreateEntityPage() {
 
                             {/* Primary Badge */}
                             {idx === 0 && (
-                              <div className="absolute top-1.5 left-1.5 rounded-md bg-[#8d74ff] px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
+                              <div className="absolute top-1.5 left-1.5 rounded-md bg-brand-primary px-1.5 py-0.5 text-2xs font-bold text-white shadow">
                                 Primary Cover
                               </div>
                             )}
 
                             {/* Hover Actions Overlay */}
-                            <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/60 opacity-0 transition-opacity duration-200 group-hover:opacity-100 backdrop-blur-[2px]">
+                            <div className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/60 opacity-0 transition-opacity duration-200 group-hover:opacity-100 backdrop-blur-xs">
                               {idx !== 0 && (
                                 <button
                                   type="button"
                                   onClick={() => handleSetPrimaryImage(idx)}
-                                  className="rounded-lg bg-white/20 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/30 transition cursor-pointer"
+                                  className="rounded-lg bg-white/20 px-2 py-1 text-2xs font-semibold text-white hover:bg-white/30 transition cursor-pointer"
                                 >
                                   Make Primary
                                 </button>
@@ -1012,7 +1013,6 @@ export default function CreateEntityPage() {
               </CoverArtCard>
 
               {/* ------------------------------------------------------------- */}
-
               {/* SECTION 4: Entity Relations                                  */}
               {/* ------------------------------------------------------------- */}
               <Card
@@ -1037,10 +1037,10 @@ export default function CreateEntityPage() {
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-wide text-[#c9cddb]">
+                        <p className="text-xs font-bold uppercase tracking-wide text-text-secondary">
                           Graph appearance
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[#7d8294]">
+                        <p className="mt-0.5 text-xs text-text-subtle">
                           How this entry is drawn in the knowledge graph.
                         </p>
                       </div>
@@ -1063,7 +1063,7 @@ export default function CreateEntityPage() {
                               setGlyphShape(null);
                               setGlyphColor(null);
                             }}
-                            className="text-[11px] font-semibold text-[#8c91a0] transition-colors hover:text-white"
+                            className="text-xs font-semibold text-text-muted transition-colors hover:text-white"
                           >
                             Reset to type
                           </button>
@@ -1073,7 +1073,7 @@ export default function CreateEntityPage() {
 
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
                       <div className="space-y-2">
-                        <span className="text-[10px] font-bold uppercase text-[#777d91]">
+                        <span className="text-2xs font-bold uppercase text-text-subtle">
                           Shape
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -1089,8 +1089,8 @@ export default function CreateEntityPage() {
                                 aria-label={ENTITY_GLYPH_SHAPE_LABELS[shape]}
                                 aria-pressed={isSelected}
                                 className={`rounded-lg border p-1 transition-colors ${isSelected
-                                  ? "border-[#8d74ff]/60 bg-[#8d74ff]/15"
-                                  : "border-white/10 hover:border-white/25"
+                                  ? "border-brand-primary/60 bg-brand-primary/15"
+                                  : "border-border-subtle hover:border-border-default"
                                   }`}
                               >
                                 <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
@@ -1110,7 +1110,7 @@ export default function CreateEntityPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <span className="text-[10px] font-bold uppercase text-[#777d91]">
+                        <span className="text-2xs font-bold uppercase text-text-subtle">
                           Colour
                         </span>
                         <ColorPicker
@@ -1123,7 +1123,7 @@ export default function CreateEntityPage() {
                   </div>
 
                   {relations.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-5 text-center text-xs text-[#7d8294]">
+                    <div className="rounded-xl border border-dashed border-border-subtle bg-surface-base/30 px-4 py-5 text-center text-xs text-text-subtle">
                       {relatedEntityOptions.length > 0
                         ? "No relations yet. This section is optional."
                         : "Create another entity in this realm before adding a relation."}
@@ -1163,7 +1163,7 @@ export default function CreateEntityPage() {
                       return (
                         <div
                           key={relation.key}
-                          className="space-y-4 rounded-2xl border border-white/[0.09] bg-white/[0.03] p-4"
+                          className="space-y-4 rounded-2xl border border-border-subtle bg-surface-card/60 p-4"
                         >
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold text-white">
@@ -1172,23 +1172,23 @@ export default function CreateEntityPage() {
                             <button
                               type="button"
                               onClick={() => removeRelation(relation.key)}
-                              className="rounded-lg p-1.5 text-[#8c91a0] transition hover:bg-rose-500/15 hover:text-rose-300"
+                              className="rounded-lg p-1.5 text-text-muted transition hover:bg-rose-500/15 hover:text-rose-300"
                               title="Remove relation"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_minmax(0,1fr)]">
-                            <div className="min-w-0 rounded-xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-3">
+                          <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)_minmax(0,1fr)]">
+                            <div className="min-w-0 rounded-xl border border-border-subtle bg-surface-base/30 px-3.5 py-3">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#616677]">
+                                <span className="block text-2xs font-semibold uppercase tracking-wider text-text-subtle">
                                   Current Entity
                                 </span>
-                                <span className="text-[10px] text-[#555a6a]">This Entry</span>
+                                <span className="text-2xs text-text-subtle">This Entry</span>
                               </div>
                               <span
-                                className="mt-1 block truncate text-sm font-medium text-[#8f95a6]"
+                                className="mt-1 block truncate text-sm font-medium text-text-muted"
                                 title={currentEntityDisplayName}
                               >
                                 {currentEntityDisplayName}
@@ -1212,7 +1212,7 @@ export default function CreateEntityPage() {
                                       : "Enter custom relation"
                                   }
                                   aria-label={`Relation ${index + 1} type`}
-                                  className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 pr-9 text-center text-xs font-semibold text-white outline-none transition focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/20"
+                                  className="w-full rounded-xl border border-border-subtle bg-surface-card px-3 py-2 pr-9 text-center text-xs font-semibold text-white outline-none transition focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
                                 />
 
                                 {templateRelations.length > 0 && (
@@ -1224,14 +1224,14 @@ export default function CreateEntityPage() {
                                           current === relation.key ? null : relation.key
                                         )
                                       }
-                                      className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-xl text-[#9aa0b3] transition hover:text-white"
+                                      className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-xl text-text-muted transition hover:text-white"
                                       aria-label={`Show relation ${index + 1} templates`}
                                     >
                                       <ChevronDown className="h-4 w-4" />
                                     </button>
 
                                     {openRelationTemplates === relation.key && (
-                                      <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-20 overflow-hidden rounded-xl border border-white/10 bg-[#111520] shadow-2xl shadow-black/40">
+                                      <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-20 overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-2xl shadow-black/40">
                                         {templateRelations.map((template) => (
                                           <button
                                             key={template}
@@ -1242,7 +1242,7 @@ export default function CreateEntityPage() {
                                               });
                                               setOpenRelationTemplates(null);
                                             }}
-                                            className="block w-full px-3 py-2 text-left text-xs font-semibold text-[#d8dbe7] transition hover:bg-[#8d74ff]/20 hover:text-white"
+                                            className="block w-full px-3 py-2 text-left text-xs font-semibold text-text-primary transition hover:bg-brand-primary/20 hover:text-white"
                                           >
                                             {template}
                                           </button>
@@ -1254,7 +1254,7 @@ export default function CreateEntityPage() {
                               </div>
 
                               <div
-                                className="relative h-9 w-full text-[#c8c0ff]"
+                                className="relative h-9 w-full text-brand-300"
                                 style={{ color: relation.color }}
                                 aria-hidden="true"
                               >
@@ -1282,11 +1282,11 @@ export default function CreateEntityPage() {
 
                             <label className="min-w-0 space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#8d74ff]">
+                                <span className="text-2xs font-bold uppercase tracking-wider text-brand-primary">
                                   Related Entity
                                 </span>
                                 {relatedEntity && (
-                                  <span className="text-[10px] font-semibold text-[#a78bfa]">
+                                  <span className="text-2xs font-semibold text-brand-400">
                                     {entityTypeLabel(relatedEntity.entity_type)}
                                   </span>
                                 )}
@@ -1299,7 +1299,7 @@ export default function CreateEntityPage() {
                                     other_entity_id: Number(event.target.value),
                                   })
                                 }
-                                className="w-full rounded-xl border border-white/15 bg-[#111520] px-3 py-3 text-sm font-bold text-white outline-none transition focus:border-[#8d74ff] focus:ring-2 focus:ring-[#8d74ff]/25 disabled:cursor-not-allowed disabled:opacity-60"
+                                className="w-full rounded-xl border border-border-subtle bg-surface-card px-3 py-3 text-sm font-bold text-white outline-none transition focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/25 disabled:cursor-not-allowed disabled:opacity-60"
                               >
                                 {relatedEntityOptions.map((entity) => (
                                   <option key={entity.entity_id} value={entity.entity_id}>
@@ -1308,7 +1308,7 @@ export default function CreateEntityPage() {
                                 ))}
                               </select>
                               {relatedEntity && (
-                                <span className="block truncate text-[11px] text-[#9ca3b5]">
+                                <span className="block truncate text-xs text-text-muted">
                                   {entityTypeLabel(relatedEntity.entity_type)}
                                 </span>
                               )}
@@ -1316,7 +1316,7 @@ export default function CreateEntityPage() {
                           </div>
 
                           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                            <label className="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-semibold text-[#c4c8d6]">
+                            <label className="inline-flex h-9 items-center gap-2 rounded-full border border-border-subtle bg-surface-base/30 px-3 text-xs font-semibold text-text-secondary">
                               <input
                                 type="checkbox"
                                 checked={!relation.directed}
@@ -1325,7 +1325,7 @@ export default function CreateEntityPage() {
                                     directed: !event.target.checked,
                                   })
                                 }
-                                className="h-4 w-4 accent-[#8d74ff]"
+                                className="h-4 w-4 accent-brand-primary"
                               />
                               Bi-directional
                             </label>
@@ -1341,7 +1341,7 @@ export default function CreateEntityPage() {
                                 })
                               }
                               disabled={!relation.directed}
-                              className="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-semibold text-[#c4c8d6] transition hover:border-[#8d74ff]/40 hover:bg-[#8d74ff]/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                              className="inline-flex h-9 items-center gap-2 rounded-full border border-border-subtle bg-surface-base/30 px-3 text-xs font-semibold text-text-secondary transition hover:border-brand-primary/40 hover:bg-brand-primary/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                               title={
                                 !relation.directed
                                   ? "Reverse is only available for one-way relations."
@@ -1354,7 +1354,7 @@ export default function CreateEntityPage() {
                           </div>
 
                           {relation.relation_id && (
-                            <p className="text-[11px] text-[#6f7484]">
+                            <p className="text-xs text-text-subtle">
                               To change the linked entity or arrow direction, remove this relation and add a new one.
                             </p>
                           )}
@@ -1376,13 +1376,13 @@ export default function CreateEntityPage() {
                 {/* Live Codex Preview */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#a4a0b5] flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-[#b6a0ff]" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-brand-300" />
                       <span>Live Codex Preview</span>
                     </span>
                     {isEditMode && (
                       <span
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${hasChanges
+                        className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${hasChanges
                           ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                           : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                           }`}
@@ -1426,19 +1426,19 @@ export default function CreateEntityPage() {
                 />
 
                 {/* Readiness Checklist Card */}
-                <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/80 p-5 backdrop-blur-xl">
-                  <h3 className="text-sm font-bold text-[#f1eff7] mb-3">
+                <div className="rounded-2xl border border-border-subtle bg-surface-card/80 p-5 backdrop-blur-xl">
+                  <h3 className="text-sm font-bold text-text-primary mb-3">
                     {isEditMode ? "Entry Update Checklist" : "Entry Creation Readiness"}
                   </h3>
 
-                  <ul className="space-y-2.5 text-xs text-[#8c91a0]">
+                  <ul className="space-y-2.5 text-xs text-text-muted">
                     <li className="flex items-center gap-2.5">
                       {isNameValid ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isNameValid ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isNameValid ? "text-text-secondary font-medium" : ""}>
                         Entry Name ({name.trim().length >= 1 ? "Complete" : "Required"})
                       </span>
                     </li>
@@ -1447,9 +1447,9 @@ export default function CreateEntityPage() {
                       {isTypeValid ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isTypeValid ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isTypeValid ? "text-text-secondary font-medium" : ""}>
                         Classification Type ({entityTypeLabel(currentComputedType)})
                       </span>
                     </li>
@@ -1458,9 +1458,9 @@ export default function CreateEntityPage() {
                       {isLoreValid ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isLoreValid ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isLoreValid ? "text-text-secondary font-medium" : ""}>
                         Narrative Lore ({description.trim().length > 0 ? "Written" : "Optional"})
                       </span>
                     </li>
@@ -1469,9 +1469,9 @@ export default function CreateEntityPage() {
                       {isImageSelected ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-[#5e6270] shrink-0" />
+                        <AlertCircle className="h-4 w-4 text-text-subtle shrink-0" />
                       )}
-                      <span className={isImageSelected ? "text-[#dfdce8] font-medium" : ""}>
+                      <span className={isImageSelected ? "text-text-secondary font-medium" : ""}>
                         Artwork Attached ({images.length} {images.length === 1 ? "image" : "images"})
                       </span>
                     </li>

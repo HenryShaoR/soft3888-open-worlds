@@ -12,6 +12,8 @@ type PasswordSubmitButtonProps = {
   children: ReactNode;
 };
 
+const CONFETTI_COLORS = ["#86efac", "#facc15", "#c4b5fd", "#f9fafb"];
+
 export default function PasswordSubmitButton({
   password,
   passwordInputId,
@@ -35,7 +37,7 @@ export default function PasswordSubmitButton({
       ticks: 70,
       scalar: 0.8,
       shapes: ["star", "circle"],
-      colors: ["#86efac", "#facc15", "#c4b5fd", "#f9fafb"],
+      colors: CONFETTI_COLORS,
       origin: {
         x: (button.left + button.width / 2) / window.innerWidth,
         y: (button.top + button.height / 2) / window.innerHeight,

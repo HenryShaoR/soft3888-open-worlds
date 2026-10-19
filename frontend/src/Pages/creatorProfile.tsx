@@ -156,11 +156,11 @@ function HeroDetail({
 }) {
   return (
     <div className="flex items-center justify-between gap-6">
-      <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8f8ca0]">
+      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
         {icon}
         {label}
       </span>
-      <span className="text-sm font-semibold text-[#e6e4ef]">{value}</span>
+      <span className="text-sm font-semibold text-text-primary">{value}</span>
     </div>
   );
 }
@@ -313,12 +313,12 @@ export default function CreatorProfilePage() {
 
   if (error) {
     return (
-      <div className="mx-auto flex min-h-[70vh] max-w-[1500px] flex-col items-center justify-center px-6 text-center">
+      <div className="mx-auto flex min-h-[70vh] max-w-7xl 2xl:max-w-screen-2xl flex-col items-center justify-center px-6 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-red-500/25 bg-red-500/10 text-red-300">
           <AlertCircle className="h-6 w-6" />
         </div>
         <h1 className="mt-5 text-2xl font-bold text-white">Creator not found</h1>
-        <p className="mt-2 max-w-md text-sm text-[#9a9aad]">{error}</p>
+        <p className="mt-2 max-w-md text-sm text-text-muted">{error}</p>
         <div className="mt-6 flex items-center gap-3">
           <Button variant="secondary" onClick={reload}>
             <RefreshCw className="h-4 w-4" />
@@ -340,23 +340,23 @@ export default function CreatorProfilePage() {
               src={coverImage}
               alt=""
               aria-hidden="true"
-              className="absolute inset-0 h-full w-full scale-105 object-cover opacity-45 blur-[2px]"
+              className="absolute inset-0 h-full w-full scale-105 object-cover opacity-45 blur-xs"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#090c12]/60 via-[#090c12]/85 to-[#090c12]" />
+            <div className="absolute inset-0 bg-gradient-to-b from-dark-950/60 via-dark-950/85 to-dark-950" />
           </>
         ) : (
-          <div className="absolute inset-0 bg-[linear-gradient(120deg,#211047_0%,#171947_48%,#09262b_100%)]" />
+          <div className="absolute inset-0 bg-gradient-to-br from-purple-950 via-dark-900 to-cyan-950" />
         )}
 
         {/* Ambient glows */}
-        <div className="pointer-events-none absolute -top-20 left-1/4 h-96 w-96 rounded-full bg-[#8d74ff]/15 blur-[110px]" />
-        <div className="pointer-events-none absolute top-8 right-1/4 h-80 w-80 rounded-full bg-[#00b4d8]/12 blur-[95px]" />
+        <div className="pointer-events-none absolute -top-20 left-1/4 h-96 w-96 rounded-full bg-brand-primary/15 blur-3xl" />
+        <div className="pointer-events-none absolute top-8 right-1/4 h-80 w-80 rounded-full bg-cyan-500/10 blur-3xl" />
 
-        <div className="relative mx-auto max-w-[1500px] px-6 pb-12 pt-6 lg:px-10">
+        <div className="relative mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pb-12 pt-6 lg:px-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               to="/home"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md transition-all hover:bg-white/[0.1] hover:text-white"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-text-secondary backdrop-blur-md transition-all hover:bg-white/[0.1] hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Explore Realms</span>
@@ -365,7 +365,7 @@ export default function CreatorProfilePage() {
             {isSelf && (
               <Link
                 to="/profile"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md transition-all hover:border-[#8d74ff]/50 hover:bg-white/[0.1] hover:text-white"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-text-secondary backdrop-blur-md transition-all hover:border-brand-primary/50 hover:bg-white/[0.1] hover:text-white"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 <span>Edit my profile</span>
@@ -379,7 +379,7 @@ export default function CreatorProfilePage() {
             <div className="min-w-0 flex-1">
               {/* Left: who they are */}
               <div className="flex min-w-0 items-end gap-5">
-                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border border-white/15 bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-4xl font-black text-white shadow-[0_18px_45px_rgba(141,116,255,0.35)] sm:h-28 sm:w-28 sm:text-5xl">
+                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border border-white/15 bg-gradient-to-br from-brand-primary to-cyan-500 text-4xl font-black text-white shadow-xl shadow-brand-glow/20 sm:h-28 sm:w-28 sm:text-5xl">
                   {isProfilePending ? "" : initial}
                 </div>
 
@@ -393,7 +393,7 @@ export default function CreatorProfilePage() {
                   )}
 
                   {creator?.email && (
-                    <p className="truncate text-sm font-medium text-[#b0aec2]">
+                    <p className="truncate text-sm font-medium text-text-secondary">
                       {creator.email}
                     </p>
                   )}
@@ -429,13 +429,13 @@ export default function CreatorProfilePage() {
       </section>
 
       {/* Their realms */}
-      <section className="mx-auto max-w-[1500px] px-6 pt-10 lg:px-10">
+      <section className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pt-10 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-[#f1f1f6]">
+            <h2 className="text-xl font-bold text-text-primary">
               {isSelf ? "Your realms" : `Realms by ${displayName}`}
             </h2>
-            <p className="mt-1 text-xs text-[#858a98]">
+            <p className="mt-1 text-xs text-text-muted">
               {isLoadingWorlds
                 ? "Charting the archive…"
                 : searchTerm.trim()
@@ -455,8 +455,8 @@ export default function CreatorProfilePage() {
                     onClick={() => setVisibility(option)}
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition cursor-pointer ${
                       visibility === option
-                        ? "bg-[#8d74ff]/20 text-[#c8b8ff] shadow-sm"
-                        : "text-[#838896] hover:bg-white/[0.05] hover:text-white"
+                        ? "bg-brand-primary/20 text-brand-300 shadow-sm"
+                        : "text-text-muted hover:bg-white/[0.05] hover:text-white"
                     }`}
                   >
                     {option}
@@ -467,11 +467,11 @@ export default function CreatorProfilePage() {
 
             <label className="relative">
               <span className="sr-only">Sort worlds</span>
-              <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#858a98]" />
+              <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
               <select
                 value={sortValue}
                 onChange={(event) => setSortValue(event.target.value as SortValue)}
-                className="appearance-none rounded-xl border border-white/[0.09] bg-[#0d1119] py-2.5 pl-9 pr-8 text-xs font-semibold text-[#c9c7d2] outline-none transition hover:border-white/[0.16] focus:border-[#8d74ff]/50 cursor-pointer"
+                className="appearance-none rounded-xl border border-white/[0.09] bg-dark-900 py-2.5 pl-9 pr-8 text-xs font-semibold text-text-secondary outline-none transition hover:border-white/[0.16] focus:border-brand-primary/50 cursor-pointer"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -491,11 +491,11 @@ export default function CreatorProfilePage() {
           </div>
         ) : worlds.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-6 py-16 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.1] bg-white/[0.04] text-[#b6a0ff]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.1] bg-white/[0.04] text-brand-300">
               <BookOpen className="h-5 w-5" />
             </div>
             <h3 className="mt-4 text-lg font-bold text-white">No realms to show</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#8b8f9e]">
+            <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">
               {isSelf
                 ? "You have not published a realm yet. Create one and it will appear here."
                 : `${displayName} has not published any realm you can view yet.`}
@@ -508,9 +508,9 @@ export default function CreatorProfilePage() {
           </div>
         ) : visibleWorlds.length === 0 ? (
           <div className="mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-6 text-center">
-            <Search className="h-7 w-7 text-[#8d74ff]" />
+            <Search className="h-7 w-7 text-brand-primary" />
             <h3 className="mt-4 text-lg font-bold text-white">No matching worlds</h3>
-            <p className="mt-2 text-sm text-[#9296a3]">
+            <p className="mt-2 text-sm text-text-muted">
               {isSelf
                 ? "Try another search or clear the current visibility filter."
                 : "Try another search."}

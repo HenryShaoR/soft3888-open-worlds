@@ -33,24 +33,24 @@ export function Badge({
   interactive = false,
 }: BadgeProps) {
   const sizeStyles = {
-    sm: "px-2 py-0.5 text-[11px] gap-1",
+    sm: "px-2 py-0.5 text-xs gap-1",
     md: "px-2.5 py-1 text-xs gap-1.5",
     lg: "px-3.5 py-1.5 text-sm gap-2",
   }[size];
 
   const variantStyles = {
     purple:
-      "bg-[#8a52ff]/15 text-[#c7abff] border border-[#8a52ff]/30 shadow-[0_2px_8px_rgba(138,82,255,0.15)]",
-    cyan: "bg-[#00b4d8]/15 text-[#72e5ff] border border-[#00b4d8]/30 shadow-[0_2px_8px_rgba(0,180,216,0.15)]",
+      "bg-brand-500/15 text-brand-200 border border-brand-500/30 shadow-sm",
+    cyan: "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shadow-sm",
     emerald:
-      "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-[0_2px_8px_rgba(16,185,129,0.15)]",
+      "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm",
     amber:
-      "bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-[0_2px_8px_rgba(245,158,11,0.15)]",
-    rose: "bg-rose-500/15 text-rose-300 border border-rose-500/30 shadow-[0_2px_8px_rgba(244,63,94,0.15)]",
+      "bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm",
+    rose: "bg-rose-500/15 text-rose-300 border border-rose-500/30 shadow-sm",
     slate:
-      "bg-white/[0.06] text-[#c7c5d4] border border-white/[0.1] shadow-inner",
+      "bg-white/[0.06] text-text-secondary border border-white/[0.1] shadow-inner",
     outline:
-      "bg-transparent text-[#9a97a8] border border-white/[0.15] hover:border-white/30 hover:text-white",
+      "bg-transparent text-text-muted border border-white/[0.15] hover:border-white/30 hover:text-white",
   }[variant];
 
   const interactiveStyles =

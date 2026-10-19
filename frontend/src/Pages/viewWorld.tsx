@@ -589,11 +589,11 @@ export default function ViewWorldPage() {
   // Loading State
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#090c12] text-[#ececf2]">
+      <div className="min-h-screen bg-surface-base text-text-primary">
         {/* Banner Skeleton */}
         <div className="relative h-80 sm:h-96 w-full overflow-hidden bg-gradient-to-b from-white/[0.04] to-transparent animate-pulse">
           <div className="absolute inset-0 bg-black/40" />
-          <div className="mx-auto max-w-[1500px] h-full px-6 lg:px-10 flex flex-col justify-end pb-8">
+          <div className="mx-auto max-w-7xl 2xl:max-w-screen-2xl h-full px-6 lg:px-10 flex flex-col justify-end pb-8">
             <div className="h-4 w-32 rounded bg-white/10 mb-4" />
             <div className="h-10 w-2/3 max-w-lg rounded-xl bg-white/15 mb-3" />
             <div className="flex gap-3">
@@ -604,7 +604,7 @@ export default function ViewWorldPage() {
         </div>
 
         {/* Content Skeleton */}
-        <div className="mx-auto max-w-[1500px] px-6 py-10 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 py-10 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-8 space-y-6">
             <div className="h-12 w-full rounded-2xl bg-white/[0.05] animate-pulse" />
             <div className="h-64 w-full rounded-2xl bg-white/[0.04] animate-pulse" />
@@ -622,7 +622,7 @@ export default function ViewWorldPage() {
   if (errorStatus === 404) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center px-6 py-16 text-center">
-        <div className="relative mb-6 flex h-24 w-24 items-center justify-center rounded-3xl border border-white/10 bg-gradient-to-b from-[#191e30] to-[#0c0e17] text-[#8d74ff] shadow-[0_0_50px_rgba(141,116,255,0.2)]">
+        <div className="relative mb-6 flex h-24 w-24 items-center justify-center rounded-3xl border border-white/10 bg-gradient-to-b from-dark-800 to-surface-card text-brand-primary shadow-brand-glow">
           <Compass className="h-12 w-12 animate-pulse" />
         </div>
         <Badge variant="purple" size="md" className="mb-3">
@@ -631,7 +631,7 @@ export default function ViewWorldPage() {
         <h1 className="text-3xl font-extrabold text-white sm:text-4xl">
           Realm Not Found in This Dimension
         </h1>
-        <p className="mt-3 max-w-md text-sm text-[#8c909f] leading-relaxed">
+        <p className="mt-3 max-w-md text-sm text-text-muted leading-relaxed">
           The world you are searching for might have drifted into another astral timeline, or the world ID is incorrect.
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -650,7 +650,7 @@ export default function ViewWorldPage() {
   if (errorStatus === 403) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center px-6 py-16 text-center">
-        <div className="relative mb-6 flex h-24 w-24 items-center justify-center rounded-3xl border border-amber-500/30 bg-gradient-to-b from-amber-950/40 to-[#0c0e17] text-amber-300 shadow-[0_0_50px_rgba(245,158,11,0.2)]">
+        <div className="relative mb-6 flex h-24 w-24 items-center justify-center rounded-3xl border border-amber-500/30 bg-gradient-to-b from-amber-950/40 to-surface-card text-amber-300 shadow-lg shadow-amber-500/20">
           <Lock className="h-12 w-12" />
         </div>
         <Badge variant="amber" size="md" className="mb-3">
@@ -659,7 +659,7 @@ export default function ViewWorldPage() {
         <h1 className="text-3xl font-extrabold text-white sm:text-4xl">
           This Realm is Sealed and Confidential
         </h1>
-        <p className="mt-3 max-w-md text-sm text-[#8c909f] leading-relaxed">
+        <p className="mt-3 max-w-md text-sm text-text-muted leading-relaxed">
           The creator has marked this world as private. Only the author and authorized collaborators have entry passage.
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -684,7 +684,7 @@ export default function ViewWorldPage() {
           <Info className="h-10 w-10" />
         </div>
         <h2 className="text-2xl font-bold text-white">Encountered an Astral Disruption</h2>
-        <p className="mt-2 text-sm text-[#8c909f] max-w-md">{errorMessage || "Unable to fetch world details."}</p>
+        <p className="mt-2 text-sm text-text-muted max-w-md">{errorMessage || "Unable to fetch world details."}</p>
         <Button
           variant="secondary"
           onClick={() => setRefreshTrigger((c) => c + 1)}
@@ -698,31 +698,31 @@ export default function ViewWorldPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090c12] text-[#ececf2] pb-8">
+    <div className="min-h-screen bg-surface-base text-text-primary pb-8">
       {/* ========================================================================= */}
       {/* 1. HERO COVER ART & AMBIENT SHOWCASE                                    */}
       {/* ========================================================================= */}
-      <div className="relative w-full overflow-hidden border-b border-white/[0.08] bg-[#0c0f17]">
+      <div className="relative w-full overflow-hidden border-b border-white/[0.08] bg-surface-base">
         {/* Background Cover Image with Blur / Vignette */}
         {world.image_url ? (
           <div className="absolute inset-0 overflow-hidden">
             <img
               src={world.image_url}
               alt={world.name}
-              className="h-full w-full object-cover object-center scale-105 blur-[2px] opacity-40 brightness-75 transition-all duration-700"
+              className="h-full w-full object-cover object-center scale-105 blur-xs opacity-40 brightness-75 transition-all duration-700"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#090c12] via-[#090c12]/80 to-[#090c12]/40" />
+            <div className="absolute inset-0 bg-gradient-to-t from-surface-base via-surface-base/80 to-surface-base/40" />
           </div>
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-b from-cyan-900/30 via-blue-950/20 to-transparent to-[#090c12]" />
+          <div className="absolute inset-0 bg-gradient-to-b from-cyan-900/30 via-blue-950/20 to-transparent to-surface-base" />
         )}
 
         {/* Ambient Top Glow */}
-        <div className="pointer-events-none absolute top-0 left-1/4 h-96 w-96 rounded-full bg-[#8d74ff]/10 blur-[100px]" />
-        <div className="pointer-events-none absolute top-10 right-1/4 h-80 w-80 rounded-full bg-[#00b4d8]/10 blur-[90px]" />
+        <div className="pointer-events-none absolute top-0 left-1/4 h-96 w-96 rounded-full bg-brand-primary/10 blur-3xl" />
+        <div className="pointer-events-none absolute top-10 right-1/4 h-80 w-80 rounded-full bg-brand-cyan/10 blur-3xl" />
 
         {/* Hero Content Container */}
-        <div className="relative mx-auto max-w-[1500px] px-6 pt-6 pb-10 lg:px-10">
+        <div className="relative mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 pt-6 pb-10 lg:px-10">
           {/* Banners: In preview mode, remove the yellow banner and only show the purple one */}
           {versionQuery === "pending" || world?.is_viewing_pending ? (
             <DraftPreviewBanner onExitPreview={handleToggleDraftPreview} />
@@ -742,7 +742,7 @@ export default function ViewWorldPage() {
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6">
             <Link
               to="/home"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-text-secondary backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Explore Realms</span>
@@ -769,7 +769,7 @@ export default function ViewWorldPage() {
                 disabled={isLiking}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-md transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${isLiked
                   ? "border-rose-500/40 bg-rose-500/20 text-rose-300 shadow-[0_0_16px_rgba(244,63,94,0.3)]"
-                  : "border-white/10 bg-black/40 text-[#c7c5d4] hover:bg-white/[0.08] hover:text-white"
+                  : "border-white/10 bg-black/40 text-text-secondary hover:bg-white/[0.08] hover:text-white"
                   }`}
                 title="Favorite this realm"
               >
@@ -843,10 +843,10 @@ export default function ViewWorldPage() {
                 className="group/creator inline-flex w-fit items-center gap-2 rounded-full px-1 py-0.5 font-medium transition hover:bg-white/[0.06]"
                 title={`View ${creatorDisplayName}'s profile`}
               >
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-[11px] font-bold text-white shadow-sm transition group-hover/creator:scale-110">
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-brand-primary to-brand-cyan text-xs font-bold text-white shadow-sm transition group-hover/creator:scale-110">
                   {creatorDisplayName.charAt(0).toUpperCase()}
                 </div>
-                <span className="text-[#e2deef] group-hover/creator:text-white group-hover/creator:underline">
+                <span className="text-text-secondary group-hover/creator:text-white group-hover/creator:underline">
                   by {creatorDisplayName}
                 </span>
               </Link>
@@ -868,7 +868,7 @@ export default function ViewWorldPage() {
               <div className="lg:col-span-4 flex justify-end">
                 <div
                   onClick={() => setIsImageLightboxOpen(true)}
-                  className="group relative h-48 sm:h-56 w-full lg:w-80 overflow-hidden rounded-2xl border border-white/15 bg-black/60 shadow-[0_16px_40px_rgba(0,0,0,0.6)] backdrop-blur-md cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:border-[#8d74ff]/50"
+                  className="group relative h-48 sm:h-56 w-full lg:w-80 overflow-hidden rounded-2xl border border-white/15 bg-black/60 shadow-2xl backdrop-blur-md cursor-pointer transition-all duration-300 hover:scale-105 hover:border-brand-primary/50"
                   title="Click to expand cover image"
                 >
                   <img
@@ -881,7 +881,7 @@ export default function ViewWorldPage() {
                       <Maximize2 className="h-3.5 w-3.5" />
                       Expand Artwork
                     </span>
-                    <Sparkles className="h-4 w-4 text-[#8d74ff]" />
+                    <Sparkles className="h-4 w-4 text-brand-primary" />
                   </div>
                 </div>
               </div>
@@ -911,7 +911,7 @@ export default function ViewWorldPage() {
       {/* ========================================================================= */}
       {/* 2. MAIN BODY CONTENT AREA (TAB SWITCHER)                                  */}
       {/* ========================================================================= */}
-      <main className="mx-auto max-w-[1500px] px-6 py-8 lg:px-10">
+      <main className="mx-auto max-w-7xl 2xl:max-w-screen-2xl px-6 py-8 lg:px-10">
         {/* Historical Snapshot Alert Banner */}
         {versionQuery && versionQuery !== "pending" && world && (
           <HistoricalSnapshotBanner
@@ -933,11 +933,11 @@ export default function ViewWorldPage() {
             <div className="lg:col-span-9 space-y-10">
               {/* Section 1: Realm Lore / Description */}
               <section aria-label="Realm Chronicle & Lore">
-                <div className="prose prose-invert max-w-none text-[#d6d2e6]">
+                <div className="prose prose-invert max-w-none text-text-secondary">
                   {world.description ? (
                     <MarkdownEditor value={world.description} readOnly />
                   ) : (
-                    <p className="text-sm italic text-[#757a8a]">
+                    <p className="text-sm italic text-text-subtle">
                       No lore has been written for this realm yet.
                     </p>
                   )}
@@ -958,21 +958,21 @@ export default function ViewWorldPage() {
             <div className="lg:col-span-3 space-y-6 lg:sticky lg:top-24">
               <SpecsCard
                 title="Realm Specifications"
-                icon={<Shield className="h-5 w-5 text-[#8d74ff]" />}
+                icon={<Shield className="h-5 w-5 text-brand-primary" />}
                 footer={
                   <Link
                     to={`/users/${world.creator_id}`}
                     className="group/creator flex items-center gap-3 rounded-xl p-1 -m-1 transition hover:bg-white/[0.05]"
                     title={`View ${creatorDisplayName}'s profile`}
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8d74ff] to-[#00b4d8] text-sm font-bold text-white shadow-md transition group-hover/creator:scale-105">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-primary to-brand-cyan text-sm font-bold text-white shadow-md transition group-hover/creator:scale-105">
                       {creatorDisplayName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-xs font-bold text-white group-hover/creator:underline">{creatorDisplayName}</span>
                       </div>
-                      <p className="text-[11px] text-[#848796]">Realm Architect</p>
+                      <p className="text-xs text-text-muted">Realm Architect</p>
                     </div>
                   </Link>
                 }
@@ -983,7 +983,7 @@ export default function ViewWorldPage() {
                     <button
                       type="button"
                       onClick={() => handleShare()}
-                      className="inline-flex items-center gap-1 font-mono font-bold text-[#b5a0ff] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 font-mono font-bold text-brand-300 hover:underline cursor-pointer"
                     >
                       <span>#{world.world_id}</span>
                       <Copy className="h-3 w-3 opacity-60" />
@@ -998,7 +998,7 @@ export default function ViewWorldPage() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("versions")}
-                      className="inline-flex items-center gap-1 font-mono font-semibold text-[#8d74ff] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 font-mono font-semibold text-brand-primary hover:underline cursor-pointer"
                     >
                       {world.version_name || "Initial"}
                     </button>
@@ -1060,13 +1060,13 @@ export default function ViewWorldPage() {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
               {/* Search Bar */}
               <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7d8294]" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-text-subtle" />
                 <input
                   type="text"
                   value={entitySearch}
                   onChange={(e) => setEntitySearch(e.target.value)}
                   placeholder="Search characters, locations, relics, factions..."
-                  className="w-full rounded-xl border border-white/10 bg-[#121622] py-2.5 pl-10 pr-4 text-xs sm:text-sm text-white placeholder-[#686c7c] focus:border-[#8d74ff] focus:outline-none focus:ring-1 focus:ring-[#8d74ff]"
+                  className="w-full rounded-xl border border-white/10 bg-surface-card py-2.5 pl-10 pr-4 text-xs sm:text-sm text-white placeholder-text-subtle focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 />
               </div>
 
@@ -1077,8 +1077,8 @@ export default function ViewWorldPage() {
                     key={type}
                     onClick={() => setSelectedEntityType(type)}
                     className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${selectedEntityType === type
-                      ? "bg-[#8d74ff]/20 text-[#cbb8ff] border border-[#8d74ff]/40"
-                      : "bg-white/[0.04] text-[#8c909f] hover:bg-white/[0.08] hover:text-white border border-white/[0.08]"
+                      ? "bg-brand-primary/20 text-brand-200 border border-brand-primary/40"
+                      : "bg-white/[0.04] text-text-muted hover:bg-white/[0.08] hover:text-white border border-white/[0.08]"
                       }`}
                   >
                     {type === "All" ? "All" : entityTypeLabel(type)}
@@ -1116,11 +1116,11 @@ export default function ViewWorldPage() {
               </div>
             ) : filteredEntities.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
-                <Layers className="h-10 w-10 text-[#7d8294] mb-3" />
+                <Layers className="h-10 w-10 text-text-subtle mb-3" />
                 <h3 className="text-base font-bold text-white">
                   {entities.length === 0 ? "No Codex Entries Yet" : "No Codex Entries Found"}
                 </h3>
-                <p className="text-xs text-[#8c909f] mt-1 max-w-sm">
+                <p className="text-xs text-text-muted mt-1 max-w-sm">
                   {entities.length === 0
                     ? "This realm has no entities yet. Add the first character, location or faction."
                     : "No entities match your search criteria. Try modifying your search term or add a new entry."}
@@ -1212,7 +1212,7 @@ export default function ViewWorldPage() {
         {(isLoadingSimilar || similarWorlds.length > 0) && (
           <section className="mt-12 border-t border-white/[0.06] pt-8">
             <div className="mb-5 flex items-center gap-2.5">
-              <Compass className="h-4 w-4 text-[#54d8e4]" />
+              <Compass className="h-4 w-4 text-brand-cyan" />
               <h2 className="text-base font-bold text-white">Realms like this one</h2>
             </div>
 
@@ -1318,7 +1318,7 @@ export default function ViewWorldPage() {
               <AlertCircle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-rose-300 mb-0.5">Permanent & Irreversible Action</p>
-                <p className="text-[#d8b8b8] text-xs">
+                <p className="text-rose-200/80 text-xs">
                   All recorded lore, entity articles, chronicles, and community discussions for{" "}
                   <strong className="text-white font-bold">{world.name}</strong> will be permanently wiped from the multiverse.
                 </p>
@@ -1327,9 +1327,9 @@ export default function ViewWorldPage() {
 
             {/* Total Views and Likes Stat Cards */}
             <div className="rounded-xl border border-white/[0.08] bg-black/40 p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#9599a6]">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-text-muted">
                 <span>Realm Legacy To Be Lost</span>
-                <span className="text-[10px] text-[#717584]">Cannot be recovered</span>
+                <span className="text-2xs text-text-subtle">Cannot be recovered</span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {/* Views Stat */}
@@ -1341,7 +1341,7 @@ export default function ViewWorldPage() {
                     <div className="text-base font-bold text-white tracking-tight truncate">
                       {Number(world.views || 0).toLocaleString()}
                     </div>
-                    <div className="text-[11px] text-cyan-300/80 font-medium">
+                    <div className="text-xs text-cyan-300/80 font-medium">
                       Total Views
                     </div>
                   </div>
@@ -1356,7 +1356,7 @@ export default function ViewWorldPage() {
                     <div className="text-base font-bold text-white tracking-tight truncate">
                       {Number(likeCount || 0).toLocaleString()}
                     </div>
-                    <div className="text-[11px] text-rose-300/80 font-medium">
+                    <div className="text-xs text-rose-300/80 font-medium">
                       Total Likes
                     </div>
                   </div>
@@ -1366,7 +1366,7 @@ export default function ViewWorldPage() {
 
             {/* Type to Confirm Section */}
             <div className="space-y-2 pt-1">
-              <label htmlFor="delete-confirm-input" className="block text-xs text-[#cfcbdc]">
+              <label htmlFor="delete-confirm-input" className="block text-xs text-text-secondary">
                 To verify, type <span className="font-semibold text-white select-all bg-white/10 px-1.5 py-0.5 rounded border border-white/10 font-mono">delete {world.name}</span> in the box below:
               </label>
               <div className="relative">
@@ -1377,7 +1377,7 @@ export default function ViewWorldPage() {
                   value={deleteConfirmText}
                   onChange={(e) => setDeleteConfirmText(e.target.value)}
                   placeholder={`Type "delete ${world.name}" to confirm`}
-                  className={`w-full rounded-xl border bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-[#5e6270] focus:outline-none transition-all ${isDeleteConfirmed
+                  className={`w-full rounded-xl border bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-text-subtle focus:outline-none transition-all ${isDeleteConfirmed
                     ? "border-rose-500/60 ring-2 ring-rose-500/20 focus:border-rose-500 focus:ring-rose-500/30"
                     : "border-white/15 focus:border-white/30 focus:ring-2 focus:ring-white/10"
                     }`}

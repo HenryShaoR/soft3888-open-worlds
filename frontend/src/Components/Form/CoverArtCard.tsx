@@ -122,8 +122,8 @@ export function CoverArtCard({
       <fieldset disabled={disabled || isGeneratingCover} className="min-w-0">
         {children}
       </fieldset>
-      <div id={`${id}-ai-prompt`} className="mt-3 space-y-3 rounded-xl border border-[#a78bfa]/20 bg-[#111520] p-4">
-        <label htmlFor={`${id}-additional-input`} className="block text-xs font-semibold text-[#d5c7ff]">
+      <div id={`${id}-ai-prompt`} className="mt-3 space-y-3 rounded-xl border border-brand-primary/20 bg-surface-card p-4">
+        <label htmlFor={`${id}-additional-input`} className="block text-xs font-semibold text-brand-200">
           AI Generation:
         </label>
         <textarea
@@ -136,17 +136,17 @@ export function CoverArtCard({
           rows={3}
           placeholder="A misty skyline at dusk, watercolor textures, a soft violet palette…"
           aria-describedby={`${id}-prompt-help`}
-          className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-[#efedf4] placeholder:text-[#6c707e] focus:border-[#a78bfa]/60 focus:outline-none focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-60"
+          className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-text-primary placeholder:text-text-subtle focus:border-brand-primary/60 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 disabled:opacity-60"
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p id={`${id}-prompt-help`} className="text-xs text-[#8b909f]">Inspired by your {target}’s name and lore. Review before applying.</p>
+          <p id={`${id}-prompt-help`} className="text-xs text-text-muted">Inspired by your {target}’s name and lore. Review before applying.</p>
           <Button ref={coverGenerateButtonRef} type="button" size="sm" onClick={handleGenerateCover}
             isLoading={isGeneratingCover} disabled={disabled || generationDisabled || Boolean(pendingCover)}
             leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}>
             {isGeneratingCover ? "Creating your cover…" : "Generate Cover"}
           </Button>
         </div>
-        {isGeneratingCover && <p role="status" className="text-xs text-[#b6a0ff]">Painting your {target}. This may take a few minutes.</p>}
+        {isGeneratingCover && <p role="status" className="text-xs text-brand-300">Painting your {target}. This may take a few minutes.</p>}
         {coverGenerationError && (
           <div role="alert" className="rounded-lg border border-red-400/25 bg-red-400/5 p-3 text-xs text-red-200">
             <p>{coverGenerationError}</p>
@@ -164,7 +164,7 @@ export function CoverArtCard({
                 className="max-h-[55vh] w-full object-contain" />
             </div>
             {coverPreviewError && <p role="alert" className="text-sm text-red-400">The preview could not load. Reject this image and try again.</p>}
-            {!isCoverPreviewLoaded && !coverPreviewError && <p role="status" className="text-xs text-[#aaa3bd]">Loading your preview…</p>}
+            {!isCoverPreviewLoaded && !coverPreviewError && <p role="status" className="text-xs text-text-muted">Loading your preview…</p>}
             <div className="flex flex-wrap justify-end gap-3">
               <Button type="button" variant="outline" autoFocus onClick={dismissCoverPreview}>Reject this Cover Image</Button>
               <Button type="button" onClick={acceptCoverPreview} disabled={disabled || generationDisabled || !isCoverPreviewLoaded || coverPreviewError}>Accept this Cover Image</Button>

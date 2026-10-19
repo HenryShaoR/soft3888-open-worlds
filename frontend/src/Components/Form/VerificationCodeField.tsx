@@ -101,7 +101,7 @@ const VerificationCodeField = ({
         type="button"
         onClick={handleSendCode}
         disabled={sendingCode || cooldown > 0 || disabled}
-        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-[#888591] transition hover:text-[#c6c1cf] cursor-pointer disabled:cursor-not-allowed disabled:text-[#5c5a64] disabled:hover:text-[#5c5a64]"
+        className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-medium text-text-muted transition hover:text-text-primary cursor-pointer disabled:cursor-not-allowed disabled:text-text-subtle disabled:hover:text-text-subtle"
       >
         {sendingCode ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Send code"}
       </button>

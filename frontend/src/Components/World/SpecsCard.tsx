@@ -9,7 +9,7 @@ export interface SpecsRowProps {
 export function SpecsRow({ label, value }: SpecsRowProps) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[#848796] shrink-0">{label}</span>
+      <span className="text-text-muted shrink-0">{label}</span>
       <div className="font-semibold text-white text-right truncate">{value}</div>
     </div>
   );
@@ -25,14 +25,14 @@ export interface SpecsCardProps {
 
 export function SpecsCard({
   title = "Specifications",
-  icon = <Shield className="h-5 w-5 text-[#8d74ff]" />,
+  icon = <Shield className="h-5 w-5 text-brand-primary" />,
   children,
   footer,
   className = "",
 }: SpecsCardProps) {
   return (
     <div
-      className={`rounded-2xl border border-white/[0.08] bg-[#10141e]/90 p-6 shadow-[0_16px_50px_rgba(0,0,0,0.35)] backdrop-blur-xl space-y-5 ${className}`}
+      className={`rounded-2xl border border-white/[0.08] bg-surface-card/90 p-6 shadow-2xl backdrop-blur-xl space-y-5 ${className}`}
     >
       <div className="flex items-center gap-2.5 pb-4 border-b border-white/[0.08]">
         {icon}

@@ -216,7 +216,7 @@ function HorizontalScrollContainer({
     <div className="relative overflow-hidden rounded-2xl">
       {/* Left transparent gradient transition */}
       <div
-        className={`pointer-events-none absolute left-0 top-0 bottom-4 z-20 w-16 sm:w-24 bg-gradient-to-r from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${
+        className={`pointer-events-none absolute left-0 top-0 bottom-4 z-20 w-16 sm:w-24 bg-gradient-to-r from-surface-base via-surface-base/80 to-transparent transition-opacity duration-300 ease-in-out ${
           canScrollLeft ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -231,7 +231,7 @@ function HorizontalScrollContainer({
 
       {/* Right transparent gradient transition */}
       <div
-        className={`pointer-events-none absolute right-0 top-0 bottom-4 z-20 w-16 sm:w-28 bg-gradient-to-l from-[#090c12] via-[#090c12]/80 to-transparent transition-opacity duration-300 ease-in-out ${
+        className={`pointer-events-none absolute right-0 top-0 bottom-4 z-20 w-16 sm:w-28 bg-gradient-to-l from-surface-base via-surface-base/80 to-transparent transition-opacity duration-300 ease-in-out ${
           canScrollRight ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -241,17 +241,17 @@ function HorizontalScrollContainer({
 
 function EmptyMyWorldsPlaceholder({ onForge }: { onForge: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-12 text-center backdrop-blur-md transition-all">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8d74ff]/20 bg-[#8d74ff]/10 text-[#a78bfa] shadow-[0_0_24px_rgba(141,116,255,0.15)]">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-dark-900/60 to-dark-950/80 px-6 py-12 text-center backdrop-blur-md transition-all">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-brand-primary/20 bg-brand-primary/10 text-brand-300 shadow-md shadow-brand-glow/15">
         <Sparkles className="h-7 w-7" />
       </div>
       <h3 className="text-lg font-bold text-white">No active realms yet</h3>
-      <p className="mt-1.5 max-w-md text-xs sm:text-sm text-[#8c909f] leading-relaxed">
+      <p className="mt-1.5 max-w-md text-xs sm:text-sm text-text-muted leading-relaxed">
         You haven't forged any worlds yet. Bring your imagination to life by creating your first realm with lore, factions, and maps.
       </p>
       <button
         onClick={onForge}
-        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-[0_8px_24px_rgba(125,56,232,0.35)] hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_30px_rgba(125,56,232,0.48)] transition-all cursor-pointer"
+        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-500 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-brand-glow/30 hover:from-brand-600 hover:to-brand-400 hover:shadow-brand-glow/50 transition-all cursor-pointer"
       >
         <Plus className="h-4 w-4" />
         Forge Your First World
@@ -275,9 +275,9 @@ function EmptyExploreWorldsPlaceholder({
   const filterLabel = tag !== "All" ? `tag "${tag}"` : `category "${filter}"`;
 
   return (
-    <div className="mt-7 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-[#141824]/60 to-[#0c0e17]/80 px-6 py-12 text-center backdrop-blur-md transition-all">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-[#8c909f] shadow-inner">
-        <Compass className="h-7 w-7 text-[#9b67ff]" />
+    <div className="mt-7 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.12] bg-gradient-to-b from-dark-900/60 to-dark-950/80 px-6 py-12 text-center backdrop-blur-md transition-all">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-text-muted shadow-inner">
+        <Compass className="h-7 w-7 text-brand-primary" />
       </div>
       <h3 className="text-lg font-bold text-white">
         {searchTerm
@@ -286,7 +286,7 @@ function EmptyExploreWorldsPlaceholder({
             ? `No worlds found for ${filterLabel}`
             : "No worlds discovered yet"}
       </h3>
-      <p className="mt-1.5 max-w-md text-xs sm:text-sm text-[#8c909f] leading-relaxed">
+      <p className="mt-1.5 max-w-md text-xs sm:text-sm text-text-muted leading-relaxed">
         {searchTerm
           ? "Try a different name, genre, or tag, or clear the search to explore all public worlds."
           : isFiltered
@@ -297,7 +297,7 @@ function EmptyExploreWorldsPlaceholder({
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
             onClick={onResetFilter}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs sm:text-sm font-semibold text-[#ded9ec] hover:bg-white/[0.1] hover:text-white transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs sm:text-sm font-semibold text-text-secondary hover:bg-white/[0.1] hover:text-white transition-all cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Show All Worlds
@@ -592,25 +592,25 @@ export default function HomePage() {
   );
 
   return (
-    <div className="mx-auto flex max-w-[1500px] flex-col px-6 py-10 lg:px-10">
+    <div className="mx-auto flex max-w-7xl 2xl:max-w-screen-2xl flex-col px-6 py-10 lg:px-10">
       {/* Hero Welcome Banner */}
-      <section className="order-1 overflow-hidden rounded-[18px] border border-white/[0.08] bg-[linear-gradient(110deg,#21104a_0%,#15174d_48%,#092126_100%)] px-7 py-8 shadow-[0_24px_80px_rgba(0,0,0,0.30)] md:px-10">
+      <section className="order-1 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-purple-950 via-dark-900 to-cyan-950 px-7 py-8 shadow-2xl md:px-10">
         <div className="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-3xl font-bold text-white md:text-4xl">
               Good evening, {user?.username ?? (user?.user_id ? `User #${user.user_id}` : "Creator")}!
             </h1>
-            <p className="mt-4 text-base text-[#aaa9bb]">
+            <p className="mt-4 text-base text-text-muted">
               {isLoadingDashboard ? (
                 "Loading your creator dashboard…"
               ) : currentDashboardStats ? (
                 <>
                   Your creations have earned{" "}
-                  <span className="font-semibold text-[#b59cff]">
+                  <span className="font-semibold text-brand-300">
                     {formatDashboardCount(currentDashboardStats.likes)} likes
                   </span>{" "}
                   and{" "}
-                  <span className="font-semibold text-[#54d8e4]">
+                  <span className="font-semibold text-cyan-400">
                     {formatDashboardCount(currentDashboardStats.views)} views
                   </span>.
                 </>
@@ -636,7 +636,7 @@ export default function HomePage() {
                 >
                   {value}
                 </div>
-                <div className="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#777b89]">
+                <div className="mt-2 text-xs font-semibold uppercase tracking-widest text-text-subtle">
                   {label}
                 </div>
               </div>
@@ -649,23 +649,23 @@ export default function HomePage() {
       <section className="order-3 mt-12">
         <div className="mb-6 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-[#f2f2f6]">
+            <h2 className="text-2xl font-bold text-text-primary">
               Continue Building
             </h2>
-            <p className="text-xs text-[#8c909f] mt-0.5">
+            <p className="text-xs text-text-muted mt-0.5">
               Pick up where you left off in your active realms.
             </p>
           </div>
           <button
             onClick={handleViewMyWorlds}
-            className="text-sm font-semibold text-[#9b67ff] hover:text-[#b996ff] transition-colors cursor-pointer"
+            className="text-sm font-semibold text-brand-primary hover:text-brand-300 transition-colors cursor-pointer"
           >
             View all my worlds
           </button>
         </div>
 
         {isMyWorldsLoading ? (
-          <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
+          <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-80 sm:auto-cols-96 md:auto-cols-105 gap-6">
             {[1, 2, 3].map((i) => (
               <WorldCardSkeleton key={i} />
             ))}
@@ -673,7 +673,7 @@ export default function HomePage() {
         ) : myWorlds.length === 0 ? (
           <EmptyMyWorldsPlaceholder onForge={handleCreateWorld} />
         ) : (
-          <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
+          <HorizontalScrollContainer className="grid grid-rows-1 grid-flow-col auto-cols-80 sm:auto-cols-96 md:auto-cols-105 gap-6">
             {myWorlds.map((world) => (
               <WorldCard
                 key={world.id}
@@ -701,10 +701,10 @@ export default function HomePage() {
       <section className={searchTerm ? "order-2 mt-10" : "order-4 mt-14"}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-[#f2f2f6]">
+            <h2 className="text-2xl font-bold text-text-primary">
               {searchTerm ? "Search Results" : "Explore Worlds"}
             </h2>
-            <p className="text-xs text-[#8c909f] mt-0.5">
+            <p className="text-xs text-text-muted mt-0.5">
               {searchTerm
                 ? `Worlds matching “${searchTerm}”.`
                 : "Discover multiverse realms crafted by the community."}
@@ -715,7 +715,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={clearSearch}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.045] px-3.5 py-2 text-xs font-semibold text-[#b8bbc5] transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.045] px-3.5 py-2 text-xs font-semibold text-text-secondary transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
               Cancel search
@@ -735,8 +735,8 @@ export default function HomePage() {
                   onClick={() => setSelectedFilter(filter)}
                   className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     isActive
-                      ? "border-[#8a52ff] bg-[#8a52ff]/20 text-[#c7abff] shadow-[0_2px_12px_rgba(138,82,255,0.2)]"
-                      : "border-white/[0.09] bg-white/[0.02] text-[#858a96] hover:border-white/[0.18] hover:text-white"
+                      ? "border-brand-primary bg-brand-primary/20 text-brand-300 shadow-sm shadow-brand-glow/20"
+                      : "border-white/[0.09] bg-white/[0.02] text-text-muted hover:border-white/[0.18] hover:text-white"
                   }`}
                 >
                   {filter}
@@ -746,7 +746,7 @@ export default function HomePage() {
           </div>
 
           {/* Divider */}
-          <div className="hidden sm:block h-5 w-[1px] bg-white/10" />
+          <div className="hidden sm:block h-5 w-px bg-white/10" />
 
           {/* Tag Dropdown List */}
           <div ref={dropdownRef} className="relative">
@@ -755,8 +755,8 @@ export default function HomePage() {
               onClick={() => setIsTagDropdownOpen((prev) => !prev)}
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 selectedTag !== "All"
-                  ? "border-[#8a52ff] bg-[#8a52ff]/20 text-[#c7abff] shadow-[0_2px_12px_rgba(138,82,255,0.2)]"
-                  : "border-white/[0.09] bg-white/[0.02] text-[#858a96] hover:border-white/[0.18] hover:text-white"
+                  ? "border-brand-primary bg-brand-primary/20 text-brand-300 shadow-sm shadow-brand-glow/20"
+                  : "border-white/[0.09] bg-white/[0.02] text-text-muted hover:border-white/[0.18] hover:text-white"
               }`}
             >
               <Tag className="h-3.5 w-3.5" />
@@ -765,7 +765,7 @@ export default function HomePage() {
             </button>
 
             {isTagDropdownOpen && (
-              <div className="absolute left-0 mt-2 z-30 w-56 rounded-2xl border border-white/[0.1] bg-[#12151f]/95 p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+              <div className="absolute left-0 mt-2 z-30 w-56 rounded-2xl border border-white/[0.1] bg-surface-modal/95 p-1.5 shadow-2xl backdrop-blur-xl">
                 <div className="max-h-60 overflow-y-auto custom-scrollbar p-1 space-y-0.5">
                   <button
                     type="button"
@@ -775,12 +775,12 @@ export default function HomePage() {
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
                       selectedTag === "All"
-                        ? "bg-[#8a52ff]/20 text-[#c7abff]"
-                        : "text-[#a6a9b6] hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-brand-primary/20 text-brand-300"
+                        : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                     }`}
                   >
                     <span>All Tags & Genres</span>
-                    {selectedTag === "All" && <Check className="h-3.5 w-3.5 text-[#8a52ff]" />}
+                    {selectedTag === "All" && <Check className="h-3.5 w-3.5 text-brand-primary" />}
                   </button>
 
                   <div className="my-1 border-t border-white/[0.06]" />
@@ -797,12 +797,12 @@ export default function HomePage() {
                         }}
                         className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition cursor-pointer ${
                           isSelected
-                            ? "bg-[#8a52ff]/20 text-[#c7abff]"
-                            : "text-[#a6a9b6] hover:bg-white/[0.06] hover:text-white"
+                            ? "bg-brand-primary/20 text-brand-300"
+                            : "text-text-muted hover:bg-white/[0.06] hover:text-white"
                         }`}
                       >
                         <span>{tag}</span>
-                        {isSelected && <Check className="h-3.5 w-3.5 text-[#8a52ff]" />}
+                        {isSelected && <Check className="h-3.5 w-3.5 text-brand-primary" />}
                       </button>
                     );
                   })}
@@ -814,7 +814,7 @@ export default function HomePage() {
 
         {/* World Grid - 2 rows, horizontally scrollable */}
         {isLoadingAllWorlds ? (
-          <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
+          <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-80 sm:auto-cols-96 md:auto-cols-105 gap-6">
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <WorldCardSkeleton key={i} />
             ))}
@@ -827,7 +827,7 @@ export default function HomePage() {
             onResetFilter={resetExploreFilters}
           />
         ) : (
-          <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-[330px] sm:auto-cols-[380px] md:auto-cols-[420px] gap-6">
+          <HorizontalScrollContainer className="mt-7 grid grid-rows-2 grid-flow-col auto-cols-80 sm:auto-cols-96 md:auto-cols-105 gap-6">
             {exploreWorlds.map((world) => (
               <WorldCard
                 key={world.id}

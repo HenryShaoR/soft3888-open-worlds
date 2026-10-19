@@ -67,14 +67,14 @@ export function Modal({
         <div
           role="dialog"
           aria-modal="true"
-          className={`relative my-auto w-full ${maxWidthClasses} flex flex-col max-h-[88vh] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#121620] shadow-[0_24px_80px_rgba(0,0,0,0.75)] text-left z-10 animate-scaleUp`}
+          className={`relative my-auto w-full ${maxWidthClasses} flex flex-col max-h-[88vh] overflow-hidden rounded-2xl border border-border-default bg-surface-modal shadow-2xl text-left z-10 animate-scaleUp`}
         >
           {/* Subtle top glow */}
-          <div className="pointer-events-none absolute -left-20 -top-20 h-48 w-48 rounded-full bg-[#8a52ff]/15 blur-3xl" />
-          <div className="pointer-events-none absolute -right-20 -bottom-20 h-48 w-48 rounded-full bg-[#00b4d8]/15 blur-3xl" />
+          <div className="pointer-events-none absolute -left-20 -top-20 h-48 w-48 rounded-full bg-brand-500/15 blur-3xl" />
+          <div className="pointer-events-none absolute -right-20 -bottom-20 h-48 w-48 rounded-full bg-cyan-500/15 blur-3xl" />
 
           {(title || showCloseButton) && (
-            <div className="flex shrink-0 items-start justify-between border-b border-white/[0.08] px-6 py-4.5">
+            <div className="flex shrink-0 items-start justify-between border-b border-border-subtle px-6 py-4">
               <div>
                 {title && (
                   <h3 className="text-lg font-bold tracking-tight text-white">
@@ -82,14 +82,14 @@ export function Modal({
                   </h3>
                 )}
                 {description && (
-                  <p className="mt-1 text-xs text-[#9599a6]">{description}</p>
+                  <p className="mt-1 text-xs text-text-muted">{description}</p>
                 )}
               </div>
               {showCloseButton && (
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg p-1.5 text-[#8a8d9a] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  className="rounded-lg p-1.5 text-text-muted hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
                   aria-label="Close dialog"
                 >
                   <X className="h-5 w-5" />

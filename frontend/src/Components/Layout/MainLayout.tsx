@@ -40,6 +40,8 @@ export interface MainLayoutProps {
   onCreateWorld?: () => void;
 }
 
+const DEFAULT_RELATION_COLOR = "#8d74ff";
+
 export default function MainLayout({
   children,
   user: initialUser,
@@ -114,7 +116,7 @@ export default function MainLayout({
             entity_2: args.direction === "incoming" ? Number(proposal.base.entity_id) : args.other_entity_id,
             relation_type: args.relation_type,
             directed: args.directed,
-            color: Number.parseInt((args.color ?? "#8d74ff").replace(/^#/, ""), 16),
+            color: Number.parseInt((args.color ?? DEFAULT_RELATION_COLOR).replace(/^#/, ""), 16),
           }
         : {
             ...(args.relation_type !== undefined ? { relation_type: args.relation_type } : {}),
@@ -157,7 +159,7 @@ export default function MainLayout({
                 direction: relation.arguments.direction,
                 relation_type: relation.arguments.relation_type,
                 directed: relation.arguments.directed,
-                color: Number.parseInt((relation.arguments.color ?? "#8d74ff").replace(/^#/, ""), 16),
+                color: Number.parseInt((relation.arguments.color ?? DEFAULT_RELATION_COLOR).replace(/^#/, ""), 16),
               })),
             } : {}),
           };
@@ -313,25 +315,25 @@ export default function MainLayout({
   const mobileNavLinkClass = (isActive: boolean) =>
     `rounded-lg px-3.5 py-2.5 text-sm font-semibold transition ${isActive
       ? "bg-white/[0.08] text-white"
-      : "text-[#8e93a0] hover:bg-white/[0.06] hover:text-white"
+      : "text-text-muted hover:bg-white/[0.06] hover:text-white"
     }`;
 
   return (
-    <div className="min-h-screen bg-[#090c12] text-[#ececf2]">
+    <div className="min-h-screen bg-surface-base text-text-primary">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#090c12]/90 backdrop-blur-xl transition-colors">
-        <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-4 px-6 lg:px-10">
+      <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface-base/90 backdrop-blur-xl transition-colors">
+        <div className="mx-auto flex h-20 max-w-7xl 2xl:max-w-screen-2xl items-center justify-between gap-4 px-6 lg:px-10">
           {/* Logo & Navigation */}
           <div className="flex items-center gap-8">
             <Link to="/home" aria-label="OpenWorld home" className="flex shrink-0 items-center gap-3 transition hover:opacity-90">
               <img src={Logo} alt="Logo" className="w-10 h-10" />
-              <span className="hidden text-xl font-bold tracking-tight text-[#f3f4f8] sm:inline">
+              <span className="hidden text-xl font-bold tracking-tight text-text-primary sm:inline">
                 OpenWorld
               </span>
             </Link>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden items-center gap-1 text-sm font-semibold text-[#8e93a0] lg:flex">
+            <nav className="hidden items-center gap-1 text-sm font-semibold text-text-muted lg:flex">
               {navItems.map((item) =>
                 item.to ? (
                   <NavLink
@@ -359,7 +361,7 @@ export default function MainLayout({
           {/* Center Search Bar */}
           <form
             onSubmit={handleSearchSubmit}
-            className="hidden flex-1 max-w-[480px] items-center lg:flex"
+            className="hidden flex-1 max-w-lg items-center lg:flex"
           >
             <WorldSearchAutocomplete
               value={searchTerm}
@@ -367,7 +369,7 @@ export default function MainLayout({
               apiUrl={API_URL}
               enabled={!isLoading}
               ariaLabel="Search worlds in header"
-              inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none transition duration-200 focus:border-[#8d74ff]/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-[#8d74ff]/20 [&::-webkit-search-cancel-button]:appearance-none"
+              inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-text-primary placeholder-text-subtle outline-none transition duration-200 focus:border-brand-primary/50 focus:bg-white/[0.07] focus:ring-2 focus:ring-brand-primary/20 [&::-webkit-search-cancel-button]:appearance-none"
               placeholder="Search world names and tags..."
               onChange={(value) =>
                 setSearchDraft({ source: locationKey, value })
@@ -383,7 +385,7 @@ export default function MainLayout({
               to="/search"
               aria-label="Open world search"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] text-text-muted transition hover:bg-white/[0.08] hover:text-white lg:hidden"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -398,7 +400,7 @@ export default function MainLayout({
                 <button
                   type="button"
                   onClick={handleCreateWorld}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_30px_rgba(125,56,232,0.30)] transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] hover:shadow-[0_12px_35px_rgba(125,56,232,0.45)] active:scale-[0.98] cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 px-5 py-2.5 text-sm font-bold text-white shadow-brand-glow transition duration-200 hover:from-brand-500 hover:to-brand-300 hover:shadow-brand-glow-lg active:scale-[0.98] cursor-pointer"
                 >
                   <span>+</span>
                   <span>Create World</span>
@@ -408,7 +410,7 @@ export default function MainLayout({
                 <div className="relative group py-2">
                   <button
                     type="button"
-                    className="h-10 w-10 cursor-pointer rounded-full transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[#4e89ff]/50"
+                    className="h-10 w-10 cursor-pointer rounded-full transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-avatar-400/50"
                     title={user?.username ?? "User profile"}
                     aria-label="User profile menu"
                   >
@@ -417,10 +419,10 @@ export default function MainLayout({
 
                   {/* User Dropdown Menu (reveals on hover/focus) */}
                   <div className="invisible absolute right-0 top-full z-50 w-56 pt-1.5 opacity-0 pointer-events-none transition-all duration-200 ease-out group-hover:visible group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 group-focus-within:pointer-events-auto">
-                    <div className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151e] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
-                      <div className="border-b border-white/[0.07] px-3.5 py-3">
-                        <p className="text-xs font-semibold text-[#8e93a0]">Signed in as</p>
-                        <p className="truncate text-sm font-bold text-[#f0eef5]">
+                    <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-card p-1.5 shadow-2xl backdrop-blur-2xl">
+                      <div className="border-b border-border-subtle px-3.5 py-3">
+                        <p className="text-xs font-semibold text-text-muted">Signed in as</p>
+                        <p className="truncate text-sm font-bold text-text-primary">
                           {user?.username ?? `User #${user?.userId ?? "Guest"}`}
                         </p>
                       </div>
@@ -428,24 +430,24 @@ export default function MainLayout({
                       <div className="py-1">
                         <Link
                           to="/profile"
-                          className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
+                          className="flex w-full items-center rounded-lg px-3.5 py-2 text-xs font-semibold text-text-secondary transition hover:bg-white/[0.07] hover:text-white"
                         >
                           My Profile
                         </Link>
                         <button
                           type="button"
                           onClick={handleMyWorlds}
-                          className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-[#d4d1e0] transition hover:bg-white/[0.07] hover:text-white"
+                          className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-text-secondary transition hover:bg-white/[0.07] hover:text-white"
                         >
                           My Worlds
                         </button>
                       </div>
 
-                      <div className="border-t border-white/[0.07] pt-1">
+                      <div className="border-t border-border-subtle pt-1">
                         <button
                           type="button"
                           onClick={handleLogout}
-                          className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-[#ff8080] transition hover:bg-red-500/10 hover:text-[#ff9999]"
+                          className="flex w-full cursor-pointer items-center rounded-lg px-3.5 py-2 text-left text-xs font-semibold text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
                         >
                           Log out
                         </button>
@@ -458,13 +460,13 @@ export default function MainLayout({
               <nav className="hidden items-center gap-3 sm:flex">
                 <Link
                   to="/login"
-                  className="rounded-lg border border-white/[0.10] px-4 py-2 text-sm font-semibold text-[#d8d5e6] transition hover:border-[#7f77ff]/50 hover:bg-white/[0.06] hover:text-white"
+                  className="rounded-lg border border-white/[0.10] px-4 py-2 text-sm font-semibold text-text-secondary transition hover:border-brand-primary/50 hover:bg-white/[0.06] hover:text-white"
                 >
                   Login
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-lg bg-gradient-to-r from-[#7d38e8] to-[#31b9c8] px-4 py-2 text-sm font-bold text-white shadow-[0_10px_28px_rgba(49,185,200,0.20)] transition hover:brightness-110"
+                  className="rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-4 py-2 text-sm font-bold text-white shadow-cyan-glow transition hover:brightness-110"
                 >
                   Register
                 </Link>
@@ -475,7 +477,7 @@ export default function MainLayout({
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-[#aaa9bb] transition hover:bg-white/[0.08] hover:text-white lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-text-muted transition hover:bg-white/[0.08] hover:text-white lg:hidden"
               aria-label="Toggle navigation menu"
               aria-expanded={isMobileMenuOpen}
             >
@@ -492,7 +494,7 @@ export default function MainLayout({
 
         {/* Mobile Dropdown Drawer */}
         {isMobileMenuOpen && (
-          <div className="border-t border-white/[0.07] bg-[#0c0f17] px-6 py-4 lg:hidden">
+          <div className="border-t border-border-subtle bg-surface-card px-6 py-4 lg:hidden">
             {/* Mobile Search */}
             <form onSubmit={handleSearchSubmit} className="mb-4">
               <WorldSearchAutocomplete
@@ -501,7 +503,7 @@ export default function MainLayout({
                 apiUrl={API_URL}
                 enabled={!isLoading}
                 ariaLabel="Search worlds in mobile menu"
-                inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-[#ececf2] placeholder-[#727783] outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                inputClassName="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-2.5 pl-10 pr-10 text-sm text-text-primary placeholder-text-subtle outline-none [&::-webkit-search-cancel-button]:appearance-none"
                 placeholder="Search worlds..."
                 onChange={(value) =>
                   setSearchDraft({ source: locationKey, value })
@@ -537,7 +539,7 @@ export default function MainLayout({
               )}
             </div>
 
-            <div className="mt-4 border-t border-white/[0.07] pt-3 sm:hidden">
+            <div className="mt-4 border-t border-border-subtle pt-3 sm:hidden">
               {isAuthenticatedUser ? (
                 <button
                   type="button"
@@ -545,7 +547,7 @@ export default function MainLayout({
                     setIsMobileMenuOpen(false);
                     handleCreateWorld();
                   }}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
+                  className="w-full rounded-xl bg-gradient-to-r from-brand-600 to-brand-400 py-2.5 text-sm font-bold text-white shadow-md cursor-pointer"
                 >
                   + Create World
                 </button>
@@ -554,14 +556,14 @@ export default function MainLayout({
                   <Link
                     to="/login"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="rounded-lg border border-white/[0.10] px-4 py-2.5 text-center text-sm font-semibold text-[#d8d5e6] transition hover:border-[#7f77ff]/50 hover:bg-white/[0.06] hover:text-white"
+                    className="rounded-lg border border-white/[0.10] px-4 py-2.5 text-center text-sm font-semibold text-text-secondary transition hover:border-brand-primary/50 hover:bg-white/[0.06] hover:text-white"
                   >
                     Login
                   </Link>
                   <Link
                     to="/register"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="rounded-lg bg-gradient-to-r from-[#7d38e8] to-[#31b9c8] px-4 py-2.5 text-center text-sm font-bold text-white shadow-[0_10px_28px_rgba(49,185,200,0.20)] transition hover:brightness-110"
+                    className="rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-4 py-2.5 text-center text-sm font-bold text-white shadow-cyan-glow transition hover:brightness-110"
                   >
                     Register
                   </Link>

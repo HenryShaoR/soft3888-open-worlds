@@ -169,7 +169,7 @@ export default function AccessSharingModal({
       onClose={onClose}
       title={
         <div className="flex items-center gap-2">
-          <Users className="h-5 w-5 text-[#8d74ff]" />
+          <Users className="h-5 w-5 text-brand-primary" />
           <span>Manage Access</span>
         </div>
       }
@@ -183,14 +183,14 @@ export default function AccessSharingModal({
       <div className="space-y-6">
         {/* Share / Invite Form */}
         <form onSubmit={handleShare} className="space-y-3.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
-          <label className="block text-xs font-bold uppercase tracking-wider text-[#a8adba]">
+          <label className="block text-xs font-bold uppercase tracking-wider text-text-muted">
             Invite by Username
           </label>
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             {/* Username Input */}
             <div className="relative flex-1">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-[#727783]">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-text-subtle">
                 <User className="h-4 w-4" />
               </div>
               <input
@@ -201,7 +201,7 @@ export default function AccessSharingModal({
                   if (formError) setFormError(null);
                 }}
                 placeholder="Enter exact username..."
-                className="w-full rounded-xl border border-white/[0.09] bg-black/40 py-2 pl-9 pr-3 text-sm text-white placeholder-[#5c6070] outline-none transition focus:border-[#8d74ff] focus:ring-1 focus:ring-[#8d74ff]"
+                className="w-full rounded-xl border border-white/[0.09] bg-black/40 py-2 pl-9 pr-3 text-sm text-white placeholder-text-subtle outline-none transition focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               />
             </div>
 
@@ -212,8 +212,8 @@ export default function AccessSharingModal({
                 onClick={() => setRole("collaborator")}
                 className={`px-3 py-1 text-xs font-semibold rounded-lg transition cursor-pointer ${
                   role === "collaborator"
-                    ? "bg-[#8d74ff] text-white shadow-sm"
-                    : "text-[#8e93a0] hover:text-white"
+                    ? "bg-brand-primary text-white shadow-sm"
+                    : "text-text-muted hover:text-white"
                 }`}
               >
                 Collaborator
@@ -223,8 +223,8 @@ export default function AccessSharingModal({
                 onClick={() => setRole("viewer")}
                 className={`px-3 py-1 text-xs font-semibold rounded-lg transition cursor-pointer ${
                   role === "viewer"
-                    ? "bg-[#31b9c8] text-white shadow-sm"
-                    : "text-[#8e93a0] hover:text-white"
+                    ? "bg-cyan-500 text-white shadow-sm"
+                    : "text-text-muted hover:text-white"
                 }`}
               >
                 Viewer
@@ -235,14 +235,14 @@ export default function AccessSharingModal({
             <button
               type="submit"
               disabled={isSharing || !targetUsername.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7d38e8] to-[#9247ff] px-4 py-2 text-xs font-bold text-white shadow-md transition duration-200 hover:from-[#8a4af0] hover:to-[#9e5bff] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 px-4 py-2 text-xs font-bold text-white shadow-md transition duration-200 hover:from-brand-500 hover:to-brand-400 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
               <UserPlus className="h-3.5 w-3.5" />
               <span>{isSharing ? "Inviting..." : "Invite"}</span>
             </button>
           </div>
 
-          <p className="text-[11px] text-[#717684]">
+          <p className="text-xs text-text-muted">
             {role === "collaborator"
               ? "Collaborators can edit world lore, manage entities, and save version checkpoints."
               : "Viewers can view this world even if it is toggled to private."}
@@ -258,17 +258,17 @@ export default function AccessSharingModal({
         {/* Current Members Section */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#a8adba]">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Active Members ({members.length})
             </h4>
           </div>
 
           {isLoading ? (
-            <div className="py-6 text-center text-xs text-[#8e93a0]">
+            <div className="py-6 text-center text-xs text-text-muted">
               Loading members...
             </div>
           ) : members.length === 0 ? (
-            <div className="rounded-xl border border-white/[0.05] bg-white/[0.01] p-5 text-center text-xs text-[#717684]">
+            <div className="rounded-xl border border-white/[0.05] bg-white/[0.01] p-5 text-center text-xs text-text-muted">
               No collaborators or viewers added yet.
             </div>
           ) : (
@@ -279,7 +279,7 @@ export default function AccessSharingModal({
                   className="flex items-center justify-between p-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#254ea3] to-[#3b72de] text-xs font-bold text-white">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-avatar-600 to-avatar-400 text-xs font-bold text-white">
                       {member.username.charAt(0).toUpperCase()}
                     </div>
                     <span className="truncate text-xs font-bold text-white">
@@ -289,10 +289,10 @@ export default function AccessSharingModal({
 
                   <div className="flex items-center gap-2">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${
                         member.role === "collaborator"
-                          ? "bg-[#8d74ff]/20 text-[#c7b9ff] border border-[#8d74ff]/30"
-                          : "bg-[#31b9c8]/20 text-[#9be8f2] border border-[#31b9c8]/30"
+                          ? "bg-brand-primary/20 text-brand-200 border border-brand-primary/30"
+                          : "bg-cyan-500/20 text-cyan-200 border border-cyan-500/30"
                       }`}
                     >
                       <Shield className="h-2.5 w-2.5" />
@@ -305,14 +305,14 @@ export default function AccessSharingModal({
                           type="button"
                           disabled={revokingUserId === member.user_id}
                           onClick={() => handleRevoke(member)}
-                          className="px-2 py-0.5 text-[10px] font-bold rounded bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30 transition cursor-pointer"
+                          className="px-2 py-0.5 text-2xs font-bold rounded bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30 transition cursor-pointer"
                         >
                           Revoke?
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmRevokeId(null)}
-                          className="px-1.5 py-0.5 text-[10px] font-semibold text-[#8a8d9a] hover:text-white transition cursor-pointer"
+                          className="px-1.5 py-0.5 text-2xs font-semibold text-text-muted hover:text-white transition cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -321,7 +321,7 @@ export default function AccessSharingModal({
                       <button
                         type="button"
                         onClick={() => setConfirmRevokeId(member.user_id)}
-                        className="rounded-lg p-1.5 text-[#8a8d9a] hover:bg-red-500/15 hover:text-red-300 transition-colors cursor-pointer"
+                        className="rounded-lg p-1.5 text-text-muted hover:bg-red-500/15 hover:text-red-300 transition-colors cursor-pointer"
                         title={`Revoke access for ${member.username}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -337,7 +337,7 @@ export default function AccessSharingModal({
         {/* Pending Invitations Section */}
         {pending.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#a8adba]">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">
               Pending Invitations ({pending.length})
             </h4>
 
@@ -348,21 +348,21 @@ export default function AccessSharingModal({
                   className="flex items-center justify-between p-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-xs font-bold text-[#aaa9bb]">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-xs font-bold text-text-muted">
                       {item.username.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-xs font-semibold text-white">
                         {item.username}
                       </p>
-                      <p className="text-[10px] text-[#717684]">
+                      <p className="text-2xs text-text-muted">
                         Invited as {item.role}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/25">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-2xs font-semibold text-amber-300 border border-amber-500/25">
                       <Clock className="h-2.5 w-2.5" />
                       Awaiting acceptance
                     </span>
@@ -370,7 +370,7 @@ export default function AccessSharingModal({
                       type="button"
                       disabled={revokingUserId === item.user_id}
                       onClick={() => handleCancelPending(item)}
-                      className="rounded-lg p-1.5 text-[#8a8d9a] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                      className="rounded-lg p-1.5 text-text-muted hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
                       title="Cancel invitation"
                     >
                       <X className="h-3.5 w-3.5" />

@@ -70,7 +70,7 @@ export function VersionControlCard({
     !isUpdateCurrentMode;
 
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#111520]/90 p-5 shadow-lg backdrop-blur-xl transition-all duration-200 space-y-4">
+    <div className="rounded-2xl border border-white/[0.08] bg-surface-card/90 p-5 shadow-lg backdrop-blur-xl transition-all duration-200 space-y-4">
       {/* Header Bar */}
       <div
         onClick={() => setIsOpen((prev) => !prev)}
@@ -78,8 +78,8 @@ export function VersionControlCard({
         title={isOpen ? "Click to collapse" : "Click to expand"}
       >
         <div className="flex items-center gap-2">
-          <GitBranch className="h-4 w-4 text-[#8d74ff]" />
-          <h3 className="text-sm font-bold text-white group-hover:text-[#c7abff] transition-colors">
+          <GitBranch className="h-4 w-4 text-brand-primary" />
+          <h3 className="text-sm font-bold text-white group-hover:text-brand-300 transition-colors">
             Version Control
           </h3>
         </div>
@@ -94,24 +94,24 @@ export function VersionControlCard({
             </Badge>
           ) : (
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-[#787c8d]">Current:</span>
+              <span className="text-xs text-text-muted">Current:</span>
               <Badge variant="purple" size="sm">
                 {currentVersionName}
               </Badge>
               {isUpdateCurrentMode ? (
-                <span className="text-[10px] text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded">
+                <span className="text-2xs text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded">
                   In-place
                 </span>
               ) : isVersionNameChanged ? (
-                <span className="text-[10px] text-emerald-400 font-bold">
+                <span className="text-2xs text-emerald-400 font-bold">
                   → {newVersionName.trim()}
                 </span>
               ) : null}
             </div>
           )}
-          <div className="rounded-lg p-1 text-[#8b90a0] hover:bg-white/[0.06] hover:text-white transition-colors">
+          <div className="rounded-lg p-1 text-text-muted hover:bg-white/[0.06] hover:text-white transition-colors">
             <ChevronDown
-              className={`h-4 w-4 text-[#8d74ff] transition-transform duration-200 ${
+              className={`h-4 w-4 text-brand-primary transition-transform duration-200 ${
                 isOpen ? "rotate-180" : ""
               }`}
             />
@@ -122,8 +122,8 @@ export function VersionControlCard({
       {isOpen ? (
         <>
           {!hasContentChanges && (
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs text-[#8e93a4] flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 text-[#8d74ff] shrink-0" />
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs text-text-muted flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 text-brand-primary shrink-0" />
               <span>No {contentTypeName} changes yet. {hasPendingDraft || isCollaborator ? "You can still update draft notes." : "You can still update notes or create a release."}</span>
             </div>
           )}
@@ -134,7 +134,7 @@ export function VersionControlCard({
                 <Clock className="h-4 w-4" />
                 <span>Updating Current Pending Draft</span>
               </div>
-              <p className="text-neutral-300 leading-relaxed text-[11px]">
+              <p className="text-neutral-300 leading-relaxed text-xs">
                 A pending draft exists for this realm. Any modifications will update the pending draft directly without creating a new checkpoint version. The official release version name will be designated upon review and approval.
               </p>
             </div>
@@ -144,7 +144,7 @@ export function VersionControlCard({
                 <Clock className="h-4 w-4" />
                 <span>Collaborator Mode: Push for Approval</span>
               </div>
-              <p className="text-neutral-300 leading-relaxed text-[11px]">
+              <p className="text-neutral-300 leading-relaxed text-xs">
                 Your first save creates a shared draft if none exists. Owners and collaborators can edit it; the owner approves the entire draft to publish it.
               </p>
             </div>
@@ -153,7 +153,7 @@ export function VersionControlCard({
           {/* Strategy Selector (New Version vs Update Current) */}
           {!isCollaborator && !hasPendingDraft && showUpdateCurrentOption && onIsUpdateCurrentModeChange && (
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-[#8e93a4] uppercase tracking-wider">
+              <label className="text-xs font-semibold text-text-muted uppercase tracking-wider">
                 Version Strategy
               </label>
               <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/[0.03] border border-white/[0.08]">
@@ -162,14 +162,14 @@ export function VersionControlCard({
                   onClick={() => onIsUpdateCurrentModeChange(false)}
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
                     !isUpdateCurrentMode
-                      ? "bg-[#8d74ff] text-white shadow-md shadow-[#8d74ff]/30 font-bold"
-                      : "text-[#8e93a4] hover:text-white hover:bg-white/[0.05]"
+                      ? "bg-brand-primary text-white shadow-md shadow-brand-glow/30 font-bold"
+                      : "text-text-muted hover:text-white hover:bg-white/[0.05]"
                   } disabled:opacity-40 disabled:cursor-not-allowed`}
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span>New Version</span>
-                  <span className={`text-[9px] px-1 py-0.2 rounded font-bold uppercase tracking-wider ${
-                    !isUpdateCurrentMode ? "bg-white/20 text-white" : "bg-white/[0.08] text-[#9b9fae]"
+                  <span className={`text-2xs px-1 py-0.5 rounded font-bold uppercase tracking-wider ${
+                    !isUpdateCurrentMode ? "bg-white/20 text-white" : "bg-white/[0.08] text-text-muted"
                   }`}>
                     Default
                   </span>
@@ -184,7 +184,7 @@ export function VersionControlCard({
                   className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
                     isUpdateCurrentMode
                       ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-md font-bold"
-                      : "text-[#8e93a4] hover:text-white hover:bg-white/[0.05]"
+                      : "text-text-muted hover:text-white hover:bg-white/[0.05]"
                   } disabled:opacity-40 disabled:cursor-not-allowed`}
                 >
                   <RefreshCw className="h-3.5 w-3.5 shrink-0" />
@@ -202,7 +202,7 @@ export function VersionControlCard({
                 <p className="font-semibold text-amber-300">
                   {isCreateMode ? `Appending to ${currentVersionName}` : `Updating ${currentVersionName} In-Place`}
                 </p>
-                <p className="text-[11px] text-amber-200/70">
+                <p className="text-xs text-amber-200/70">
                   Changes will be saved directly into active version <strong>{currentVersionName}</strong> without creating a new checkpoint.
                 </p>
               </div>
@@ -220,7 +220,7 @@ export function VersionControlCard({
                 value={newVersionName}
                 onChange={(e) => onVersionNameChange(e.target.value)}
                 placeholder="e.g. v1.5.2 or Season-2"
-                className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-[#efedf4] placeholder-[#6e727e] outline-none transition duration-200 hover:bg-white/[0.06] focus:border-[#8d74ff]/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-[#8d74ff]/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/[0.04]"
+                className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2.5 text-xs font-semibold text-white placeholder-text-subtle outline-none transition duration-200 hover:bg-white/[0.06] focus:border-brand-primary/60 focus:bg-white/[0.08] focus:ring-2 focus:ring-brand-primary/20 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/[0.04]"
               />
             </FormField>
           ))}
@@ -255,7 +255,7 @@ export function VersionControlCard({
           </FormField>
         </>
       ) : (
-        <div className="pt-1 text-xs text-[#808494] flex items-center justify-between">
+        <div className="pt-1 text-xs text-text-muted flex items-center justify-between">
           <span>
             {hasPendingDraft || isCollaborator
               ? "Will save to draft for owner approval"

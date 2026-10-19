@@ -83,9 +83,9 @@ export function VersionHistoryTimeline({
   if (versions.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] py-16 text-center">
-        <GitBranch className="h-10 w-10 text-[#7d8294] mb-3" />
+        <GitBranch className="h-10 w-10 text-text-muted mb-3" />
         <h3 className="text-base font-bold text-white">No Version History</h3>
-        <p className="text-xs text-[#8c909f] mt-1 max-w-sm">
+        <p className="text-xs text-text-muted mt-1 max-w-sm">
           {emptyMessage ||
             `This ${targetType} has no recorded version modifications yet.`}
         </p>
@@ -97,7 +97,7 @@ export function VersionHistoryTimeline({
   const effectiveLatestIndex = latestApprovedIndex !== -1 ? latestApprovedIndex : 0;
 
   return (
-    <div className="relative pl-6 sm:pl-8 border-l-2 border-[#8d74ff]/25 space-y-8 my-6">
+    <div className="relative pl-6 sm:pl-8 border-l-2 border-brand-primary/25 space-y-8 my-6">
       {versions.map((ver, index) => {
         const isLatest = index === effectiveLatestIndex;
         const versionNumber = ver.version_number ?? ver.version;
@@ -113,11 +113,11 @@ export function VersionHistoryTimeline({
           <div key={ver.version} className="relative group">
             {/* Timeline Node Icon */}
             <div
-              className={`absolute -left-[31px] sm:-left-[39px] top-1.5 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold transition-all ${isCurrentlyViewed
-                ? "border-[#8d74ff] bg-[#8d74ff] text-white shadow-[0_0_16px_rgba(141,116,255,0.7)]"
+              className={`absolute -left-7 sm:-left-9 top-1.5 flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold transition-all ${isCurrentlyViewed
+                ? "border-brand-primary bg-brand-primary text-white shadow-brand-glow"
                 : isLatest
-                  ? "border-[#54d8e4] bg-[#090c13] text-[#54d8e4]"
-                  : "border-white/20 bg-[#090c13] text-[#8e92a4]"
+                  ? "border-cyan-400 bg-dark-950 text-cyan-400"
+                  : "border-white/20 bg-dark-950 text-text-muted"
                 }`}
             >
               {isCurrentlyViewed ? (
@@ -130,8 +130,8 @@ export function VersionHistoryTimeline({
             {/* Version Card Container */}
             <div
               className={`rounded-2xl border p-5 sm:p-6 transition-all duration-300 backdrop-blur-xl ${isCurrentlyViewed
-                ? "border-[#8d74ff]/50 bg-gradient-to-br from-[#8d74ff]/10 via-[#0d111a] to-[#090c13] shadow-[0_8px_30px_rgba(141,116,255,0.15)] ring-1 ring-[#8d74ff]/30"
-                : "border-white/[0.08] bg-[#0d111a]/80 hover:border-white/[0.16] hover:bg-[#0d111a]"
+                ? "border-brand-primary/50 bg-gradient-to-br from-brand-primary/10 via-surface-card to-dark-950 shadow-brand-glow/20 ring-1 ring-brand-primary/30"
+                : "border-white/[0.08] bg-surface-card/80 hover:border-white/[0.16] hover:bg-surface-card"
                 }`}
             >
               {/* Top Bar: Badges, Version Tag, Date & Author */}
@@ -139,7 +139,7 @@ export function VersionHistoryTimeline({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-base font-extrabold text-white tracking-tight flex items-center gap-1.5">
                     <span>{ver.is_approved === false ? "Pending Draft" : ver.version_name}</span>
-                    <span className="text-xs font-mono font-normal text-[#8c90a2]">
+                    <span className="text-xs font-mono font-normal text-text-muted">
                       (Version #{versionNumber})
                     </span>
                   </span>
@@ -169,9 +169,9 @@ export function VersionHistoryTimeline({
                   )}
                 </div>
 
-                <div className="flex items-center gap-3 text-xs text-[#8c90a2]">
+                <div className="flex items-center gap-3 text-xs text-text-muted">
                   <div className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-[#8d74ff]" />
+                    <Calendar className="h-3.5 w-3.5 text-brand-primary" />
                     <span>
                       {new Date(ver.edited_at).toLocaleDateString(undefined, {
                         year: "numeric",
@@ -185,7 +185,7 @@ export function VersionHistoryTimeline({
 
                   {ver.edited_by_username && (
                     <div className="flex items-center gap-1">
-                      <span className="text-[#686c7d]">by</span>
+                      <span className="text-text-subtle">by</span>
                       <span className="font-semibold text-white">
                         @{ver.edited_by_username}
                       </span>
@@ -196,15 +196,15 @@ export function VersionHistoryTimeline({
 
               {/* Changelog Notes */}
               <div className="space-y-1.5 mb-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#aaa7b8] flex items-center gap-1.5">
-                  <FileText className="h-3.5 w-3.5 text-[#8d74ff]" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 text-brand-primary" />
                   <span>Version Changelog</span>
                 </span>
-                <div className="rounded-xl border border-white/[0.06] bg-[#080a0f] p-3.5 text-xs text-[#c8c5d8] leading-relaxed max-h-48 overflow-y-auto">
+                <div className="rounded-xl border border-white/[0.06] bg-dark-950 p-3.5 text-xs text-text-secondary leading-relaxed max-h-48 overflow-y-auto">
                   {ver.notes ? (
                     <MarkdownEditor value={ver.notes} readOnly />
                   ) : (
-                    <em className="text-[#6e7284]">
+                    <em className="text-text-subtle">
                       No changelog provided for this version.
                     </em>
                   )}
@@ -216,7 +216,7 @@ export function VersionHistoryTimeline({
                 <button
                   type="button"
                   onClick={() => handleCopyLink(ver)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8c90a2] hover:text-white transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-white transition cursor-pointer"
                 >
                   {isCopied ? (
                     <Check className="h-3 w-3 text-emerald-400" />

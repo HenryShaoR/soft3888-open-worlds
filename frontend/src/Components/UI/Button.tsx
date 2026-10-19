@@ -35,7 +35,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-semibold transition-all duration-200 cursor-pointer select-none rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[#090c12] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98]";
+      "inline-flex items-center justify-center font-semibold transition-all duration-200 cursor-pointer select-none rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-surface-base disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98]";
 
     const sizeStyles = {
       sm: "px-3 py-1.5 text-xs gap-1.5",
@@ -45,17 +45,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantStyles = {
       primary:
-        "bg-gradient-to-r from-[#7d38e8] to-[#9247ff] hover:from-[#8a4af0] hover:to-[#9e5bff] text-white shadow-[0_8px_24px_rgba(125,56,232,0.35)] hover:shadow-[0_12px_30px_rgba(125,56,232,0.48)] border border-white/10 focus:ring-[#8d74ff]/60",
+        "bg-gradient-to-r from-brand-600 to-brand-400 hover:from-brand-500 hover:to-brand-300 text-white shadow-brand-glow hover:shadow-brand-glow-lg border border-white/10 focus:ring-brand-primary/60",
       secondary:
-        "bg-white/[0.06] hover:bg-white/[0.1] text-[#ececf2] border border-white/[0.1] hover:border-white/[0.18] focus:ring-white/20",
+        "bg-white/[0.06] hover:bg-white/[0.1] text-text-primary border border-white/[0.1] hover:border-white/[0.18] focus:ring-white/20",
       outline:
-        "bg-transparent hover:bg-white/[0.06] text-[#c9c6d6] hover:text-white border border-white/[0.14] hover:border-white/[0.28] focus:ring-white/20",
+        "bg-transparent hover:bg-white/[0.06] text-text-secondary hover:text-white border border-white/[0.14] hover:border-white/[0.28] focus:ring-white/20",
       ghost:
-        "bg-transparent hover:bg-white/[0.06] text-[#9b99aa] hover:text-white border border-transparent focus:ring-white/20",
+        "bg-transparent hover:bg-white/[0.06] text-text-muted hover:text-white border border-transparent focus:ring-white/20",
       danger:
-        "bg-red-500/15 hover:bg-red-500/25 text-[#ff8080] hover:text-[#ff9999] border border-red-500/30 focus:ring-red-500/40 shadow-[0_4px_16px_rgba(239,68,68,0.15)]",
+        "bg-red-500/15 hover:bg-red-500/25 text-red-400 hover:text-red-300 border border-red-500/30 focus:ring-red-500/40 shadow-sm",
       accent:
-        "bg-gradient-to-r from-[#00b4d8] to-[#7209b7] hover:from-[#00c6eb] hover:to-[#8311d0] text-white shadow-[0_8px_24px_rgba(0,180,216,0.3)] hover:shadow-[0_12px_30px_rgba(0,180,216,0.42)] border border-white/10 focus:ring-[#00b4d8]/60",
+        "bg-gradient-to-r from-cyan-500 to-brand-700 hover:from-cyan-400 hover:to-brand-600 text-white shadow-cyan-glow hover:shadow-cyan-glow border border-white/10 focus:ring-cyan-500/60",
     }[variant];
 
     return (

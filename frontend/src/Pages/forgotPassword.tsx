@@ -165,9 +165,9 @@ export default function ForgotPasswordPage() {
     return (
       <AuthLayout
         heading={(
-          <h1 className="max-w-[650px] text-[40px] font-bold leading-[1.04] text-[#eef1f8] xl:text-[48px]">
+          <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight text-text-primary xl:text-5xl">
             Your worlds{" "}
-            <span className="bg-gradient-to-r from-[#9d78ff] via-[#79a8f8] to-[#51d6df] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-brand-primary via-brand-300 to-cyan-400 bg-clip-text text-transparent">
               are still here.
             </span>
           </h1>)}
@@ -180,7 +180,7 @@ export default function ForgotPasswordPage() {
             <button
               type="button"
               onClick={() => backToIdentify()}
-              className="font-medium text-[#bbb3ca] transition hover:text-white cursor-pointer"
+              className="font-medium text-text-muted transition hover:text-white cursor-pointer"
             >
               Start over
             </button>
@@ -231,9 +231,9 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       heading={(
-        <h1 className="max-w-[650px] text-[40px] font-bold leading-[1.04] text-[#eef1f8] xl:text-[48px]">
+        <h1 className="max-w-2xl text-4xl font-bold leading-tight tracking-tight text-text-primary xl:text-5xl">
           Your worlds{" "}
-          <span className="bg-gradient-to-r from-[#9d78ff] via-[#79a8f8] to-[#51d6df] bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-brand-primary via-brand-300 to-cyan-400 bg-clip-text text-transparent">
             are still here.
           </span>
         </h1>)}
@@ -245,7 +245,7 @@ export default function ForgotPasswordPage() {
           Remembered it?{" "}
           <a
             href="/login"
-            className="font-medium text-[#bbb3ca] transition hover:text-white"
+            className="font-medium text-text-muted transition hover:text-white"
           >
             Sign in
           </a>

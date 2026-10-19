@@ -378,8 +378,8 @@ function GitHubDiffViewer({
                 key={i}
                 className={`rounded-sm px-1 py-0.5 font-bold not-italic transition-colors ${
                   type === "added"
-                    ? "bg-[rgba(46,160,67,0.5)] text-white shadow-[0_0_8px_rgba(46,160,67,0.4)]"
-                    : "bg-[rgba(248,81,73,0.5)] text-white shadow-[0_0_8px_rgba(248,81,73,0.4)]"
+                    ? "bg-emerald-600/70 text-white shadow-sm shadow-emerald-500/40"
+                    : "bg-rose-600/70 text-white shadow-sm shadow-rose-500/40"
                 }`}
               >
                 {seg.text}
@@ -400,26 +400,26 @@ function GitHubDiffViewer({
     return (
       <div
         key={key}
-        className="grid grid-cols-2 divide-x divide-[#30363d] font-mono text-[12px] leading-[20px] group/row hover:bg-white/[0.02]"
+        className="grid grid-cols-2 divide-x divide-border-subtle font-mono text-xs leading-5 group/row hover:bg-white/[0.02]"
       >
         {/* LEFT COLUMN: Before (Live Version) */}
         <div
-          className={`flex items-start min-h-[20px] ${
+          className={`flex items-start min-h-5 ${
             isOldRemoved
-              ? "bg-[rgba(248,81,73,0.15)] text-[#ffdcd7]"
+              ? "bg-rose-500/15 text-rose-200"
               : row.oldLine
-              ? "text-[#c9d1d9] bg-transparent"
-              : "bg-[repeating-linear-gradient(45deg,#12161c,#12161c_8px,#161b22_8px,#161b22_16px)] opacity-50 select-none"
+              ? "text-text-primary bg-transparent"
+              : "bg-surface-base/50 [background:repeating-linear-gradient(45deg,transparent,transparent_0.5rem,var(--color-surface-card)_0.5rem,var(--color-surface-card)_1rem)] opacity-50 select-none"
           }`}
         >
           {/* Old Line Number */}
           <span
-            className={`w-12 shrink-0 select-none px-2 text-right text-[11px] font-mono border-r border-[#30363d] ${
+            className={`w-12 shrink-0 select-none px-2 text-right text-2xs font-mono border-r border-border-subtle ${
               isOldRemoved
-                ? "bg-[rgba(248,81,73,0.25)] text-[#f85149] font-bold border-r-[rgba(248,81,73,0.4)]"
+                ? "bg-rose-500/25 text-rose-400 font-bold border-r-rose-500/40"
                 : row.oldLine
-                ? "text-[#6e7681] bg-[#0d1117]"
-                : "text-transparent bg-[#161b22]/40"
+                ? "text-text-subtle bg-surface-base"
+                : "text-transparent bg-surface-card/40"
             }`}
           >
             {row.oldLine?.num ?? ""}
@@ -427,8 +427,8 @@ function GitHubDiffViewer({
 
           {/* Change Prefix (- or space) */}
           <span
-            className={`w-5 shrink-0 select-none text-center font-bold text-[12px] ${
-              isOldRemoved ? "text-[#f85149]" : "text-transparent"
+            className={`w-5 shrink-0 select-none text-center font-bold text-xs ${
+              isOldRemoved ? "text-rose-400" : "text-transparent"
             }`}
           >
             {isOldRemoved ? "-" : " "}
@@ -446,22 +446,22 @@ function GitHubDiffViewer({
 
         {/* RIGHT COLUMN: After (Proposed Draft) */}
         <div
-          className={`flex items-start min-h-[20px] ${
+          className={`flex items-start min-h-5 ${
             isNewAdded
-              ? "bg-[rgba(46,160,67,0.15)] text-[#aff5b4]"
+              ? "bg-emerald-500/15 text-emerald-300"
               : row.newLine
-              ? "text-[#c9d1d9] bg-transparent"
-              : "bg-[repeating-linear-gradient(45deg,#12161c,#12161c_8px,#161b22_8px,#161b22_16px)] opacity-50 select-none"
+              ? "text-text-primary bg-transparent"
+              : "bg-surface-base/50 [background:repeating-linear-gradient(45deg,transparent,transparent_0.5rem,var(--color-surface-card)_0.5rem,var(--color-surface-card)_1rem)] opacity-50 select-none"
           }`}
         >
           {/* New Line Number */}
           <span
-            className={`w-12 shrink-0 select-none px-2 text-right text-[11px] font-mono border-r border-[#30363d] ${
+            className={`w-12 shrink-0 select-none px-2 text-right text-2xs font-mono border-r border-border-subtle ${
               isNewAdded
-                ? "bg-[rgba(46,160,67,0.25)] text-[#3fb950] font-bold border-r-[rgba(46,160,67,0.4)]"
+                ? "bg-emerald-500/25 text-emerald-400 font-bold border-r-emerald-500/40"
                 : row.newLine
-                ? "text-[#6e7681] bg-[#0d1117]"
-                : "text-transparent bg-[#161b22]/40"
+                ? "text-text-subtle bg-surface-base"
+                : "text-transparent bg-surface-card/40"
             }`}
           >
             {row.newLine?.num ?? ""}
@@ -469,8 +469,8 @@ function GitHubDiffViewer({
 
           {/* Change Prefix (+ or space) */}
           <span
-            className={`w-5 shrink-0 select-none text-center font-bold text-[12px] ${
-              isNewAdded ? "text-[#3fb950]" : "text-transparent"
+            className={`w-5 shrink-0 select-none text-center font-bold text-xs ${
+              isNewAdded ? "text-emerald-400" : "text-transparent"
             }`}
           >
             {isNewAdded ? "+" : " "}
@@ -490,12 +490,12 @@ function GitHubDiffViewer({
   };
 
   return (
-    <div className="rounded-xl border border-[#30363d] bg-[#0d1117] overflow-hidden shadow-2xl text-xs font-mono">
+    <div className="rounded-xl border border-border-subtle bg-surface-base overflow-hidden shadow-2xl text-xs font-mono">
       {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#30363d] bg-[#161b22] px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface-card px-4 py-2.5">
         <div className="flex items-center gap-2">
           {label && (
-            <span className="font-bold uppercase tracking-wider text-white text-[11px] bg-white/10 px-2 py-0.5 rounded-md border border-white/10">
+            <span className="font-bold uppercase tracking-wider text-white text-xs bg-white/10 px-2 py-0.5 rounded-md border border-white/10">
               {label}
             </span>
           )}
@@ -503,14 +503,14 @@ function GitHubDiffViewer({
 
         {/* View Options Toggle (Full / Compact) */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-lg border border-[#30363d] bg-[#0d1117] p-0.5 text-[11px]">
+          <div className="flex items-center rounded-lg border border-border-subtle bg-surface-base p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setIsCompact(false)}
               className={`px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
                 !isCompact
-                  ? "bg-purple-600 text-white shadow-sm"
-                  : "text-[#8b949e] hover:text-white"
+                  ? "bg-brand-primary text-white shadow-sm"
+                  : "text-text-muted hover:text-white"
               }`}
             >
               Full View
@@ -520,8 +520,8 @@ function GitHubDiffViewer({
               onClick={() => setIsCompact(true)}
               className={`px-2 py-1 rounded-md font-medium transition-all cursor-pointer ${
                 isCompact
-                  ? "bg-purple-600 text-white shadow-sm"
-                  : "text-[#8b949e] hover:text-white"
+                  ? "bg-brand-primary text-white shadow-sm"
+                  : "text-text-muted hover:text-white"
               }`}
             >
               Compact
@@ -531,20 +531,20 @@ function GitHubDiffViewer({
       </div>
 
       {/* Column Headers for Split View */}
-      <div className="grid grid-cols-2 divide-x divide-[#30363d] border-b border-[#30363d] bg-[#161b22] text-[11px] font-semibold uppercase tracking-wider">
-        <div className="flex items-center gap-2 px-4 py-2 text-[#f85149] bg-[rgba(248,81,73,0.05)]">
-          <span className="h-2 w-2 rounded-full bg-[#f85149]" />
+      <div className="grid grid-cols-2 divide-x divide-border-subtle border-b border-border-subtle bg-surface-card text-xs font-semibold uppercase tracking-wider">
+        <div className="flex items-center gap-2 px-4 py-2 text-rose-400 bg-rose-500/10">
+          <span className="h-2 w-2 rounded-full bg-rose-500" />
           <span>Before ({baseVersionName})</span>
         </div>
-        <div className="flex items-center gap-2 px-4 py-2 text-[#3fb950] bg-[rgba(46,160,67,0.05)]">
-          <span className="h-2 w-2 rounded-full bg-[#3fb950]" />
+        <div className="flex items-center gap-2 px-4 py-2 text-emerald-400 bg-emerald-500/10">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
           <span>After ({pendingVersionName})</span>
         </div>
       </div>
 
       {/* Diff Content Table */}
       <div className="overflow-x-auto">
-        <div className="min-w-[650px] divide-y divide-[#30363d]/40">
+        <div className="min-w-full divide-y divide-border-subtle">
           {!isCompact ? (
             // FULL VIEW: Render every single line in Before & After
             allRows.map((row, idx) => renderSplitRow(row, `full-row-${idx}`))
@@ -557,22 +557,22 @@ function GitHubDiffViewer({
                     key={`hunk-${hunkIdx}`}
                     type="button"
                     onClick={() => toggleHunk(hunkIdx)}
-                    className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-[#161b22] hover:bg-[#21262d] text-[11px] font-mono text-[#58a6ff] border-y border-[#30363d] transition-all cursor-pointer select-none"
+                    className="w-full flex items-center justify-center gap-2 py-2 px-4 bg-surface-card hover:bg-surface-card/80 text-xs font-mono text-brand-cyan border-y border-border-subtle transition-all cursor-pointer select-none"
                   >
-                    <ChevronRight className="h-3 w-3 text-[#58a6ff]" />
+                    <ChevronRight className="h-3 w-3 text-brand-cyan" />
                     <span>@@ ··· {hunk.hiddenCount} unchanged lines hidden ··· @@</span>
-                    <span className="text-[10px] text-[#58a6ff] underline underline-offset-2">(expand)</span>
+                    <span className="text-2xs text-brand-cyan underline underline-offset-2">(expand)</span>
                   </button>
                 );
               }
 
               return (
-                <div key={`hunk-${hunkIdx}`} className="divide-y divide-[#30363d]/40">
+                <div key={`hunk-${hunkIdx}`} className="divide-y divide-border-subtle">
                   {hunk.isFolded && (
                     <button
                       type="button"
                       onClick={() => toggleHunk(hunkIdx)}
-                      className="w-full flex items-center justify-center gap-1.5 py-1 bg-[#161b22]/50 text-[10px] text-[#8b949e] hover:text-[#c9d1d9] transition-colors cursor-pointer border-b border-[#30363d]"
+                      className="w-full flex items-center justify-center gap-1.5 py-1 bg-surface-card/50 text-2xs text-text-muted hover:text-text-primary transition-colors cursor-pointer border-b border-border-subtle"
                     >
                       <ChevronDown className="h-2.5 w-2.5" />
                       <span>Collapse {hunk.hiddenCount} lines</span>
@@ -625,26 +625,26 @@ function TagsDiff({
   const aTags = parseTags(after);
 
   return (
-    <div className="rounded-xl border border-[#30363d] bg-[#0d1117] overflow-hidden shadow-2xl text-xs font-mono">
+    <div className="rounded-xl border border-border-subtle bg-surface-base overflow-hidden shadow-2xl text-xs font-mono">
       {/* Header Bar */}
-      <div className="border-b border-[#30363d] bg-[#161b22] px-4 py-2.5 flex items-center justify-between">
-        <span className="font-bold uppercase tracking-wider text-white text-[11px] bg-white/10 px-2 py-0.5 rounded-md border border-white/10">
+      <div className="border-b border-border-subtle bg-surface-card px-4 py-2.5 flex items-center justify-between">
+        <span className="font-bold uppercase tracking-wider text-white text-xs bg-white/10 px-2 py-0.5 rounded-md border border-white/10">
           {label || "Tags"}
         </span>
-        <span className="text-[11px] text-[#8b949e]">Tags Diff</span>
+        <span className="text-xs text-text-muted">Tags Diff</span>
       </div>
 
       {/* Side-by-Side Split View for Tags */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#30363d]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
         {/* Left Side: Before */}
-        <div className="p-4 space-y-2.5 bg-[#0d1117]">
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase text-[#f85149]">
-            <span className="h-2 w-2 rounded-full bg-[#f85149]" />
+        <div className="p-4 space-y-2.5 bg-surface-base">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase text-rose-400">
+            <span className="h-2 w-2 rounded-full bg-rose-500" />
             <span>Before ({baseVersionName})</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {bTags.length === 0 ? (
-              <span className="text-neutral-500 italic text-[11px]">No tags</span>
+              <span className="text-neutral-500 italic text-xs">No tags</span>
             ) : (
               bTags.map((tag) => {
                 const isRemoved = !aTags.includes(tag);
@@ -653,8 +653,8 @@ function TagsDiff({
                     key={`b-${tag}`}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
                       isRemoved
-                        ? "bg-[rgba(248,81,73,0.2)] text-[#f85149] border border-[rgba(248,81,73,0.4)] line-through"
-                        : "bg-[#161b22] text-[#c9d1d9] border border-[#30363d]"
+                        ? "bg-rose-500/20 text-rose-400 border border-rose-500/40 line-through"
+                        : "bg-surface-card text-text-primary border border-border-subtle"
                     }`}
                   >
                     {isRemoved && <span className="font-bold">-</span>}
@@ -667,14 +667,14 @@ function TagsDiff({
         </div>
 
         {/* Right Side: After */}
-        <div className="p-4 space-y-2.5 bg-[#0d1117]">
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase text-[#3fb950]">
-            <span className="h-2 w-2 rounded-full bg-[#3fb950]" />
+        <div className="p-4 space-y-2.5 bg-surface-base">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase text-emerald-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
             <span>After ({pendingVersionName})</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {aTags.length === 0 ? (
-              <span className="text-neutral-500 italic text-[11px]">No tags</span>
+              <span className="text-neutral-500 italic text-xs">No tags</span>
             ) : (
               aTags.map((tag) => {
                 const isAdded = !bTags.includes(tag);
@@ -683,8 +683,8 @@ function TagsDiff({
                     key={`a-${tag}`}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
                       isAdded
-                        ? "bg-[rgba(46,160,67,0.2)] text-[#3fb950] border border-[rgba(46,160,67,0.4)]"
-                        : "bg-[#161b22] text-[#c9d1d9] border border-[#30363d]"
+                        ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                        : "bg-surface-card text-text-primary border border-border-subtle"
                     }`}
                   >
                     {isAdded && <span className="font-bold">+</span>}
@@ -739,7 +739,7 @@ function DiffBadge({ variant, label }: { variant: "emerald" | "amber" | "rose" |
     purple: "bg-purple-500/20 text-purple-300 border-purple-500/30",
   }[variant];
   return (
-    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${colors}`}>
+    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${colors}`}>
       {label}
     </span>
   );
@@ -913,7 +913,7 @@ export default function ViewWorldDiffPage() {
   const draftVerLabel = "Pending Collaborator Draft";
 
   return (
-    <div className="min-h-screen bg-[#090c12] text-white pb-20">
+    <div className="min-h-screen bg-surface-base text-white pb-20">
       {/* Ambient Top Glows */}
         {reviewConflict && <div role="alert" className="relative z-10 m-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
           <p>{reviewConflict}</p>
@@ -922,15 +922,15 @@ export default function ViewWorldDiffPage() {
           }}>Reload changes for review</button>
         </div>}
 
-      <div className="pointer-events-none fixed top-0 left-1/4 h-[500px] w-[500px] rounded-full bg-[#8d74ff]/10 blur-[130px]" />
-      <div className="pointer-events-none fixed top-10 right-1/4 h-[400px] w-[400px] rounded-full bg-[#00b4d8]/10 blur-[120px]" />
+      <div className="pointer-events-none fixed top-0 left-1/4 h-96 w-96 rounded-full bg-brand-primary/10 blur-3xl" />
+      <div className="pointer-events-none fixed top-10 right-1/4 h-80 w-80 rounded-full bg-brand-cyan/10 blur-3xl" />
 
       <main className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Top Header / Breadcrumb Navigation */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <Link
             to={`/worlds/${worldId}`}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-[#c7c5d4] backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all shadow-sm"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-semibold text-text-secondary backdrop-blur-md hover:bg-white/[0.1] hover:text-white transition-all shadow-sm"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Realm</span>
@@ -1082,11 +1082,11 @@ export default function ViewWorldDiffPage() {
                       {diff.entities.added.map((entity, i) => (
                         <div
                           key={`ent-add-${i}`}
-                          className="rounded-xl border border-[#30363d] bg-[#0d1117] overflow-hidden shadow-md text-xs font-mono"
+                          className="rounded-xl border border-border-subtle bg-surface-base overflow-hidden shadow-md text-xs font-mono"
                         >
-                          <div className="flex items-center justify-between border-b border-[#30363d] bg-[#161b22] px-4 py-2">
-                            <span className="font-bold text-white text-[12px] flex items-center gap-2">
-                              <span className="text-[#3fb950] font-bold">+</span>
+                          <div className="flex items-center justify-between border-b border-border-subtle bg-surface-card px-4 py-2">
+                            <span className="font-bold text-white text-xs flex items-center gap-2">
+                              <span className="text-emerald-400 font-bold">+</span>
                               <span>{String(entity.name || "Unnamed Entity")}</span>
                             </span>
                             <div className="flex items-center gap-2">
@@ -1094,24 +1094,24 @@ export default function ViewWorldDiffPage() {
                               {Boolean(entity.entity_id) && (
                                 <Link
                                   to={`/worlds/${worldId}/entities/${String(entity.entity_id)}?version=pending`}
-                                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium bg-white/5 text-neutral-300 border border-white/10 hover:bg-white/10 hover:text-white transition-all cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium bg-white/5 text-neutral-300 border border-white/10 hover:bg-white/10 hover:text-white transition-all cursor-pointer"
                                 >
                                   <span>View</span>
                                 </Link>
                               )}
                             </div>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#30363d]">
-                            <div className="p-3 bg-[#0d1117] text-neutral-500 italic text-[11px] flex items-center">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
+                            <div className="p-3 bg-surface-base text-text-subtle italic text-xs flex items-center">
                               Entity does not exist in live version ({baseVerLabel})
                             </div>
-                            <div className="p-3 bg-[rgba(46,160,67,0.06)] space-y-1.5">
-                              <div className="text-[11px] text-[#aff5b4]">
+                            <div className="p-3 bg-emerald-500/10 space-y-1.5">
+                              <div className="text-xs text-emerald-300">
                                 <span className="text-neutral-400">Type: </span>
                                 <span className="font-semibold">{String(entity.entity_type || "Standard")}</span>
                               </div>
                               {Boolean(entity.description) && (
-                                <div className="rounded bg-[rgba(46,160,67,0.12)] p-2 text-xs text-[#aff5b4] border border-[rgba(46,160,67,0.25)]">
+                                <div className="rounded bg-emerald-500/15 p-2 text-xs text-emerald-300 border border-emerald-500/25">
                                   {String(entity.description)}
                                 </div>
                               )}
@@ -1137,7 +1137,7 @@ export default function ViewWorldDiffPage() {
                                 {Boolean(mod.entity_id) && (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${String(mod.entity_id)}?version=pending`}
-                                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium bg-white/5 text-neutral-300 border border-white/10 hover:bg-white/10 hover:text-white transition-all cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium bg-white/5 text-neutral-300 border border-white/10 hover:bg-white/10 hover:text-white transition-all cursor-pointer"
                                   >
                                     <span>View</span>
                                   </Link>
@@ -1165,20 +1165,20 @@ export default function ViewWorldDiffPage() {
                       {diff.entities.deleted.map((entity, i) => (
                         <div
                           key={`ent-del-${i}`}
-                          className="rounded-xl border border-[#30363d] bg-[#0d1117] overflow-hidden shadow-md text-xs font-mono"
+                          className="rounded-xl border border-border-subtle bg-surface-base overflow-hidden shadow-md text-xs font-mono"
                         >
-                          <div className="flex items-center justify-between border-b border-[#30363d] bg-[#161b22] px-4 py-2">
-                            <span className="font-bold text-[#f85149] text-[12px] line-through flex items-center gap-2">
-                              <span className="text-[#f85149] font-bold">-</span>
+                          <div className="flex items-center justify-between border-b border-border-subtle bg-surface-card px-4 py-2">
+                            <span className="font-bold text-rose-400 text-xs line-through flex items-center gap-2">
+                              <span className="text-rose-400 font-bold">-</span>
                               <span>{String(entity.name || `Entity #${entity.entity_id}`)}</span>
                             </span>
                             <DiffBadge variant="rose" label="Removed Entity" />
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#30363d]">
-                            <div className="p-3 bg-[rgba(248,81,73,0.06)] text-[11px] text-[#ffdcd7]">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
+                            <div className="p-3 bg-rose-500/10 text-xs text-rose-200">
                               Live version had this entity: <span className="font-semibold">{String(entity.name)}</span>
                             </div>
-                            <div className="p-3 bg-[#0d1117] text-neutral-500 italic text-[11px] flex items-center">
+                            <div className="p-3 bg-surface-base text-text-subtle italic text-xs flex items-center">
                               Deleted in proposed draft ({draftVerLabel})
                             </div>
                           </div>
@@ -1206,30 +1206,30 @@ export default function ViewWorldDiffPage() {
                       {diff.relations.added.map((rel, i) => (
                         <div
                           key={`rel-add-${i}`}
-                          className="rounded-xl border border-[#30363d] bg-[#0d1117] overflow-hidden text-xs font-mono shadow-sm"
+                          className="rounded-xl border border-border-subtle bg-surface-base overflow-hidden text-xs font-mono shadow-sm"
                         >
-                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#30363d]">
-                            <div className="p-3 bg-[#0d1117] text-neutral-500 italic text-[11px] flex items-center">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
+                            <div className="p-3 bg-surface-base text-text-subtle italic text-xs flex items-center">
                               No relationship in live version ({baseVerLabel})
                             </div>
-                            <div className="p-3 bg-[rgba(46,160,67,0.1)] flex items-center justify-between">
-                              <div className="flex items-center gap-2 text-[#aff5b4]">
-                                <span className="font-bold text-[#3fb950]">+</span>
+                            <div className="p-3 bg-emerald-500/10 flex items-center justify-between">
+                              <div className="flex items-center gap-2 text-emerald-300">
+                                <span className="font-bold text-emerald-400">+</span>
                                 {rel.entity_1 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_1}?version=pending`}
-                                    className="font-semibold text-white underline decoration-[#3fb950]/50 hover:text-[#aff5b4] hover:decoration-[#3fb950] transition-colors"
+                                    className="font-semibold text-white underline decoration-emerald-400/50 hover:text-emerald-300 hover:decoration-emerald-400 transition-colors"
                                   >
                                     {String(rel.entity_1_name || rel.entity_1)}
                                   </Link>
                                 ) : (
                                   <span className="font-semibold text-white">{String(rel.entity_1_name || rel.entity_1)}</span>
                                 )}
-                                <span className="text-[#3fb950] font-bold">—[{String(rel.relation_type)}]→</span>
+                                <span className="text-emerald-400 font-bold">—[{String(rel.relation_type)}]→</span>
                                 {rel.entity_2 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_2}?version=pending`}
-                                    className="font-semibold text-white underline decoration-[#3fb950]/50 hover:text-[#aff5b4] hover:decoration-[#3fb950] transition-colors"
+                                    className="font-semibold text-white underline decoration-emerald-400/50 hover:text-emerald-300 hover:decoration-emerald-400 transition-colors"
                                   >
                                     {String(rel.entity_2_name || rel.entity_2)}
                                   </Link>
@@ -1298,12 +1298,12 @@ export default function ViewWorldDiffPage() {
                       {diff.relations.deleted.map((rel, i) => (
                         <div
                           key={`rel-del-${i}`}
-                          className="rounded-xl border border-[#30363d] bg-[#0d1117] overflow-hidden text-xs font-mono shadow-sm"
+                          className="rounded-xl border border-border-subtle bg-surface-base overflow-hidden text-xs font-mono shadow-sm"
                         >
-                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#30363d]">
-                            <div className="p-3 bg-[rgba(248,81,73,0.1)] flex items-center justify-between">
-                              <div className="flex items-center gap-2 text-[#ffdcd7]">
-                                <span className="font-bold text-[#f85149]">-</span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border-subtle">
+                            <div className="p-3 bg-rose-500/10 flex items-center justify-between">
+                              <div className="flex items-center gap-2 text-rose-200">
+                                <span className="font-bold text-rose-400">-</span>
                                 {rel.entity_1 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_1}`}
@@ -1314,7 +1314,7 @@ export default function ViewWorldDiffPage() {
                                 ) : (
                                   <span className="font-semibold text-white line-through">{String(rel.entity_1_name || rel.entity_1)}</span>
                                 )}
-                                <span className="text-[#f85149] font-bold">—[{String(rel.relation_type)}]→</span>
+                                <span className="text-rose-400 font-bold">—[{String(rel.relation_type)}]→</span>
                                 {rel.entity_2 ? (
                                   <Link
                                     to={`/worlds/${worldId}/entities/${rel.entity_2}`}
@@ -1328,7 +1328,7 @@ export default function ViewWorldDiffPage() {
                               </div>
                               <DiffBadge variant="rose" label="Removed" />
                             </div>
-                            <div className="p-3 bg-[#0d1117] text-neutral-500 italic text-[11px] flex items-center">
+                            <div className="p-3 bg-surface-base text-text-subtle italic text-xs flex items-center">
                               Removed in proposed draft ({draftVerLabel})
                             </div>
                           </div>
@@ -1374,7 +1374,7 @@ export default function ViewWorldDiffPage() {
                           size="sm"
                           disabled={!hasAnyChanges || Boolean(reviewConflict) || !diff?.version_context} onClick={() => setIsApproving(true)}
                           leftIcon={<CheckCircle2 className="h-4 w-4" />}
-                          className="text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-[0_4px_16px_rgba(16,185,129,0.3)] cursor-pointer"
+                          className="text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-lg shadow-emerald-500/20 cursor-pointer"
                         >
                           Approve Changes
                         </Button>
@@ -1386,7 +1386,7 @@ export default function ViewWorldDiffPage() {
                   {isApproving && (
                     <form
                       onSubmit={handleConfirmApprove}
-                      className="rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-500/15 via-[#131d1a] to-teal-500/10 p-5 space-y-4 shadow-[0_8px_32px_rgba(16,185,129,0.15)]"
+                      className="rounded-2xl border border-emerald-500/40 bg-gradient-to-r from-emerald-500/15 via-surface-card to-teal-500/10 p-5 space-y-4 shadow-lg shadow-emerald-500/15"
                     >
                       <div className="flex items-center gap-2 text-sm font-bold text-emerald-200 uppercase tracking-wider">
                         <CheckCircle2 className="h-4 w-4 text-emerald-400" />

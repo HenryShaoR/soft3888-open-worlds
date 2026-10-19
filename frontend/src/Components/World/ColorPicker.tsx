@@ -46,7 +46,7 @@ export function ColorPicker({
           aria-label={`${label}: custom colour`}
           className="h-8 w-11 cursor-pointer rounded-lg border border-white/10 bg-transparent p-0.5"
         />
-        <span className="text-[11px] font-semibold text-[#8d93a5]">
+        <span className="text-xs font-semibold text-text-muted">
           {value.toUpperCase()}
         </span>
       </div>
