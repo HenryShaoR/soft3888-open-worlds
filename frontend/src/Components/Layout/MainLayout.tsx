@@ -256,7 +256,7 @@ export default function MainLayout({
 
   // A creator's own page is where their worlds live now, and a guest has no
   // such page, so they get the same nudge the create button gives.
-  const handleMyWorlds = () => {
+  const handleNavRequiresAuth = (label: string) => {
     if (!isAuthenticatedUser) {
       showToast("You are not logged in", "warning", 6000, {
         label: "Login",
@@ -266,8 +266,14 @@ export default function MainLayout({
     }
 
     setIsMobileMenuOpen(false);
-    navigate(`/users/${user?.userId}`);
+    if (label === "AI History") {
+      navigate("/conversations");
+    } else {
+      navigate(`/users/${user?.userId}`);
+    }
   };
+
+  const handleMyWorlds = () => handleNavRequiresAuth("My Worlds");
 
   const handleCreateWorld = () => {
     if (!isAuthenticatedUser) {
@@ -297,6 +303,7 @@ export default function MainLayout({
     { label: "My Worlds", to: isAuthenticatedUser ? `/users/${user?.userId}` : null },
     { label: "Liked", to: "/worlds/liked" },
     { label: "Recent", to: "/worlds/recent" },
+    { label: "AI History", to: isAuthenticatedUser ? "/conversations" : null },
   ];
 
   const navLinkClass = (isActive: boolean) =>
@@ -339,7 +346,7 @@ export default function MainLayout({
                   <button
                     key={item.label}
                     type="button"
-                    onClick={handleMyWorlds}
+                    onClick={() => handleNavRequiresAuth(item.label)}
                     className={`cursor-pointer ${navLinkClass(false)}`}
                   >
                     {item.label}
@@ -521,7 +528,7 @@ export default function MainLayout({
                   <button
                     key={item.label}
                     type="button"
-                    onClick={handleMyWorlds}
+                    onClick={() => handleNavRequiresAuth(item.label)}
                     className={`cursor-pointer text-left ${mobileNavLinkClass(false)}`}
                   >
                     {item.label}

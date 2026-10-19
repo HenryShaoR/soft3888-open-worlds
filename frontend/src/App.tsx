@@ -17,6 +17,7 @@ import CreateEntityPage from './Pages/createEntity';
 import ViewEntityPage from './Pages/viewEntity';
 import WorldCollectionPage from './Pages/worldCollection';
 import SearchPage from './Pages/search';
+import ConversationsPage from './Pages/conversations';
 
 function RequireLogIn({
   children,
@@ -60,6 +61,7 @@ function App() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/worlds/liked" element={<RequireLogIn message="Log in to view your liked worlds."><WorldCollectionPage mode="liked" /></RequireLogIn>} />
             <Route path="/worlds/recent" element={<RequireLogIn message="Log in to view your recent worlds."><WorldCollectionPage mode="recent" /></RequireLogIn>} />
+            <Route path="/conversations" element={<RequireLogIn message="Log in to view your AI conversation history."><ConversationsPage /></RequireLogIn>} />
             <Route path="/worlds/new" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId/edit" element={<RequireLogIn><CreateWorldPage /></RequireLogIn>} />
             <Route path="/worlds/:worldId" element={<ViewWorldPage />} />

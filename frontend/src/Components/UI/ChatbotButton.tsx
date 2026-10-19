@@ -1,7 +1,9 @@
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { ArrowUp, BotMessageSquare, ChevronDown, LoaderCircle, Sparkles, X } from "lucide-react";
+import { Fragment, useEffect, useId, useRef, useState, useCallback, type FormEvent, type MouseEvent } from "react";
+import { ArrowUp, BotMessageSquare, ChevronDown, LoaderCircle, Sparkles, X, History, Plus, Trash2, ExternalLink } from "lucide-react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
 import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
+import { formatRelativeTime } from "../../utils/formatRelativeTime";
 import { useToast } from "../../Context/Toast";
 import Button from "./Button.tsx";
 
@@ -22,6 +24,7 @@ export interface ChatbotButtonProps {
 
 interface ChatMessage {
   id: string;
+  dbId?: number;
   role: "user" | "assistant";
   content: string;
   proposal?: AIProposal;
@@ -29,12 +32,28 @@ interface ChatMessage {
   batchId?: string;
 }
 
+interface InWidgetConversation {
+  conversation_id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+  last_message_preview: string;
+}
+
 export function ChatbotButton(props: ChatbotButtonProps) {
   const { showToast } = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef<ChatMessage[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
+  const [activeConversationTitle, setActiveConversationTitle] = useState<string | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyConversations, setHistoryConversations] = useState<InWidgetConversation[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [expandedBatchMessages, setExpandedBatchMessages] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +99,102 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     const history = historyRef.current;
     if (history) history.scrollTop = history.scrollHeight;
   }, [isOpen, messages.length, isSubmitting, error]);
+
+  const currentWorldId = props.context?.world?.id;
+
+  const fetchHistoryConversations = useCallback(async () => {
+    try {
+      setIsLoadingHistory(true);
+      const query = currentWorldId ? `?world_id=${currentWorldId}` : `?general=true`;
+      const res = await fetch(`${API_URL}/ai/conversations${query}`, { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.conversations)) {
+        setHistoryConversations(data.conversations);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [API_URL, currentWorldId]);
+
+  const handleStartNewChat = () => {
+    setActiveConversationId(null);
+    setActiveConversationTitle(null);
+    setMessages([]);
+    setPrompt("");
+    setError(null);
+    setIsHistoryOpen(false);
+  };
+
+  const handleSelectHistoryConversation = useCallback(async (convId: number) => {
+    try {
+      setIsLoadingHistory(true);
+      const res = await fetch(`${API_URL}/ai/conversations/${convId}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Could not load conversation");
+      const data = await res.json();
+      if (data.conversation) {
+        setActiveConversationId(data.conversation.conversation_id);
+        setActiveConversationTitle(data.conversation.title);
+        const loadedMessages: ChatMessage[] = data.conversation.messages.map((m: {
+          message_id: number;
+          role: "user" | "assistant";
+          content: string;
+          proposal?: AIProposal | null;
+          batch_id?: string | null;
+          applied?: ApplyMode | null;
+        }) => ({
+          id: String(m.message_id),
+          dbId: m.message_id,
+          role: m.role,
+          content: m.content,
+          proposal: m.proposal ? parseProposal(m.proposal) : undefined,
+          applied: m.applied || undefined,
+          batchId: m.batch_id || undefined,
+        }));
+        setMessages(loadedMessages);
+        setIsHistoryOpen(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load conversation");
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [API_URL]);
+
+  const handleDeleteHistoryConversation = async (convId: number, e: MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const res = await fetch(`${API_URL}/ai/conversations/${convId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) {
+        setHistoryConversations((prev) => prev.filter((c) => c.conversation_id !== convId));
+        if (activeConversationId === convId) {
+          handleStartNewChat();
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    const resumeId = (location.state as { resumeConversationId?: number } | null)?.resumeConversationId;
+    if (!resumeId) return;
+
+    if (window.history.state?.usr?.resumeConversationId) {
+      const usr = { ...window.history.state.usr };
+      delete usr.resumeConversationId;
+      window.history.replaceState({ ...window.history.state, usr }, "");
+    }
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsOpen(true);
+    void handleSelectHistoryConversation(resumeId);
+  }, [location.state, handleSelectHistoryConversation]);
 
   const closePanel = () => {
     restoreFocusRef.current = true;
@@ -128,6 +243,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
           history: messages.slice(-12).map(({ role, content, applied }) => ({
             role, content: `${applied ? `[User ${applied === "accept" ? "accepted" : "chose to edit"} this proposal]\n` : ""}${content}`.slice(0, 8000),
           })),
+          ...(activeConversationId ? { conversation_id: activeConversationId } : {}),
         }),
       });
       const data: unknown = await response.json().catch(() => null);
@@ -150,14 +266,19 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       if (!result.response.trim() && !proposals.length) {
         throw new Error("The AI returned an empty response. Please try again.");
       }
+
+      if (typeof result.conversation_id === "number") {
+        setActiveConversationId(result.conversation_id);
+        setActiveConversationTitle((prev) => prev || text.slice(0, 40));
+      }
       const replies: ChatMessage[] = proposals.length
         ? proposals.map((proposal) => ({
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: proposal.content,
-            proposal,
-            ...(proposal.target !== "relation" && proposal.batch_id ? { batchId: proposal.batch_id } : {}),
-          }))
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: proposal.content,
+          proposal,
+          ...(proposal.target !== "relation" && proposal.batch_id ? { batchId: proposal.batch_id } : {}),
+        }))
         : [{ id: crypto.randomUUID(), role: "assistant", content: result.response }];
       setMessages((previous) => [...previous, ...replies]);
     } catch (failure) {
@@ -165,10 +286,10 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       setMessages((previous) => previous.filter((message) => message.id !== messageId));
       setPrompt(text);
       setError(failure instanceof TypeError
-          ? "Could not connect to the AI service. Please try again."
-          : failure instanceof Error
-            ? failure.message
-            : "Could not generate a response. Please try again.");
+        ? "Could not connect to the AI service. Please try again."
+        : failure instanceof Error
+          ? failure.message
+          : "Could not generate a response. Please try again.");
     } finally {
       window.clearTimeout(timeout);
       if (requestRef.current === controller) {
@@ -191,6 +312,14 @@ export function ChatbotButton(props: ChatbotButtonProps) {
       if (!handler) throw new Error("Open a creation or edit form to apply this change.");
       await handler(message.proposal, mode);
       setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, applied: mode } : item));
+      if (activeConversationId && message.dbId) {
+        void fetch(`${API_URL}/ai/conversations/${activeConversationId}/messages/${message.dbId}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ applied: mode }),
+        }).catch(() => { });
+      }
       setError(null);
       return true;
     } catch (failure) {
@@ -244,11 +373,10 @@ export function ChatbotButton(props: ChatbotButtonProps) {
 
   return (
     <div
-      className={`fixed right-6 z-40 overflow-hidden border border-white/[0.16] bg-[#11141d] text-[#ececf2] transition-[width,height,bottom,border-radius,box-shadow] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:right-12 ${
-        isOpen
-          ? "bottom-0 h-[min(760px,calc(100dvh-6rem))] w-[min(360px,calc(100vw-3rem))] rounded-t-2xl rounded-b-none shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
-          : "bottom-6 h-14 w-14 rounded-[28px] shadow-[0_8px_28px_rgba(125,56,232,0.4)] sm:bottom-12 sm:h-16 sm:w-16 sm:rounded-[32px]"
-      }`}
+      className={`fixed right-6 z-40 overflow-hidden border border-white/[0.16] bg-[#11141d] text-[#ececf2] transition-[width,height,bottom,border-radius,box-shadow] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:right-12 ${isOpen
+        ? "bottom-0 h-[min(760px,calc(100dvh-6rem))] w-[min(360px,calc(100vw-3rem))] rounded-t-2xl rounded-b-none shadow-[0_24px_80px_rgba(0,0,0,0.6)]"
+        : "bottom-6 h-14 w-14 rounded-[28px] shadow-[0_8px_28px_rgba(125,56,232,0.4)] sm:bottom-12 sm:h-16 sm:w-16 sm:rounded-[32px]"
+        }`}
     >
       <div
         aria-hidden="true"
@@ -267,34 +395,119 @@ export function ChatbotButton(props: ChatbotButtonProps) {
             closePanel();
           }
         }}
-        className={`absolute inset-y-0 right-0 flex w-[min(360px,calc(100vw-3rem))] flex-col transition-opacity duration-200 motion-reduce:delay-0 motion-reduce:transition-none ${
-          isOpen ? "opacity-100 delay-150" : "pointer-events-none opacity-0 delay-0"
-        }`}
+        className={`absolute inset-y-0 right-0 flex w-[min(360px,calc(100vw-3rem))] flex-col transition-opacity duration-200 motion-reduce:delay-0 motion-reduce:transition-none ${isOpen ? "opacity-100 delay-150" : "pointer-events-none opacity-0 delay-0"
+          }`}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#8d74ff]/25 bg-[#8d74ff]/10 text-[#b9a8ff]">
-              <BotMessageSquare className="h-5 w-5" aria-hidden="true" />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#8d74ff]/25 bg-[#8d74ff]/10 text-[#b9a8ff]">
+              <BotMessageSquare className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div>
-              <h2 id={`${panelId}-title`} className="text-sm font-semibold text-white">
-                AI assistant
+            <div className="min-w-0">
+              <h2 id={`${panelId}-title`} title={activeConversationTitle || "AI assistant"} className="text-xs font-semibold text-white truncate max-w-[130px] sm:max-w-[150px]">
+                {activeConversationTitle || "AI assistant"}
               </h2>
-              <p className="mt-0.5 text-xs text-[#9599a6]">Your worldbuilding companion</p>
+              <p className="text-[10px] text-[#9599a6] truncate">
+                {currentWorldId ? "World Lore Scoped" : "General Assistant"}
+              </p>
             </div>
           </div>
-          <Button
-            type="button"
-            onClick={closePanel}
-            aria-label="Close AI assistant"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleStartNewChat}
+              title="New conversation"
+              aria-label="Start new conversation"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isHistoryOpen;
+                setIsHistoryOpen(next);
+                if (next) void fetchHistoryConversations();
+              }}
+              title={isHistoryOpen ? "Return to chat" : "Conversation history"}
+              aria-label="Conversation history"
+              className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${isHistoryOpen
+                ? "bg-[#8d74ff]/25 text-[#c9bdff]"
+                : "text-[#9599a6] hover:bg-white/[0.08] hover:text-white"
+                }`}
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                closePanel();
+                navigate("/conversations");
+              }}
+              title="All conversations page"
+              aria-label="Open all conversations page"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={closePanel}
+              aria-label="Close AI assistant"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#9599a6] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <div ref={historyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
-          {messages.length === 0 ? (
+        <div ref={historyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+          {isHistoryOpen ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between text-xs font-semibold text-[#8e93a0]">
+                <span>History ({currentWorldId ? "This World" : "General"})</span>
+                <span className="text-[10px] text-[#c9bdff]">{historyConversations.length} saved</span>
+              </div>
+              {isLoadingHistory ? (
+                <div className="flex flex-col items-center justify-center py-12 text-[#8e93a0]">
+                  <LoaderCircle className="h-5 w-5 animate-spin text-[#8d74ff]" />
+                  <span className="mt-2 text-xs">Loading history…</span>
+                </div>
+              ) : historyConversations.length === 0 ? (
+                <div className="py-12 text-center text-xs text-[#8e93a0]">
+                  No past conversations in this context.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {historyConversations.map((c) => (
+                    <div
+                      key={c.conversation_id}
+                      onClick={() => void handleSelectHistoryConversation(c.conversation_id)}
+                      className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-2.5 transition ${c.conversation_id === activeConversationId
+                        ? "border-[#8d74ff]/50 bg-[#8d74ff]/15 text-white"
+                        : "border-white/[0.06] bg-white/[0.02] text-[#ececf2] hover:border-white/15 hover:bg-white/[0.05]"
+                        }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium leading-snug">{c.title}</p>
+                        <p className="mt-0.5 text-[10px] text-[#8e93a0]">
+                          {formatRelativeTime(c.updated_at)} · {c.message_count} msgs
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        title="Delete conversation"
+                        onClick={(e) => void handleDeleteHistoryConversation(c.conversation_id, e)}
+                        className="shrink-0 p-1 text-[#8e93a0] opacity-0 transition group-hover:opacity-100 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex min-h-full flex-col justify-center">
               <Sparkles className="mb-3 h-6 w-6 text-[#b9a8ff]" aria-hidden="true" />
               <h3 className="text-lg font-semibold tracking-tight text-white">
@@ -323,95 +536,95 @@ export function ChatbotButton(props: ChatbotButtonProps) {
             <div role="log" aria-label="AI conversation" aria-live="polite" className="space-y-4">
               {messages.map((message) => (
                 <Fragment key={message.id}>
-                <div className={message.role === "user"
-                  ? "ml-6 rounded-2xl rounded-br-md border border-[#8d74ff]/20 bg-[#8d74ff]/10 px-4 py-3"
-                  : "rounded-2xl rounded-bl-md border border-white/[0.08] bg-white/[0.025] px-4 py-3"}>
-                  {message.batchId && message.proposal?.target === "entity" ? (
-                    <>
-                      <button
-                        type="button"
-                        aria-expanded={expandedBatchMessages.includes(message.id)}
-                        onClick={() => setExpandedBatchMessages((current) => current.includes(message.id)
-                          ? current.filter((id) => id !== message.id)
-                          : [...current, message.id])}
-                        className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
-                      >
-                        <span className="min-w-0 truncate">
-                          {typeof message.proposal.arguments.name === "string" ? message.proposal.arguments.name : "New entity"}
-                        </span>
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-[#b9a8ff] transition-transform ${expandedBatchMessages.includes(message.id) ? "rotate-180" : ""}`}
-                          aria-hidden="true"
-                        />
-                      </button>
-                      {expandedBatchMessages.includes(message.id) && (
+                  <div className={message.role === "user"
+                    ? "ml-6 rounded-2xl rounded-br-md border border-[#8d74ff]/20 bg-[#8d74ff]/10 px-4 py-3"
+                    : "rounded-2xl rounded-bl-md border border-white/[0.08] bg-white/[0.025] px-4 py-3"}>
+                    {message.batchId && message.proposal?.target === "entity" ? (
+                      <>
+                        <button
+                          type="button"
+                          aria-expanded={expandedBatchMessages.includes(message.id)}
+                          onClick={() => setExpandedBatchMessages((current) => current.includes(message.id)
+                            ? current.filter((id) => id !== message.id)
+                            : [...current, message.id])}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8d74ff]"
+                        >
+                          <span className="min-w-0 truncate">
+                            {typeof message.proposal.arguments.name === "string" ? message.proposal.arguments.name : "New entity"}
+                          </span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#b9a8ff] transition-transform ${expandedBatchMessages.includes(message.id) ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {expandedBatchMessages.includes(message.id) && (
+                          <MarkdownEditor
+                            content={message.content}
+                            className="mt-3 min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
+                            readOnly
+                          />
+                        )}
+                      </>
+                    ) : message.role === "assistant" ? (
+                      <>
+                        <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">AI assistant</p>
                         <MarkdownEditor
                           content={message.content}
-                          className="mt-3 min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
+                          className="min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
                           readOnly
                         />
-                      )}
-                    </>
-                  ) : message.role === "assistant" ? (
-                    <>
-                      <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">AI assistant</p>
-                      <MarkdownEditor
-                        content={message.content}
-                        className="min-w-0 break-words [&_p]:text-sm [&_li]:text-sm"
-                        readOnly
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">You</p>
-                      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#ececf2]">{message.content}</p>
-                    </>
-                  )}
-                  {message.proposal && (
-                    <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                      {message.proposal.target === "relation" && message.proposal.operation === "update" && (
-                        <p className="w-full text-xs text-[#9599a6]">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
-                      )}
-                      <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
-                        data-message-id={message.id}
-                        data-mode="accept"
-                        onClick={handleApplyClick}
-                        className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
-                        {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
-                      </Button>
-                      <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
-                        data-message-id={message.id}
-                        data-mode="edit"
-                        onClick={handleApplyClick}
-                        className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
-                        Edit this change
-                      </Button>
-                      {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
-                        {message.applied === "accept" ? "Accepted" : "Opened for editing"}.
-                      </p>}
-                    </div>
-                  )}
-                </div>
-                {message.batchId && lastBatchMessageIds.get(message.batchId) === message.id && (() => {
-                  const batchMessages = messages.filter((item) => item.batchId === message.batchId);
-                  const allHandled = batchMessages.every((item) => Boolean(item.applied));
-                  const batchIsPending = pendingBatchIds.includes(message.batchId);
-                  const messageIsPending = batchMessages.some((item) => pendingMessageIds.includes(item.id));
-                  return (
-                    <div className="rounded-2xl rounded-bl-md border border-[#8d74ff]/30 bg-[#8d74ff]/[0.06] px-4 py-3">
-                      <Button
-                        type="button"
-                        disabled={allHandled || batchIsPending || messageIsPending || isSubmitting}
-                        data-batch-id={message.batchId}
-                        onClick={handleAcceptAllClick}
-                        className="w-full rounded-lg bg-[#8d74ff] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#a18cff] disabled:opacity-40"
-                      >
-                        {batchIsPending ? "Accepting entities…" : "Accept all"}
-                      </Button>
-                      {allHandled && <p role="status" className="mt-2 text-center text-xs text-emerald-300">All batch proposals have been handled.</p>}
-                    </div>
-                  );
-                })()}
+                      </>
+                    ) : (
+                      <>
+                        <p className="mb-1.5 text-[11px] font-semibold text-[#b9a8ff]">You</p>
+                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#ececf2]">{message.content}</p>
+                      </>
+                    )}
+                    {message.proposal && (
+                      <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                        {message.proposal.target === "relation" && message.proposal.operation === "update" && (
+                          <p className="w-full text-xs text-[#9599a6]">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
+                        )}
+                        <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
+                          data-message-id={message.id}
+                          data-mode="accept"
+                          onClick={handleApplyClick}
+                          className="rounded-lg bg-[#8d74ff] px-3 py-2 text-xs font-medium text-white hover:bg-[#a18cff] disabled:opacity-40">
+                          {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
+                        </Button>
+                        <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
+                          data-message-id={message.id}
+                          data-mode="edit"
+                          onClick={handleApplyClick}
+                          className="rounded-lg border border-[#8d74ff]/50 px-3 py-2 text-xs font-medium text-[#c9bdff] hover:bg-[#8d74ff]/10 disabled:opacity-40">
+                          Edit this change
+                        </Button>
+                        {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
+                          {message.applied === "accept" ? "Accepted" : "Opened for editing"}.
+                        </p>}
+                      </div>
+                    )}
+                  </div>
+                  {message.batchId && lastBatchMessageIds.get(message.batchId) === message.id && (() => {
+                    const batchMessages = messages.filter((item) => item.batchId === message.batchId);
+                    const allHandled = batchMessages.every((item) => Boolean(item.applied));
+                    const batchIsPending = pendingBatchIds.includes(message.batchId);
+                    const messageIsPending = batchMessages.some((item) => pendingMessageIds.includes(item.id));
+                    return (
+                      <div className="rounded-2xl rounded-bl-md border border-[#8d74ff]/30 bg-[#8d74ff]/[0.06] px-4 py-3">
+                        <Button
+                          type="button"
+                          disabled={allHandled || batchIsPending || messageIsPending || isSubmitting}
+                          data-batch-id={message.batchId}
+                          onClick={handleAcceptAllClick}
+                          className="w-full rounded-lg bg-[#8d74ff] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#a18cff] disabled:opacity-40"
+                        >
+                          {batchIsPending ? "Accepting entities…" : "Accept all"}
+                        </Button>
+                        {allHandled && <p role="status" className="mt-2 text-center text-xs text-emerald-300">All batch proposals have been handled.</p>}
+                      </div>
+                    );
+                  })()}
                 </Fragment>
               ))}
             </div>
@@ -490,9 +703,8 @@ export function ChatbotButton(props: ChatbotButtonProps) {
         aria-controls={panelId}
         aria-haspopup="dialog"
         onClick={() => setIsOpen(true)}
-        className={`absolute inset-0 flex cursor-pointer items-center justify-center rounded-[inherit] text-white transition-opacity duration-150 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#b9a8ff] motion-reduce:delay-0 motion-reduce:transition-none ${
-          isOpen ? "pointer-events-none opacity-0" : "opacity-100 delay-200"
-        }`}
+        className={`absolute inset-0 flex cursor-pointer items-center justify-center rounded-[inherit] text-white transition-opacity duration-150 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#b9a8ff] motion-reduce:delay-0 motion-reduce:transition-none ${isOpen ? "pointer-events-none opacity-0" : "opacity-100 delay-200"
+          }`}
       >
         <BotMessageSquare className="h-7 w-7" aria-hidden="true" />
       </Button>
