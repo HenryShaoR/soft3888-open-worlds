@@ -6,6 +6,7 @@ import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type 
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
 import { useToast } from "../../Context/Toast";
 import Button from "./Button.tsx";
+import type { VersionContext } from "../../utils/versioning";
 
 const AI_REQUEST_TIMEOUT_MS = 60000;
 const AI_TIMEOUT_MESSAGE = `AI did not respond within ${AI_REQUEST_TIMEOUT_MS / 1000} seconds. Edit your prompt and try again.`;
@@ -18,6 +19,7 @@ const SUGGESTED_PROMPTS = [
 
 export interface ChatbotButtonProps {
   context?: AIContext;
+  versionContext?: VersionContext | null;
   handlers?: Partial<Record<AITarget | "relation", (proposal: AIProposal, mode: ApplyMode) => void | Promise<void>>>;
   onApply?: (proposal: AIProposal, mode: ApplyMode) => void | Promise<void>;
 }

@@ -4,6 +4,7 @@ import { useToast } from "./Toast";
 import { applyEditorProposal, applyRelationProposal, type AIRelationContext, type AIRelationDraft, type AIDocument, type AIProposal, type ApplyMode, type AIContext, type AITarget, type PendingAIChange } from "../utils/aiChanges";
 import type { ChatbotButtonProps } from "../Components/UI/ChatbotButton";
 import { fetchWorldEntities } from "../Components/World/entityConstants";
+import type { VersionContext } from "../utils/versioning";
 
 export const ChatbotContext = createContext<(configuration: ChatbotButtonProps | null) => void>(() => {});
 
@@ -16,6 +17,7 @@ export function useAIEditor(
   world?: AIDocument,
   relation?: AIRelationContext,
   onRelationsChange?: (relations: AIRelationDraft[]) => void,
+  versionContext?: VersionContext | null,
 ) {
   const configure = useContext(ChatbotContext);
   const location = useLocation();
@@ -42,6 +44,7 @@ export function useAIEditor(
     const context: AIContext = { ...(world ? { world } : {}), [target]: document, ...(currentRelation ? { relation: currentRelation } : {}) };
     configure({
       context,
+      versionContext,
       handlers: {
         [target]: (proposal: AIProposal, mode: ApplyMode) => {
           const next = applyEditorProposal(document, proposal, mode, relation);
@@ -56,7 +59,7 @@ export function useAIEditor(
       },
     });
     return () => configure(null);
-  }, [configure, target, document, onChange, ready, world, relation, currentRelation, onRelationsChange]);
+  }, [configure, target, document, onChange, ready, world, relation, currentRelation, onRelationsChange, versionContext]);
 
   useEffect(() => {
     const pending = location.state?.aiChange as PendingAIChange | undefined;
