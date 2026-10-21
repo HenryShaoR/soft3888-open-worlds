@@ -12,7 +12,7 @@ from ai.exceptions import AIError
 from ai.schemas import FunctionCall
 from ai.tools.world import CreateWorldTool, PatchWorldTool, UpdateWorldTool
 from ai.tools.entity import CreateEntitiesTool, CreateEntityTool, PatchEntityTool, UpdateEntityTool
-from ai.tools.relation import RelationCreationTool, RelationUpdateTool
+from ai.tools.relation import BatchRelationCreationTool, RelationCreationTool, RelationUpdateTool
 
 
 class AIToolsTest(unittest.TestCase):
@@ -32,6 +32,7 @@ class AIToolsTest(unittest.TestCase):
             "patch_entity": PatchEntityTool(),
             "update_entity": UpdateEntityTool(),
             "relation_creation": RelationCreationTool(),
+            "batch_relation_creation": BatchRelationCreationTool(),
             "relation_update": RelationUpdateTool()
         }
 
@@ -138,6 +139,124 @@ class AIToolsTest(unittest.TestCase):
         self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({"other_entity_id": 30, "relation_type": "ally"}, context), 422)
         
         self.assert_ai_error(lambda: self.tools["relation_creation"].build_proposal({}, self.context), 502)
+
+    def test_dedicated_relationship_batch_returns_standard_proposals_for_saved_and_unsaved_entities(self):
+        args = {"relations": [
+            {"other_entity_id": 20, "relation_type": "home", "directed": True, "direction": "incoming"},
+            {"other_entity_id": 30, "relation_type": "ally", "color": "#ABCDEF"},
+        ]}
+        for saved in (True, False):
+            context = self.relation_context()
+            if not saved:
+                del context["entity"]["id"]
+                del context["relation"]["entity_id"]
+            before = copy.deepcopy((context, args))
+            proposals = self.tools["batch_relation_creation"].build_proposal(args, context)
+            standard = [{key: value for key, value in proposal.items() if not key.startswith("batch_")} for proposal in proposals]
+            self.assertEqual(standard, self.tools["relation_creation"].build_proposal(args, context))
+            self.assertEqual([p["batch_index"] for p in proposals], [0, 1])
+            self.assertTrue(all(p["batch_count"] == 2 for p in proposals))
+            self.assertEqual(proposals[0]["batch_id"], proposals[1]["batch_id"])
+            self.assertTrue(proposals[0]["batch_id"])
+            self.assertEqual(len(proposals), 2)
+            self.assertTrue(all(p["function"] == "relation_creation" and p["operation"] == "create" for p in proposals))
+            self.assertEqual("entity_id" in proposals[0]["base"], saved)
+            self.assertEqual((context, args), before)
+
+    def test_dedicated_relationship_batch_rejects_invalid_later_entries_and_existing_connections(self):
+        context = self.relation_context()
+        first = {"other_entity_id": 30, "relation_type": "ally"}
+        existing = context["relation"]["relations"][0]
+        duplicate = {key: existing[key] for key in ("other_entity_id", "relation_type", "directed", "direction", "color")}
+        # Context can contain legacy labels; new generated labels must still be valid.
+        context["relation"]["relations"][0]["relation_type"] = duplicate["relation_type"] = "guard"
+        for row, status in (({"other_entity_id": 999, "relation_type": "ally"}, 422),
+                            ({"other_entity_id": 10, "relation_type": "ally"}, 422),
+                            ({"other_entity_id": 20, "relation_type": "too long"}, 502),
+                            (duplicate, 422), (first, 502)):
+            before = copy.deepcopy(context)
+            with self.subTest(row=row):
+                self.assert_ai_error(lambda: self.tools["batch_relation_creation"].build_proposal(
+                    {"relations": [first, row]}, context), status)
+            self.assertEqual(context, before)
+
+    def test_dedicated_relationship_batch_respects_context_and_total_capacity(self):
+        tool = self.tools["batch_relation_creation"]
+        args = {"relations": [{"other_entity_id": 20, "relation_type": "home"},
+                              {"other_entity_id": 30, "relation_type": "ally"}]}
+        self.assert_ai_error(lambda: tool.build_proposal(args, {}), 422)
+        self.assert_ai_error(lambda: tool.build_proposal(args, self.context), 422)
+        context = self.relation_context()
+        context["relation"]["world_id"] = "2"
+        self.assert_ai_error(lambda: tool.build_proposal(args, context), 422)
+        context = self.relation_context()
+        existing = context["relation"]["relations"][0]
+        context["relation"]["relations"] = [{**existing, "key": f"saved-{i}"} for i in range(48)]
+        self.assertEqual(len(tool.build_proposal(args, context)), 2)
+        context["relation"]["relations"].append({**existing, "key": "last-slot"})
+        self.assert_ai_error(lambda: tool.build_proposal(args, context), 422)
+
+    def test_dedicated_relationship_batch_declaration_and_companion_calls(self):
+        tool = self.tools["batch_relation_creation"]
+        schema = tool.parameters_schema
+        self.assertEqual(schema["required"], ["relations"])
+        self.assertEqual(schema["properties"]["relations"]["minItems"], 2)
+        self.assertEqual(schema["properties"]["relations"]["maxItems"], 50)
+        tool.validate_calls([FunctionCall(name=tool.name), FunctionCall(name="update_entity")])
+        self.assert_ai_error(lambda: tool.validate_calls([
+            FunctionCall(name=tool.name), FunctionCall(name="relation_creation"),
+        ]))
+        self.assert_ai_error(lambda: tool.validate_calls([
+            FunctionCall(name=tool.name), FunctionCall(name=tool.name),
+        ]))
+        for name in ("create_entity", "create_entities"):
+            self.assert_ai_error(lambda: self.tools[name].validate_calls([
+                FunctionCall(name=name), FunctionCall(name=tool.name),
+            ]))
+
+    def test_world_batch_connects_houses_to_school_and_each_other_without_current_entity(self):
+        context = {"world": {**self.world, "id": "1"}, "relation": {
+            "world_id": "1", "relations": [], "entities": [
+                {"id": i, "name": name, "entity_type": "faction" if i != 1 else "location"}
+                for i, name in enumerate(("Hogwarts", "Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"), 1)
+            ],
+        }}
+        rows = [{"source_entity_id": i, "other_entity_id": 1, "relation_type": "in", "directed": True} for i in range(2, 6)]
+        rows += [{"source_entity_id": left, "other_entity_id": right, "relation_type": "rival" if left == 2 and right == 3 else "ally"}
+                 for left in range(2, 6) for right in range(left + 1, 6)]
+        before = copy.deepcopy(context)
+        proposals = self.tools["batch_relation_creation"].build_proposal({"relations": rows}, context)
+        self.assertEqual(len(proposals), 10)
+        self.assertEqual([p["base"]["entity_id"] for p in proposals[:4]], ["2", "3", "4", "5"])
+        self.assertTrue(all(p["arguments"]["other_entity_id"] == 1 and p["arguments"]["directed"] for p in proposals[:4]))
+        self.assertIn("Gryffindor → Hogwarts", proposals[0]["content"])
+        self.assertIn("Gryffindor ↔ Slytherin", proposals[4]["content"])
+        self.assertTrue(all("source_entity_id" not in p["arguments"] for p in proposals))
+        self.assertEqual(context, before)
+
+    def test_world_batch_rejects_missing_self_unknown_and_duplicate_reversed_endpoints(self):
+        context = self.relation_context()
+        del context["entity"]
+        del context["relation"]["entity_id"]
+        first = {"source_entity_id": 20, "other_entity_id": 30, "relation_type": "ally"}
+        for second in ({"other_entity_id": 30, "relation_type": "rival"},
+                       {**first, "other_entity_id": 20}, {**first, "source_entity_id": 999},
+                       {**first, "other_entity_id": 999},
+                       {"source_entity_id": 30, "other_entity_id": 20, "relation_type": "ally", "direction": "incoming"}):
+            with self.subTest(second=second):
+                self.assert_ai_error(lambda: self.tools["batch_relation_creation"].build_proposal(
+                    {"relations": [first, second]}, context), 422)
+
+    def test_world_batch_checks_existing_edges_and_capacity_at_both_endpoints(self):
+        context = self.relation_context()
+        context["relation"]["world_relations"] = [{"entity_1": 30, "entity_2": 20,
+            "relation_type": "ally", "directed": False, "color": "#8D74FF"}]
+        rows = [{"source_entity_id": 20, "other_entity_id": 30, "relation_type": "ally"},
+                {"source_entity_id": 10, "other_entity_id": 30, "relation_type": "rival"}]
+        self.assert_ai_error(lambda: self.tools["batch_relation_creation"].build_proposal({"relations": rows}, context), 422)
+        context["relation"]["world_relations"] *= 50
+        rows[0]["relation_type"] = "home"
+        self.assert_ai_error(lambda: self.tools["batch_relation_creation"].build_proposal({"relations": rows}, context), 422)
 
     def test_relation_update_preserves_endpoints_direction_and_omitted_fields(self):
         context = self.relation_context()

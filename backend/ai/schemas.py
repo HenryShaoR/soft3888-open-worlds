@@ -96,16 +96,38 @@ class RelationCreationArguments(AISchema):
         )
 
 
+class BatchRelationCreationItem(RelationCreationArguments):
+    source_entity_id: EntityId | None = Field(default=None, description="ID of the source/owner entity from context.relation.entities or context.entity.id. Required on a world page; omit only to use the currently open entity. Direction is relative to this entity.")
+
+    def identity(self) -> tuple:
+        return (self.source_entity_id, *super().identity())
+
+
+class BatchRelationCreationArguments(AISchema):
+    relations: list[BatchRelationCreationItem] = Field(
+        min_length=2, max_length=50,
+        description="Two to fifty connections between existing entities in this world. Specify source_entity_id and other_entity_id for each connection, including links between entities other than the open entity. Emit each mutual pair once with the smaller ID as source; never include the reverse pair or duplicate a connection.",
+    )
+
+    @model_validator(mode="after")
+    def unique_relationships(self) -> Self:
+        identities = [relation.identity() for relation in self.relations]
+        if len(identities) != len(set(identities)):
+            raise ValueError("Duplicate relationship proposals.")
+        return self
+
+
 class RelationCreationBatchArguments(AISchema):
+    """Legacy relation_creation accepts one relationship or a relations array."""
+
     relations: list[RelationCreationArguments] = Field(
         min_length=1, max_length=50,
-        description="All requested new relationships from the current entity. Include multiple entries when requested or appropriate; do not stop at one. Use existing same-world entity IDs.",
+        description="New relationships from the current entity. Use batch_relation_creation for connections between multiple entities.",
     )
 
     @model_validator(mode="before")
     @classmethod
     def accept_single_relationship(cls, value):
-        # Keep older single-relationship function calls compatible.
         if isinstance(value, dict) and "relations" not in value:
             return {"relations": [value]}
         return value
@@ -188,11 +210,20 @@ class RelationDraft(AISchema):
     color: Color
 
 
+class WorldRelationContext(AISchema):
+    entity_1: EntityId
+    entity_2: EntityId
+    relation_type: str = Field(max_length=80)
+    directed: bool
+    color: Color
+
+
 class RelationContext(AISchema):
     world_id: DocumentId
     entity_id: DocumentId | None = None
     entities: list[EntityChoice]
     relations: list[RelationDraft] = Field(max_length=50)
+    world_relations: list[WorldRelationContext] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def unique_identifiers(self) -> Self:

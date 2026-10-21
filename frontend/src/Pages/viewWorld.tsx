@@ -48,6 +48,7 @@ import { SpecsCard, SpecsRow } from "../Components/World/SpecsCard";
 import {
   ENTITY_TYPES,
   fetchWorldEntities,
+  fetchWorldRelations,
   entityTypeLabel,
   type ApiEntity,
 } from "../Components/World/entityConstants";
@@ -56,6 +57,7 @@ import { CommentsSection } from "../Components/World/CommentsSection";
 import AccessSharingModal from "../Components/World/AccessSharingModal";
 import RevertVersionModal from "../Components/World/RevertVersionModal";
 
+import { worldRelationFromApi, type AIWorldRelation } from "../utils/aiChanges";
 import type { VersionContext } from "../utils/versioning";
 
 export interface ApiWorldDetails {
@@ -196,6 +198,7 @@ export default function ViewWorldPage() {
 
   // Entities state
   const [entities, setEntities] = useState<ApiEntity[]>([]);
+  const [aiWorldRelations, setAIWorldRelations] = useState<AIWorldRelation[]>([]);
   const [isLoadingEntities, setIsLoadingEntities] = useState(false);
   const [entitiesError, setEntitiesError] = useState<string | null>(null);
   const [entityChoicesFor, setEntityChoicesFor] = useState<string | null>(null);
@@ -306,24 +309,29 @@ export default function ViewWorldPage() {
     };
   }, [API_URL, worldId, versionQuery, refreshTrigger, user?.user_id]);
 
-  // Fetch the entities of whichever version is being viewed
+  // Fetch entities and relationships from the same displayed version.
+  const entityChoiceVersion = world && String(world.world_id) === worldId ? world.version : undefined;
   useEffect(() => {
     let ignore = false;
     const controller = new AbortController();
 
     async function loadEntities() {
-      if (!worldId) return;
+      if (!worldId || entityChoiceVersion == null) return;
 
       setIsLoadingEntities(true);
       setEntitiesError(null);
 
       try {
-        const draftVer = versionQuery ?? undefined;
-        const choices = await fetchWorldEntities(API_URL, worldId,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]), draftVer);
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+        const snapshot = String(entityChoiceVersion);
+        const [choices, graph] = await Promise.all([
+          fetchWorldEntities(API_URL, worldId, signal, snapshot),
+          fetchWorldRelations(API_URL, worldId, signal, snapshot).catch(() => []),
+        ]);
         if (ignore) return;
         setEntities(choices);
-        setEntityChoicesFor(`${worldId}/${draftVer ?? ""}/${refreshTrigger}`);
+        setAIWorldRelations(graph.map(worldRelationFromApi));
+        setEntityChoicesFor(`${worldId}/${entityChoiceVersion}/${refreshTrigger}`);
       } catch (err) {
         if (ignore) return;
         console.error("Fetch entities error:", err);
@@ -340,7 +348,7 @@ export default function ViewWorldPage() {
       ignore = true;
       controller.abort();
     };
-  }, [API_URL, worldId, versionQuery, refreshTrigger]);
+  }, [API_URL, worldId, entityChoiceVersion, refreshTrigger]);
 
   // Realms sharing this one's genre and tags
   useEffect(() => {
@@ -384,11 +392,11 @@ export default function ViewWorldPage() {
     configureChatbot({ versionContext: world.version_context, context: { world: {
       id: String(world.world_id), title: world.name, genre: world.genre,
       tags: world.tags ?? [], description: world.description ?? "",
-    }, ...(entityChoicesFor === `${worldId}/${versionQuery ?? ""}/${refreshTrigger}` && !isLoadingEntities && !entitiesError ? { relation: {
-      world_id: String(world.world_id), entities: entities.map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })), relations: [],
+    }, ...(entityChoicesFor === `${worldId}/${world.version}/${refreshTrigger}` && !isLoadingEntities && !entitiesError ? { relation: {
+      world_id: String(world.world_id), entities: entities.map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })), relations: [], world_relations: aiWorldRelations,
     } } : {}) } });
     return () => configureChatbot(null);
-  }, [configureChatbot, world, worldId, entityChoicesFor, versionQuery, refreshTrigger, isLoadingEntities, entitiesError, entities]);
+  }, [configureChatbot, world, worldId, entityChoicesFor, versionQuery, refreshTrigger, isLoadingEntities, entitiesError, entities, aiWorldRelations]);
 
 
   // Creator display name

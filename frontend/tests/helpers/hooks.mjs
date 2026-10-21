@@ -31,3 +31,6 @@ export const useRef = (...args) => current.useRef(...args);
 export const useEffect = (...args) => current.useEffect(...args);
 
 export const useId = (...args) => current.useId(...args);
+
+export { Fragment } from "react";
+export const useCallback = (callback) => callback;

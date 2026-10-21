@@ -11,7 +11,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from ai.schemas import (AIContext, ChatRequest, CreateEntityArguments, EntityFields,
+from ai.schemas import (AIContext, BatchRelationCreationArguments, ChatRequest, CreateEntityArguments, EntityFields,
                         RelationCreationArguments, RelationUpdateArguments,
                         UpdateEntityFields, UpdateWorldFields, WorldFields)
 
@@ -108,6 +108,32 @@ class AISchemasTest(unittest.TestCase):
                      {"relation_key": "saved", "direction": "incoming"}):
             with self.subTest(args=args), self.assertRaises(ValidationError):
                 RelationUpdateArguments.model_validate(args)
+
+    def test_dedicated_relationship_batch_requires_two_to_fifty_unique_entries(self):
+        rows = [{"other_entity_id": i, "relation_type": "ally"} for i in range(1, 51)]
+        for count in (2, 50):
+            batch = BatchRelationCreationArguments.model_validate({"relations": rows[:count]})
+            self.assertEqual(len(batch.relations), count)
+        for payload in ({}, rows[0], {"relations": []}, {"relations": rows[:1]},
+                        {"relations": rows + [{"other_entity_id": 51, "relation_type": "ally"}]},
+                        {"relations": rows[:2], "unknown": True}, {"relations": rows[:2] + [{}]}):
+            with self.subTest(payload=payload), self.assertRaises(ValidationError):
+                BatchRelationCreationArguments.model_validate(payload)
+        # Undirected direction and color casing do not make a connection unique.
+        row = {**rows[0], "color": "#ABCDEF"}
+        with self.assertRaises(ValidationError):
+            BatchRelationCreationArguments.model_validate({"relations": [row, {
+                **row, "color": "#abcdef", "direction": "incoming",
+            }]})
+
+    def test_batch_sources_must_be_real_integer_ids(self):
+        rows = [{"source_entity_id": 20, "other_entity_id": 30, "relation_type": "ally"},
+                {"source_entity_id": 30, "other_entity_id": 40, "relation_type": "rival"}]
+        for source in (True, "20", 0, -1, 9007199254740992):
+            with self.subTest(source=source), self.assertRaises(ValidationError):
+                BatchRelationCreationArguments.model_validate({"relations": [{**rows[0], "source_entity_id": source}, rows[1]]})
+        batch = BatchRelationCreationArguments.model_validate({"relations": rows})
+        self.assertEqual(batch.relations[0].source_entity_id, 20)
 
     def test_new_entity_relationships_reject_duplicates_even_if_color_case_differs(self):
         fields = {"name": "Keeper", "entity_type": "character", "tags": [], "description": "Lore"}

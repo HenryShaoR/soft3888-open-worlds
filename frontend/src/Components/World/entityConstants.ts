@@ -40,6 +40,19 @@ export async function fetchWorldEntities(apiUrl: string, worldId: string, signal
   throw new Error("This world has too many entities to load for relationship suggestions.");
 }
 
+/** Load the complete graph for the same snapshot used by AI entity choices. */
+export async function fetchWorldRelations(apiUrl: string, worldId: string, signal: AbortSignal, version?: string): Promise<ApiEntityRelation[]> {
+  const query = new URLSearchParams();
+  if (version) query.set("version", version);
+  const response = await fetch(`${apiUrl}/worlds/${encodeURIComponent(worldId)}/relations?${query}`, {
+    credentials: "include", signal, cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Could not load this world's relationships.");
+  const data = await response.json();
+  if (!Array.isArray(data.relations)) throw new Error("Invalid world relationships.");
+  return data.relations;
+}
+
 export function normaliseEntityType(value: string): string {
   return value.trim().split(/\s+/).join(" ").toLowerCase();
 }

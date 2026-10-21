@@ -35,7 +35,6 @@ export function CoverArtCard({
   const nameMin = target === "world" ? 3 : 1;
   const nameMax = target === "world" ? 80 : 120;
   const [isGeneratingCover, setIsGeneratingCover] = useState(false);
-  const [coverGenerationError, setCoverGenerationError] = useState<string | null>(null);
   const [coverAdditionalInput, setCoverAdditionalInput] = useState("");
   const [pendingCover, setPendingCover] = useState<GeneratedCover | null>(null);
   const [isCoverPreviewLoaded, setIsCoverPreviewLoaded] = useState(false);
@@ -56,7 +55,6 @@ export function CoverArtCard({
       return;
     }
     if (!coverAdditionalInput.trim()) {
-      setCoverGenerationError("Describe the image you want to generate first.");
       showToast("Add creative direction before generating an image.", "info");
       return;
     }
@@ -64,7 +62,6 @@ export function CoverArtCard({
     coverRequestRef.current = controller;
     setIsGeneratingCover(true);
     onGeneratingChange?.(true);
-    setCoverGenerationError(null);
     const timeout = window.setTimeout(() => controller.abort(), 195000);
     try {
       const response = await fetch(`${API_URL}/ai/images/generate`, {
@@ -94,7 +91,6 @@ export function CoverArtCard({
       const message = controller.signal.aborted
         ? "Cover generation timed out. Please try again."
         : error instanceof Error ? error.message : "Could not generate a cover. Please try again.";
-      setCoverGenerationError(message);
       showToast(message, "error");
     } finally {
       window.clearTimeout(timeout);
@@ -131,7 +127,6 @@ export function CoverArtCard({
           value={coverAdditionalInput}
           onChange={(event) => setCoverAdditionalInput(event.target.value)}
           disabled={isGeneratingCover || disabled || generationDisabled}
-          required
           maxLength={2000}
           rows={3}
           placeholder="A misty skyline at dusk, watercolor textures, a soft violet palette…"
@@ -139,7 +134,7 @@ export function CoverArtCard({
           className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-text-primary placeholder:text-text-subtle focus:border-brand-primary/60 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 disabled:opacity-60"
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p id={`${id}-prompt-help`} className="text-xs text-text-muted">Inspired by your {target}’s name and lore. Review before applying.</p>
+          <p id={`${id}-prompt-help`} className="text-xs text-text-muted">A prompt is required only to generate an image. A cover is optional.</p>
           <Button ref={coverGenerateButtonRef} type="button" size="sm" onClick={handleGenerateCover}
             isLoading={isGeneratingCover} disabled={disabled || generationDisabled || Boolean(pendingCover)}
             leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}>
@@ -147,11 +142,6 @@ export function CoverArtCard({
           </Button>
         </div>
         {isGeneratingCover && <p role="status" className="text-xs text-brand-300">Painting your {target}. This may take a few minutes.</p>}
-        {coverGenerationError && (
-          <div role="alert" className="rounded-lg border border-red-400/25 bg-red-400/5 p-3 text-xs text-red-200">
-            <p>{coverGenerationError}</p>
-          </div>
-        )}
       </div>
       <Modal isOpen={Boolean(pendingCover)} onClose={dismissCoverPreview}
         title={`Your imagined ${target}`} description="Review your generated artwork before making it your cover." maxWidth="3xl">
@@ -160,10 +150,13 @@ export function CoverArtCard({
             <div className="overflow-hidden rounded-xl border border-white/10 bg-black/30">
               <img src={pendingCover.image_url} alt={`AI-generated ${target} cover awaiting your review`}
                 onLoad={() => setIsCoverPreviewLoaded(true)}
-                onError={() => { setCoverPreviewError(true); setIsCoverPreviewLoaded(false); }}
+                onError={() => {
+                  setCoverPreviewError(true);
+                  setIsCoverPreviewLoaded(false);
+                  if (!coverPreviewError) showToast("The preview could not load. Reject this image and try again.", "error");
+                }}
                 className="max-h-[55vh] w-full object-contain" />
             </div>
-            {coverPreviewError && <p role="alert" className="text-sm text-red-400">The preview could not load. Reject this image and try again.</p>}
             {!isCoverPreviewLoaded && !coverPreviewError && <p role="status" className="text-xs text-text-muted">Loading your preview…</p>}
             <div className="flex flex-wrap justify-end gap-3">
               <Button type="button" variant="outline" autoFocus onClick={dismissCoverPreview}>Reject this Cover Image</Button>

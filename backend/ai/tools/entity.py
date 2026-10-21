@@ -19,21 +19,21 @@ class CreateEntityTool(EntityTool):
     name = "create_entity"
     operation = "create"
     arguments_model = CreateEntityArguments
-    description = "Propose a complete new entity draft. Include relationships to existing same-world entities in relations, not separate relation_creation calls."
+    description = "Propose a complete new entity draft. Include relationships to existing same-world entities in relations, not separate relationship creation calls."
     argument_error = "AI returned invalid document fields or relationships."
     system_prompt_guidance = EntityTool.system_prompt_guidance + """
 For create_entity, prefer to include relationships when same-world choices exist, using
 context.relation.entities (and the current saved entity if available), but relationships
 are optional. If no relationship is appropriate or provided, create the entity without
 relationships. Bundle any relationships in relations so they are reviewed with the new
-entity; do not also call relation_creation. Labels must be at most 5 letters.
+entity; do not also call relation_creation or batch_relation_creation. Labels must be at most 5 letters.
 Include multiple relevant relationships when the context supports them, and honor
 the user's requested number when possible. Do not stop after the first connection.
 On /home, explain that the user needs to create a world first."""
 
     def validate_calls(self, calls: list[FunctionCall]) -> None:
-        if any(call.name == "relation_creation" for call in calls):
-            raise AIError(502, "Include new entity relationships inside create_entity so they can be reviewed together. Try again.")
+        if any(call.name in {"relation_creation", "batch_relation_creation"} for call in calls):
+            raise AIError(502, "Include new entity relationships inside create_entity or each create_entities entry so they can be reviewed together. Try again.")
 
     def check_context(self, context: AIContext) -> None:
         if context.world is None or context.world.id is None:
@@ -70,6 +70,7 @@ entities only; do not invent IDs or link batch entries to one another.
             raise AIError(422, "Create or save a world before creating entities.")
 
     def validate_calls(self, calls: list[FunctionCall]) -> None:
+        CreateEntityTool().validate_calls(calls)
         if any(call.name == "create_entity" for call in calls):
             raise AIError(502, "Use one entity creation function per response; retry the request.")
 

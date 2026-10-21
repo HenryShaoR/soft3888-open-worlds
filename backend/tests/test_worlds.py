@@ -228,6 +228,28 @@ class CreateWorldEndpointTest(VersionServiceUnitMixin, unittest.IsolatedAsyncioT
         self.assertIn("INSERT INTO worlds_blobs", cursor.queries[3][0])
         self.assertEqual(connection.commit_count, 1)
 
+    async def test_create_world_without_image_or_generation_prompt(self):
+        for image_fields in ({}, {"image_url": None}):
+            with self.subTest(image_fields=image_fields):
+                payload = {
+                    "name": "Moonsea", "description": "Twin moons above a sea",
+                    "genre": "Fantasy", "tags": ["Magic"], "is_private": False,
+                    **image_fields,
+                }
+                cursor = FakeCursor(fetch_results=[
+                    {"world_id": 101, "creator_id": 1, "views": 0, "created_at": "today", "updated_at": "today"},
+                    {"version": 1, "version_name": "v1.0"},
+                    {**payload, "image_hash": None},
+                ])
+                connection = FakeConnection(cursor)
+                with patch.object(worlds.database, "get_db", return_value=connection), \
+                        patch.object(worlds, "get_or_create_image_hash") as register_image:
+                    response = await worlds.create_world(FakeRequest(payload=payload))
+                self.assertEqual(response["world"]["world_id"], 101)
+                self.assertIsNone(response["world"]["image_url"])
+                self.assertEqual(connection.commit_count, 1)
+                register_image.assert_not_called()
+
     async def test_create_world_missing_required_field(self):
         payload = {
             "name": "Incomplete World",

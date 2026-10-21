@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, useCallback, type FormEve
 import { ArrowUp, BotMessageSquare, ChevronDown, LoaderCircle, Sparkles, X, History, Plus, Trash2, ExternalLink } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
-import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
+import { canEditProposal, getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
 import { useToast } from "../../Context/Toast";
 import Button from "./Button.tsx";
@@ -279,7 +279,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
           role: "assistant",
           content: proposal.content,
           proposal,
-          ...(proposal.target !== "relation" && proposal.batch_id ? { batchId: proposal.batch_id } : {}),
+          ...(proposal.batch_id ? { batchId: proposal.batch_id } : {}),
         }))
         : [{ id: crypto.randomUUID(), role: "assistant", content: result.response }];
       setMessages((previous) => [...previous, ...replies]);
@@ -301,19 +301,10 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     }
   };
 
-  const applyChange = async (message: ChatMessage, mode: ApplyMode): Promise<boolean> => {
-    if (!message.proposal) return false;
-    if (message.applied) return true;
-    if (pendingMessageIdsRef.current.has(message.id)) return false;
-    pendingMessageIdsRef.current.add(message.id);
-    setPendingMessageIds([...pendingMessageIdsRef.current]);
-    try {
-      const createAnother = message.proposal.target !== "relation" && message.proposal.operation === "create" && props.context?.[message.proposal.target]?.id;
-      const directCreate = mode === "accept" && message.proposal.target !== "relation" && message.proposal.operation === "create";
-      const handler = createAnother || directCreate ? props.onApply : props.handlers?.[message.proposal.target] ?? props.onApply;
-      if (!handler) throw new Error("Open a creation or edit form to apply this change.");
-      await handler(message.proposal, mode);
-      setMessages((previous) => previous.map((item) => item.id === message.id ? { ...item, applied: mode } : item));
+  const markApplied = (accepted: ChatMessage[], mode: ApplyMode) => {
+    const ids = new Set(accepted.map((message) => message.id));
+    setMessages((previous) => previous.map((item) => ids.has(item.id) ? { ...item, applied: mode } : item));
+    for (const message of accepted) {
       if (activeConversationId && message.dbId) {
         void fetch(`${API_URL}/ai/conversations/${activeConversationId}/messages/${message.dbId}`, {
           method: "PATCH",
@@ -322,6 +313,27 @@ export function ChatbotButton(props: ChatbotButtonProps) {
           body: JSON.stringify({ applied: mode }),
         }).catch(() => { });
       }
+    }
+  };
+
+  const applyChange = async (message: ChatMessage, mode: ApplyMode, withinBatch = false): Promise<boolean> => {
+    if (!message.proposal || (mode === "edit" && !canEditProposal(message.proposal))) return false;
+    if (message.applied) return true;
+    if (!withinBatch && message.batchId && pendingBatchIdsRef.current.has(message.batchId)) return false;
+    if (pendingMessageIdsRef.current.has(message.id)) return false;
+    pendingMessageIdsRef.current.add(message.id);
+    setPendingMessageIds([...pendingMessageIdsRef.current]);
+    try {
+      const proposal = message.proposal;
+      const unsavedRelation = proposal.target === "relation" && (!proposal.base.entity_id
+        || proposal.operation === "update" && !proposal.base.relation?.relation_id);
+      const immediate = proposal.operation === "create" || (proposal.target === "relation" && Boolean(proposal.base.relation?.relation_id));
+      const handler = mode === "edit" && !unsavedRelation || mode === "accept" && immediate
+        ? props.onApply
+        : props.handlers?.[proposal.target] ?? props.onApply;
+      if (!handler) throw new Error("Open a creation or edit form to apply this change.");
+      await handler(message.proposal, mode);
+      markApplied([message], mode);
       setError(null);
       return true;
     } catch (failure) {
@@ -335,8 +347,8 @@ export function ChatbotButton(props: ChatbotButtonProps) {
 
   const handleApplyClick = (event: MouseEvent<HTMLButtonElement>) => {
     const messageId = event.currentTarget.dataset.messageId;
-    const mode = event.currentTarget.dataset.mode;
     const message = messagesRef.current.find((item) => item.id === messageId);
+    const mode = event.currentTarget.dataset.mode;
     if (message && (mode === "accept" || mode === "edit")) void applyChange(message, mode);
   };
 
@@ -348,15 +360,14 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     pendingBatchIdsRef.current.add(batchId);
     setPendingBatchIds([...pendingBatchIdsRef.current]);
     try {
-      let acceptedCount = 0;
       for (const message of remaining) {
-        const accepted = await applyChange(message, "accept");
-        if (!accepted) break;
-        acceptedCount += 1;
+        if (!await applyChange(message, "accept", true)) return;
       }
-      if (acceptedCount === remaining.length) {
-        showToast(`${acceptedCount} entities created successfully.`, "success");
-      }
+      setError(null);
+      const relationships = remaining.every((message) => message.proposal?.target === "relation");
+      showToast(`${remaining.length} ${relationships ? "relationships" : "entities"} created successfully.`, "success");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not apply the batch.");
     } finally {
       pendingBatchIdsRef.current.delete(batchId);
       setPendingBatchIds([...pendingBatchIdsRef.current]);
@@ -540,7 +551,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                   <div className={message.role === "user"
                     ? "ml-6 rounded-2xl rounded-br-md border border-brand-primary/20 bg-brand-primary/10 px-4 py-3"
                     : "rounded-2xl rounded-bl-md border border-white/[0.08] bg-white/[0.025] px-4 py-3"}>
-                    {message.batchId && message.proposal?.target === "entity" ? (
+                    {message.batchId && (message.proposal?.target === "entity" || message.proposal?.target === "relation") ? (
                       <>
                         <button
                           type="button"
@@ -551,7 +562,9 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                           className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
                         >
                           <span className="min-w-0 truncate">
-                            {typeof message.proposal.arguments.name === "string" ? message.proposal.arguments.name : "New entity"}
+                            {message.proposal.target === "relation"
+                              ? `${message.content.split("\n")[1] || "New relationship"} · ${message.proposal.arguments.relation_type}`
+                              : typeof message.proposal.arguments.name === "string" ? message.proposal.arguments.name : "New entity"}
                           </span>
                           <ChevronDown
                             className={`h-4 w-4 shrink-0 text-brand-300 transition-transform ${expandedBatchMessages.includes(message.id) ? "rotate-180" : ""}`}
@@ -584,22 +597,24 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                     {message.proposal && (
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">
                         {message.proposal.target === "relation" && message.proposal.operation === "update" && (
-                          <p className="w-full text-xs text-text-muted">Accept saves relationship changes from a viewing page or applies them to an open draft. Edit opens the entity editor.</p>
+                          <p className="w-full text-xs text-text-muted">Accept saves this relationship. Edit opens the related entity editor.</p>
                         )}
                         <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
                           data-message-id={message.id}
                           data-mode="accept"
                           onClick={handleApplyClick}
                           className="rounded-lg bg-brand-primary px-3 py-2 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-40">
-                          {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
+                          {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept Change"}
                         </Button>
-                        <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
-                          data-message-id={message.id}
-                          data-mode="edit"
-                          onClick={handleApplyClick}
-                          className="rounded-lg border border-brand-primary/50 px-3 py-2 text-xs font-medium text-brand-200 hover:bg-brand-primary/10 disabled:opacity-40">
-                          Edit this change
-                        </Button>
+                        {canEditProposal(message.proposal) && (
+                          <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
+                            data-message-id={message.id}
+                            data-mode="edit"
+                            onClick={handleApplyClick}
+                            className="rounded-lg border border-brand-primary/50 px-3 py-2 text-xs font-medium text-brand-200 hover:bg-brand-primary/10 disabled:opacity-40">
+                            Edit Change
+                          </Button>
+                        )}
                         {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
                           {message.applied === "accept" ? "Accepted" : "Opened for editing"}.
                         </p>}
@@ -620,7 +635,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                           onClick={handleAcceptAllClick}
                           className="w-full rounded-lg bg-brand-primary px-3 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40"
                         >
-                          {batchIsPending ? "Accepting entities…" : "Accept all"}
+                          {batchIsPending ? message.proposal?.target === "relation" ? "Accepting relationships…" : "Accepting entities…" : "Accept All"}
                         </Button>
                         {allHandled && <p role="status" className="mt-2 text-center text-xs text-emerald-300">All batch proposals have been handled.</p>}
                       </div>

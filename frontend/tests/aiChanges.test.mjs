@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyProposal, applyEditorProposal, applyRelationProposal, getAIPromptError, parseProposal, relationDraftFromApi } from "../src/utils/aiChanges.ts";
-import { fetchWorldEntities } from "../src/Components/World/entityConstants.ts";
+import { applyProposal, applyEditorProposal, applyRelationProposal, canEditProposal, getAIPromptError, parseProposal, relationDraftFromApi, relationCreationPayload, worldRelationFromApi } from "../src/utils/aiChanges.ts";
+import { fetchWorldEntities, fetchWorldRelations } from "../src/Components/World/entityConstants.ts";
 
 const world = { title: "Moonsea", genre: "Fantasy", tags: ["Magic"], description: "# Moonsea\n\n## History\nOld story.\n\n## Culture\nMemory bells." };
 const entity = { name: "Keeper", entity_type: "character", tags: ["Guide"], description: "## History\nOld story.\n\n## Role\nProtects books." };
@@ -35,34 +35,25 @@ for (const [target, document] of [["world", world], ["entity", entity]]) {
     assert.deepEqual(applyProposal(document, proposed(target, "create", args), "accept"), args);
     assert.ok(document.description.includes("Old story."));
   });
-  test(`${target}: edit applies a complete creation draft just like accept`, () => {
-    const args = { ...document, description: "Additional lore.", tags: [document.tags[0], "New"] };
-    if (target === "world") args.title = "Another realm";
-    else args.name = "Another keeper";
-    const result = applyProposal(document, proposed(target, "create", args), "edit");
-    assert.deepEqual(result, args);
-  });
   test(`${target}: patch only the requested section, preserving all other bytes`, () => {
     const change = proposed(target, "patch", { section: "## History\nOld story.", replacement_section: "## History\nA new age." });
     assert.equal(applyProposal(document, change, "accept").description, document.description.replace("Old story.", "A new age."));
-    assert.equal(applyProposal(document, change, "edit").description, document.description.replace("Old story.", "A new age."));
   });
   test(`${target}: update only explicitly provided fields`, () => {
     assert.deepEqual(applyProposal(document, proposed(target, "update", { tags: ["Revised"] }), "accept"), { ...document, tags: ["Revised"] });
   });
 }
 
-test("stale accept and edit both protect user edits", () => {
+test("accept protects user edits from stale proposals", () => {
   const current = { ...world, description: "User's new lore." };
   const change = proposed("world", "update", { description: "AI lore." });
   assert.throws(() => applyProposal(current, change, "accept"), /draft has changed/);
-  assert.throws(() => applyProposal(current, change, "edit"), /draft has changed/);
 });
 
 test("patch rejects changed or repeated sections but allows unrelated edits", () => {
   const change = proposed("world", "patch", { section: "## History\nOld story.", replacement_section: "## History\nNew story." });
   assert.throws(() => applyProposal({ ...world, description: "Changed." }, change, "accept"), /changed or is ambiguous/);
-  assert.throws(() => applyProposal({ ...world, description: world.description.repeat(2) }, change, "edit"), /ambiguous/);
+  assert.throws(() => applyProposal({ ...world, description: world.description.repeat(2) }, change, "accept"), /ambiguous/);
   const current = { ...world, description: world.description + "\n## Geography\nAn ocean." };
   assert.ok(applyProposal(current, change, "accept").description.endsWith("\n## Geography\nAn ocean."));
 });
@@ -72,9 +63,9 @@ test("a proposal cannot be applied to another document", () => {
   assert.throws(() => applyProposal({ ...world, id: "2" }, change, "accept"), /another document/);
 });
 
-test("edit can apply a creation draft to a blank document", () => {
+test("accept can apply a creation draft to a blank document", () => {
   const empty = { title: "", genre: "", tags: [], description: "" };
-  assert.deepEqual(applyProposal(empty, proposed("world", "create", world, null), "edit"), world);
+  assert.deepEqual(applyProposal(empty, proposed("world", "create", world, null), "accept"), world);
 });
 
 test("unknown tools and malformed changes are rejected", () => {
@@ -87,7 +78,7 @@ test("unknown tools and malformed changes are rejected", () => {
 
 test("oversized edits are rejected without changing the entity", () => {
   const current = { ...entity, description: "x".repeat(3999) };
-  assert.throws(() => applyProposal(current, proposed("entity", "update", { description: "x".repeat(4001) }, current), "edit"), /field limits/);
+  assert.throws(() => applyProposal(current, proposed("entity", "update", { description: "x".repeat(4001) }, current), "accept"), /field limits/);
   assert.equal(current.description.length, 3999);
 });
 
@@ -106,18 +97,16 @@ const relationProposal = (operation, args, context = relationContext()) => ({
 const creation = () => relationProposal("create", { other_entity_id: 30, relation_type: "ally", directed: false,
   direction: "outgoing", color: "#8d74ff" });
 
-test("relation_creation adds a complete draft through either review action", () => {
+test("relation_creation accepts a complete draft", () => {
   const current = relationContext();
   const before = structuredClone(current);
-  for (const mode of ["accept", "edit"]) {
-    const result = applyRelationProposal(current, creation(), mode);
-    assert.equal(result.length, 2);
-    assert.deepEqual(result[0], current.relations[0]);
-    assert.equal(result[1].other_entity_id, 30);
-    assert.equal(result[1].relation_type, "ally");
-    assert.ok(result[1].key);
-    assert.equal(result[1].relation_id, undefined);
-  }
+  const result = applyRelationProposal(current, creation(), "accept");
+  assert.equal(result.length, 2);
+  assert.deepEqual(result[0], current.relations[0]);
+  assert.equal(result[1].other_entity_id, 30);
+  assert.equal(result[1].relation_type, "ally");
+  assert.ok(result[1].key);
+  assert.equal(result[1].relation_id, undefined);
   assert.deepEqual(current, before);
 });
 
@@ -129,30 +118,28 @@ test("relation_update accept preserves edge identity, endpoints and unrequested 
 });
 
 test("multiple relationship proposals from one response can be reviewed independently", () => {
-  for (const mode of ["accept", "edit"]) {
-    const current = relationContext();
-    const before = structuredClone(current);
-    const proposals = [creation(), relationProposal("create", {
-      other_entity_id: 20, relation_type: "home", directed: false,
-      direction: "outgoing", color: "#8d74ff",
-    })].map(parseProposal);
-    let rows = current.relations;
-    for (const proposal of proposals) {
-      rows = applyRelationProposal({ ...current, relations: rows }, proposal, mode);
-    }
-    assert.equal(rows.length, 3);
-    assert.deepEqual(rows[0], before.relations[0]);
-    assert.deepEqual(rows.slice(1).map(({ other_entity_id, relation_type }) => [other_entity_id, relation_type]),
-      [[30, "ally"], [20, "home"]]);
-    assert.equal(new Set(rows.map((row) => row.key)).size, 3);
-    assert.deepEqual(current, before);
+  const current = relationContext();
+  const before = structuredClone(current);
+  const proposals = [creation(), relationProposal("create", {
+    other_entity_id: 20, relation_type: "home", directed: false,
+    direction: "outgoing", color: "#8d74ff",
+  })].map(parseProposal);
+  let rows = current.relations;
+  for (const proposal of proposals) {
+    rows = applyRelationProposal({ ...current, relations: rows }, proposal, "accept");
   }
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], before.relations[0]);
+  assert.deepEqual(rows.slice(1).map(({ other_entity_id, relation_type }) => [other_entity_id, relation_type]),
+    [[30, "ally"], [20, "home"]]);
+  assert.equal(new Set(rows.map((row) => row.key)).size, 3);
+  assert.deepEqual(current, before);
 });
 
-test("relation_update edit updates the existing edge in place", () => {
+test("relation_update accept updates the existing edge in place", () => {
   const current = relationContext();
   const change = relationProposal("update", { relation_key: "existing-5", relation_type: "hosts" });
-  const result = applyRelationProposal(current, change, "edit");
+  const result = applyRelationProposal(current, change, "accept");
   assert.equal(result.length, 1);
   assert.equal(result[0].relation_id, current.relations[0].relation_id);
   assert.equal(result[0].key, current.relations[0].key);
@@ -174,10 +161,8 @@ test("relationship proposals reject cross-world, cross-entity, self, and unavail
 test("relationship update rejects stale edits and removed edges without changing other drafts", () => {
   const current = relationContext();
   const change = relationProposal("update", { relation_key: "existing-5", color: "#ffffff" });
-  for (const mode of ["accept", "edit"]) {
-    assert.throws(() => applyRelationProposal({ ...current, relations: [] }, change, mode), /changed or was removed/);
-    assert.throws(() => applyRelationProposal({ ...current, relations: [{ ...current.relations[0], relation_type: "edited manually" }] }, change, mode), /changed or was removed/);
-  }
+  assert.throws(() => applyRelationProposal({ ...current, relations: [] }, change, "accept"), /changed or was removed/);
+  assert.throws(() => applyRelationProposal({ ...current, relations: [{ ...current.relations[0], relation_type: "edited manually" }] }, change, "accept"), /changed or was removed/);
   const extra = { ...current.relations[0], key: "new-draft", relation_id: undefined, other_entity_id: 30 };
   const result = applyRelationProposal({ ...current, relations: [...current.relations, extra] }, change, "accept");
   assert.deepEqual(result[1], extra);
@@ -216,11 +201,11 @@ test("relationship limit and duplicate checks protect the draft", () => {
   const full = { ...current, relations: Array.from({ length: 50 }, (_, i) => ({ ...current.relations[0], key: `edge-${i}` })) };
   assert.throws(() => applyRelationProposal(full, creation(), "accept"), /at most 50/);
   const result = applyRelationProposal(current, creation(), "accept");
-  assert.throws(() => applyRelationProposal({ ...current, relations: result }, creation(), "edit"), /already exists/);
+  assert.throws(() => applyRelationProposal({ ...current, relations: result }, creation(), "accept"), /already exists/);
 });
 
-test("edit applies a proposed color to the existing edge", () => {
-  const result = applyRelationProposal(relationContext(), relationProposal("update", { relation_key: "existing-5", color: "#ffffff" }), "edit");
+test("accept applies a proposed color to the existing edge", () => {
+  const result = applyRelationProposal(relationContext(), relationProposal("update", { relation_key: "existing-5", color: "#ffffff" }), "accept");
   assert.equal(result[0].color, "#ffffff");
   assert.equal(result.length, 1);
   assert.equal(result[0].relation_id, 5);
@@ -273,17 +258,15 @@ const entityBundle = () => {
   return { ...proposed("entity", "create", { ...entity, name: "Newcomer" }, null), relationships: [child] };
 };
 
-test("accept and edit apply the entity and its bundled relationships together", () => {
+test("accept applies the entity and its bundled relationships together", () => {
   const current = { ...entity, name: "", tags: [], description: "" };
   const relation = { ...relationContext(), entity_id: undefined, relations: [] };
   const before = structuredClone({ current, relation });
-  for (const mode of ["accept", "edit"]) {
-    const result = applyEditorProposal(current, entityBundle(), mode, relation);
-    assert.equal(result.document.name, "Newcomer");
-    assert.equal(result.relations.length, 1);
-    assert.equal(result.relations[0].other_entity_id, 30);
-    assert.equal(result.relations[0].relation_id, undefined);
-  }
+  const result = applyEditorProposal(current, entityBundle(), "accept", relation);
+  assert.equal(result.document.name, "Newcomer");
+  assert.equal(result.relations.length, 1);
+  assert.equal(result.relations[0].other_entity_id, 30);
+  assert.equal(result.relations[0].relation_id, undefined);
   assert.deepEqual({ current, relation }, before);
 });
 
@@ -331,4 +314,80 @@ test("AI labels allow at most five letters while unchanged legacy labels remain 
   current.relations[0].relation_type = "long legacy label";
   const change = relationProposal("update", { relation_key: "existing-5", color: "#ffffff" }, current);
   assert.equal(applyRelationProposal(current, change, "accept")[0].relation_type, "long legacy label");
+});
+
+test("unknown and removed actions cannot apply proposals", () => {
+  for (const mode of ["append", "invalid", null, undefined]) {
+    for (const [target, document] of [["world", world], ["entity", entity]]) {
+      for (const [operation, args] of [
+        ["create", document],
+        ["update", { description: "New lore." }],
+        ["patch", { section: "Old story.", replacement_section: "New story." }],
+      ]) {
+        assert.throws(() => applyEditorProposal(document, proposed(target, operation, args), mode), /Invalid change action/);
+      }
+    }
+    assert.throws(() => applyRelationProposal(relationContext(), creation(), mode), /Invalid change action/);
+    assert.throws(() => applyRelationProposal(relationContext(), relationProposal("update", {
+      relation_key: "existing-5", color: "#ffffff",
+    }), mode), /Invalid change action/);
+  }
+});
+
+test("world-wide relationship accepts use each proposal owner and preserve direction", () => {
+  const context = { ...relationContext(), entity_id: "2" };
+  const houseToSchool = relationProposal("create", { other_entity_id: 1, relation_type: "in", directed: true,
+    direction: "outgoing", color: "#8d74ff" }, context);
+  assert.deepEqual(relationCreationPayload(houseToSchool, "1"), {
+    entity_1: 2, entity_2: 1, relation_type: "in", directed: true, color: 0x8d74ff,
+  });
+  const houseRivalry = relationProposal("create", { other_entity_id: 3, relation_type: "rival", directed: false,
+    direction: "incoming", color: "#abcdef" }, { ...context, entity_id: "4" });
+  assert.deepEqual(relationCreationPayload(houseRivalry, "1"), {
+    entity_1: 3, entity_2: 4, relation_type: "rival", directed: false, color: 0xabcdef,
+  });
+  assert.throws(() => relationCreationPayload(houseToSchool, "2"), /current world/);
+  assert.throws(() => relationCreationPayload({ ...houseToSchool, base: { ...houseToSchool.base, entity_id: undefined } }, "1"), /saved entities/);
+  assert.throws(() => relationCreationPayload({ ...houseToSchool, arguments: { ...houseToSchool.arguments, other_entity_id: 2 } }, "1"), /saved entities/);
+});
+
+test("AI world graph preserves both endpoints, labels and colors in the selected snapshot", async (t) => {
+  const edge = { entity_1: 2, entity_2: 1, relation_type: "in", directed: true, color: 0x0000ff };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(new URL(url).pathname, "/worlds/1/relations");
+    assert.equal(new URL(url).searchParams.get("version"), "7");
+    assert.equal(options.credentials, "include");
+    return Response.json({ relations: [edge], version: 7 });
+  });
+  const graph = await fetchWorldRelations("https://api.example.test", "1", new AbortController().signal, "7");
+  assert.deepEqual(graph.map(worldRelationFromApi), [{
+    entity_1: 2, entity_2: 1, relation_type: "in", directed: true, color: "#0000ff",
+  }]);
+});
+
+test("creation and relationship proposals allow Edit while document patches and updates only allow Accept", () => {
+  for (const [target, document] of [["world", world], ["entity", entity]]) {
+    const create = proposed(target, "create", document, null);
+    assert.equal(canEditProposal(create), true);
+    assert.deepEqual(applyEditorProposal({ description: "", tags: [] }, create, "edit").document, document);
+    for (const change of [proposed(target, "update", { tags: ["New"] }),
+      proposed(target, "patch", { section: "Old story.", replacement_section: "New story." })]) {
+      assert.equal(canEditProposal(change), false);
+      assert.throws(() => applyProposal(document, change, "edit"), /Invalid change action/);
+    }
+  }
+  assert.equal(canEditProposal(creation()), true);
+  assert.equal(applyRelationProposal(relationContext(), creation(), "edit").length, 2);
+  const update = relationProposal("update", { relation_key: "existing-5", color: "#ffffff" });
+  assert.equal(canEditProposal(update), true);
+  assert.equal(applyRelationProposal(relationContext(), update, "edit")[0].color, "#ffffff");
+});
+
+test("Edit prefills a new entity and its bundled relationships together", () => {
+  const relation = { ...relationContext(), entity_id: undefined, relations: [] };
+  const empty = { name: "", entity_type: "", tags: [], description: "" };
+  const result = applyEditorProposal(empty, entityBundle(), "edit", relation);
+  assert.equal(result.document.name, "Newcomer");
+  assert.equal(result.relations.length, 1);
+  assert.equal(result.relations[0].other_entity_id, 30);
 });

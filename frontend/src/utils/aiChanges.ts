@@ -37,11 +37,24 @@ export interface AIRelationDraft {
   direction: "outgoing" | "incoming";
   color: string;
 }
+export interface AIWorldRelation {
+  entity_1: number;
+  entity_2: number;
+  relation_type: string;
+  directed: boolean;
+  color: string;
+}
+export function worldRelationFromApi(relation: ApiEntityRelation): AIWorldRelation {
+  return { entity_1: relation.entity_1, entity_2: relation.entity_2,
+    relation_type: relation.relation_type, directed: relation.directed,
+    color: `#${relation.color.toString(16).padStart(6, "0")}` };
+}
 export interface AIRelationContext {
   world_id: string;
   entity_id?: string;
   entities: { id: number; name: string; entity_type: string }[];
   relations: AIRelationDraft[];
+  world_relations?: AIWorldRelation[];
 }
 export function relationDraftFromApi(relation: ApiEntityRelation, entityId: string): AIRelationDraft {
   const outgoing = relation.entity_1 === Number(entityId);
@@ -50,7 +63,12 @@ export function relationDraftFromApi(relation: ApiEntityRelation, entityId: stri
     relation_type: relation.relation_type, directed: relation.directed,
     direction: outgoing ? "outgoing" : "incoming", color: `#${relation.color.toString(16).padStart(6, "0")}` };
 }
-export interface AIRelationProposal {
+export interface AIBatchMetadata {
+  batch_id?: string;
+  batch_index?: number;
+  batch_count?: number;
+}
+export interface AIRelationProposal extends AIBatchMetadata {
   function: "relation_creation" | "relation_update";
   target: "relation";
   operation: "create" | "update";
@@ -59,13 +77,10 @@ export interface AIRelationProposal {
   content: string;
   base: { world_id: string; entity_id?: string; relation: AIRelationDraft | null };
 }
-export interface AIDocumentProposal {
+export interface AIDocumentProposal extends AIBatchMetadata {
   function: string;
   target: AITarget;
   operation: "create" | "patch" | "update";
-  batch_id?: string;
-  batch_index?: number;
-  batch_count?: number;
   arguments: Record<string, string | string[]>;
   content: string;
   base: AIDocument | null;
@@ -73,6 +88,11 @@ export interface AIDocumentProposal {
 }
 export type AIProposal = AIDocumentProposal | AIRelationProposal;
 export interface PendingAIChange { proposal: AIProposal; mode: ApplyMode }
+
+/** World/entity field updates and section patches apply directly to the draft. */
+export function canEditProposal(proposal: AIProposal): boolean {
+  return proposal.target === "relation" || proposal.operation === "create";
+}
 
 const FUNCTIONS: Record<string, { target: AITarget; operation: AIProposal["operation"] }> = {
   create_world: { target: "world", operation: "create" },
@@ -126,7 +146,9 @@ export function parseProposal(value: unknown): AIProposal {
 export function applyProposal(current: AIDocument, proposal: AIProposal, mode: ApplyMode): AIDocument {
   parseProposal(proposal);
   if (proposal.target === "relation") throw new Error("Open the entity relationship editor to apply this change.");
-  if (mode !== "accept" && mode !== "edit") throw new Error("Invalid change action.");
+  if ((mode !== "accept" && mode !== "edit") || (mode === "edit" && !canEditProposal(proposal))) {
+    throw new Error("Invalid change action.");
+  }
   if (proposal.base?.id !== current.id && (proposal.base?.id || current.id)) {
     throw new Error("This change belongs to another document. Request a new change here.");
   }
@@ -186,6 +208,23 @@ function parseRelationProposal(proposal: AIRelationProposal): AIRelationProposal
     throw new Error("Invalid AI relationship fields.");
   }
   return proposal;
+}
+
+/** Build the REST request using the proposal owner, including world-wide batches. */
+export function relationCreationPayload(proposal: AIRelationProposal, worldId: string) {
+  parseRelationProposal(proposal);
+  const owner = Number(proposal.base.entity_id);
+  if (proposal.operation !== "create" || proposal.base.world_id !== worldId ||
+      !Number.isSafeInteger(owner) || owner <= 0 || owner === proposal.arguments.other_entity_id) {
+    throw new Error("This relationship needs two saved entities in the current world.");
+  }
+  const args = proposal.arguments;
+  return {
+    entity_1: args.direction === "incoming" ? args.other_entity_id : owner,
+    entity_2: args.direction === "incoming" ? owner : args.other_entity_id,
+    relation_type: args.relation_type, directed: args.directed,
+    color: Number.parseInt(args.color!.slice(1), 16),
+  };
 }
 
 /** Apply an AI relationship change to the editor draft. */
