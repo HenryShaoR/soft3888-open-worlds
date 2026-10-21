@@ -15,7 +15,7 @@ router = APIRouter(prefix="/conversations", tags=["AI Conversations"])
 
 
 class MessagePatchPayload(BaseModel):
-    applied: Literal["accept", "edit", "append"] | None = None
+    applied: Literal["accept"] | None = None
 
 
 def generate_title(prompt: str) -> str:

@@ -1,16 +1,16 @@
 # AI module
 
 `POST /ai/chat` accepts `{prompt, context, history}` and returns either a Markdown
-`response` or reviewable `proposals`. Tools never save changes. Entity updates
-(`update_entity` and `patch_entity`, including section rewrites) offer only
-Accept Change. It applies the proposed fields or replaces the selected section,
-preserving stale-edit checks and the 4000-character limit. The user must save the
-editor draft. Other proposals keep Accept/Edit. Migration `008_ai_append_action.sql`
-preserves support for historical Append actions in conversation history.
+`response` or reviewable `proposals`. Tools never save changes. Accept Change is
+the only proposal action. Document updates apply the proposed fields or replace
+the selected section in the editor draft; the user must save the draft. Stale-edit
+checks and field limits still apply. Creation and relationship proposals retain
+their existing Accept behavior. New review actions accept only `accept`; historical
+Edit statuses remain readable in conversation history.
 
 `relation_creation` accepts a `relations` array, allowing multiple relationships
 in a single function call. Each entry becomes a separate reviewable proposal with
-its own Accept/Edit actions. Older single-relationship arguments remain valid.
+its own Accept Change action. Older single-relationship arguments remain valid.
 The batch must contain unique relationships using valid same-world targets and fit within the entity's
 50-relationship limit; labels remain limited to five letters. New entity drafts
 continue to bundle multiple relationships in `create_entity.relations`.
@@ -47,7 +47,7 @@ and constraints without a custom reference-inlining implementation. See the
 3. Register an instance in `default_tools()` and add command tests.
 
 No provider or route changes are required to register another command. A new
-proposal type may also need support in the frontend's Accept/Edit handlers.
+proposal type may also need support in the frontend's Accept handlers.
 
 ## Compatibility and verification
 

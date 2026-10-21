@@ -1,7 +1,7 @@
 import type { ApiEntityRelation } from "../Components/World/entityConstants";
 
 export type AITarget = "world" | "entity";
-export type ApplyMode = "accept" | "edit" | "append";
+export type ApplyMode = "accept";
 export interface AIDocument {
   id?: string;
   title?: string;
@@ -74,10 +74,6 @@ export interface AIDocumentProposal {
 export type AIProposal = AIDocumentProposal | AIRelationProposal;
 export interface PendingAIChange { proposal: AIProposal; mode: ApplyMode }
 
-export function isEntityUpdate(proposal: AIProposal): boolean {
-  return proposal.target === "entity" && (proposal.operation === "update" || proposal.operation === "patch");
-}
-
 const FUNCTIONS: Record<string, { target: AITarget; operation: AIProposal["operation"] }> = {
   create_world: { target: "world", operation: "create" },
   patch_world: { target: "world", operation: "patch" },
@@ -130,8 +126,7 @@ export function parseProposal(value: unknown): AIProposal {
 export function applyProposal(current: AIDocument, proposal: AIProposal, mode: ApplyMode): AIDocument {
   parseProposal(proposal);
   if (proposal.target === "relation") throw new Error("Open the entity relationship editor to apply this change.");
-  if (mode !== "accept" && mode !== "edit" && mode !== "append") throw new Error("Invalid change action.");
-  if (mode === "append" && !isEntityUpdate(proposal)) throw new Error("Append is only available for entity updates.");
+  if (mode !== "accept") throw new Error("Invalid change action.");
   if (proposal.base?.id !== current.id && (proposal.base?.id || current.id)) {
     throw new Error("This change belongs to another document. Request a new change here.");
   }
@@ -143,9 +138,8 @@ export function applyProposal(current: AIDocument, proposal: AIProposal, mode: A
     if (start < 0 || current.description.indexOf(section, start + section.length) >= 0) {
       throw new Error("This section has changed or is ambiguous. Ask the AI for a fresh change.");
     }
-    next.description = mode === "append"
-      ? appendDescription(current.description, replacement)
-      : current.description.slice(0, start) + replacement + current.description.slice(start + section.length);
+    const updated = replacement;
+    next.description = current.description.slice(0, start) + updated + current.description.slice(start + section.length);
   } else {
     const fields = proposal.arguments as Partial<AIDocument>;
     // A delayed response must not silently overwrite edits made after sending.
@@ -155,9 +149,6 @@ export function applyProposal(current: AIDocument, proposal: AIProposal, mode: A
       }
     }
     Object.assign(next, fields);
-    if (mode === "append" && fields.description !== undefined) {
-      next.description = appendDescription(current.description, fields.description);
-    }
   }
   const descriptionLimit = proposal.target === "entity" ? 4000 : 200000;
   if (next.description.length > descriptionLimit || next.tags.length > 50 ||
@@ -165,10 +156,6 @@ export function applyProposal(current: AIDocument, proposal: AIProposal, mode: A
     throw new Error("This change exceeds the form's field limits. Ask for a shorter change.");
   }
   return next;
-}
-
-function appendDescription(current: string, addition: string): string {
-  return current + (current && addition ? "\n\n" : "") + addition;
 }
 
 function validRelationFields(fields: Pick<AIRelationProposal["arguments"], "relation_type" | "directed" | "color">, legacy = false): boolean {
@@ -204,7 +191,7 @@ function parseRelationProposal(proposal: AIRelationProposal): AIRelationProposal
 /** Apply an AI relationship change to the editor draft. */
 export function applyRelationProposal(current: AIRelationContext, proposal: AIRelationProposal, mode: ApplyMode): AIRelationDraft[] {
   parseRelationProposal(proposal);
-  if (mode !== "accept" && mode !== "edit") throw new Error("Invalid change action.");
+  if (mode !== "accept") throw new Error("Invalid change action.");
   if (current.world_id !== proposal.base.world_id || current.entity_id !== proposal.base.entity_id) {
     throw new Error("This relationship change belongs to another entity or world.");
   }

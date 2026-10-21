@@ -599,7 +599,7 @@ CREATE TABLE IF NOT EXISTS ai_messages (
     content         TEXT NOT NULL,
     proposal        JSONB,
     batch_id        TEXT,
-    applied         TEXT CHECK (applied IS NULL OR applied IN ('accept', 'edit', 'append')),
+    applied         TEXT CHECK (applied IS NULL OR applied IN ('accept', 'edit')),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

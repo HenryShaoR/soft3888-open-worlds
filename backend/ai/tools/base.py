@@ -121,7 +121,7 @@ repeat other sections."""
             TypeAdapter(self.description_type).validate_python(updated, strict=True)
         except ValidationError:
             raise AIError(502, "AI returned an invalid section change that exceeds size limits.") from None
-        # Send the exact editor text so Accept/Append retain their stale-edit checks.
+        # Send the exact editor text so accepting retains the stale-edit checks.
         return self.proposal({**arguments.model_dump(), "section": section}, context, arguments.replacement_section)
 
     @staticmethod
