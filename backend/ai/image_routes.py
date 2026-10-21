@@ -2,11 +2,11 @@
 
 import asyncio
 import hashlib
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, model_validator
+from pydantic import Field, StringConstraints, ValidationError, model_validator
 
 from database import database, resolve_image_url, store_image
 from utils.images import process_and_compress_image
@@ -23,7 +23,7 @@ image_provider = OpenAIImageProvider()
 class CoverGenerationRequest(AISchema):
     target: Literal["world", "entity"] = "world"
     title: EntityName
-    additional_input: str = Field(default="", max_length=2000)
+    additional_input: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
     description: str = Field(default="", max_length=12000)
 
     @model_validator(mode="after")
@@ -99,11 +99,11 @@ async def generate_cover(request: Request):
                 payload = await request.json()
                 body = CoverGenerationRequest.model_validate(payload)
             except (ValueError, UnicodeDecodeError, ValidationError):
-                raise AIError(400, "Provide a valid world name (3–80 characters) or entity name (1–120 characters) and cover context.") from None
+                raise AIError(400, "Provide a valid world name (3–80 characters) or entity name (1–120 characters), an image prompt (1–2000 characters), and valid cover context.") from None
             await asyncio.to_thread(check_generation_rate_limit, request.state.user_id)
             result = await asyncio.to_thread(
                 image_provider.generate,
-                f"Illustrate this {body.target}.\nAdditional art direction: " + (body.additional_input.strip() or f"Choose an evocative visual style that suits the {body.target}."),
+                f"Illustrate this {body.target}.\nAdditional art direction: {body.additional_input}",
                 {"title": body.title, "description": body.description},
                 system_prompt=ENTITY_COVER_PROMPT if body.target == "entity" else COVER_PROMPT,
             )

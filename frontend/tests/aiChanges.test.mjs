@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyProposal, applyEditorProposal, applyRelationProposal, applyRelationProposals, getAIPromptError, parseProposal, relationDraftFromApi, relationCreationPayload, worldRelationFromApi } from "../src/utils/aiChanges.ts";
+import { applyProposal, applyEditorProposal, applyRelationProposal, canEditProposal, getAIPromptError, parseProposal, relationDraftFromApi, relationCreationPayload, worldRelationFromApi } from "../src/utils/aiChanges.ts";
 import { fetchWorldEntities, fetchWorldRelations } from "../src/Components/World/entityConstants.ts";
 
 const world = { title: "Moonsea", genre: "Fantasy", tags: ["Magic"], description: "# Moonsea\n\n## History\nOld story.\n\n## Culture\nMemory bells." };
@@ -316,8 +316,8 @@ test("AI labels allow at most five letters while unchanged legacy labels remain 
   assert.equal(applyRelationProposal(current, change, "accept")[0].relation_type, "long legacy label");
 });
 
-test("only accept can apply document or relationship proposals", () => {
-  for (const mode of ["append", "edit", "invalid", null, undefined]) {
+test("unknown and removed actions cannot apply proposals", () => {
+  for (const mode of ["append", "invalid", null, undefined]) {
     for (const [target, document] of [["world", world], ["entity", entity]]) {
       for (const [operation, args] of [
         ["create", document],
@@ -365,19 +365,29 @@ test("AI world graph preserves both endpoints, labels and colors in the selected
   }]);
 });
 
-test("relationship batch acceptance accumulates every edge and validates before changing the draft", () => {
-  const context = relationContext();
-  const before = structuredClone(context);
-  const proposals = [creation(), relationProposal("create", {
-    other_entity_id: 20, relation_type: "home", directed: false, direction: "outgoing", color: "#8d74ff",
-  })].map((proposal, index) => parseProposal({ ...proposal, batch_id: "relations-batch", batch_index: index, batch_count: 2 }));
-  const result = applyRelationProposals(context, proposals, "accept");
-  assert.deepEqual(result.slice(1).map((edge) => edge.relation_type), ["ally", "home"]);
-  assert.equal(result.length, 3);
-  assert.equal(proposals[1].batch_id, "relations-batch");
-  assert.deepEqual(context, before);
-  const invalid = structuredClone(proposals);
-  invalid[1].arguments.other_entity_id = 999;
-  assert.throws(() => applyRelationProposals(context, invalid, "accept"), /another existing entity/);
-  assert.deepEqual(context, before);
+test("creation and relationship proposals allow Edit while document patches and updates only allow Accept", () => {
+  for (const [target, document] of [["world", world], ["entity", entity]]) {
+    const create = proposed(target, "create", document, null);
+    assert.equal(canEditProposal(create), true);
+    assert.deepEqual(applyEditorProposal({ description: "", tags: [] }, create, "edit").document, document);
+    for (const change of [proposed(target, "update", { tags: ["New"] }),
+      proposed(target, "patch", { section: "Old story.", replacement_section: "New story." })]) {
+      assert.equal(canEditProposal(change), false);
+      assert.throws(() => applyProposal(document, change, "edit"), /Invalid change action/);
+    }
+  }
+  assert.equal(canEditProposal(creation()), true);
+  assert.equal(applyRelationProposal(relationContext(), creation(), "edit").length, 2);
+  const update = relationProposal("update", { relation_key: "existing-5", color: "#ffffff" });
+  assert.equal(canEditProposal(update), true);
+  assert.equal(applyRelationProposal(relationContext(), update, "edit")[0].color, "#ffffff");
+});
+
+test("Edit prefills a new entity and its bundled relationships together", () => {
+  const relation = { ...relationContext(), entity_id: undefined, relations: [] };
+  const empty = { name: "", entity_type: "", tags: [], description: "" };
+  const result = applyEditorProposal(empty, entityBundle(), "edit", relation);
+  assert.equal(result.document.name, "Newcomer");
+  assert.equal(result.relations.length, 1);
+  assert.equal(result.relations[0].other_entity_id, 30);
 });

@@ -4,13 +4,14 @@ import { useAuth, useToast } from "../../Context";
 import NotificationBell from "./NotificationBell";
 import { ChatbotButton, type ChatbotButtonProps } from "../UI/ChatbotButton";
 import { ChatbotContext } from "../../Context/Chatbot";
-import { relationCreationPayload, type AIProposal, type ApplyMode } from "../../utils/aiChanges";
+import type { AIProposal, ApplyMode } from "../../utils/aiChanges";
 import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
 import { parseSearchParams } from "../../utils/worldSearch";
 import { UserAvatar } from "../UI/UserAvatar";
 import Logo from "../../assets/react.svg";
 import { apiMutate } from "../../utils/apiCache";
 import { createAIWriteSession } from "../../utils/aiWriteSession";
+import { applyAIProposalAction } from "../../utils/aiProposalActions";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -40,8 +41,6 @@ export interface MainLayoutProps {
   onSearch?: (query: string) => void;
   onCreateWorld?: () => void;
 }
-
-const DEFAULT_RELATION_COLOR = "#8d74ff";
 
 export default function MainLayout({
   children,
@@ -96,111 +95,11 @@ export default function MainLayout({
 
   const openAIChange = async (proposal: AIProposal, mode: ApplyMode) => {
     if (!isAuthenticatedUser) throw new Error("Log in to apply AI changes.");
-    const context = chatbotProps.context ?? {};
-    const worldId = context.world?.id;
-
-    if (mode === "accept" && proposal.target === "relation") {
-      if (!worldId || worldId !== proposal.base.world_id || !proposal.base.entity_id) {
-        throw new Error("Open the entity this relationship belongs to, then accept the change.");
-      }
-      const args = proposal.arguments;
-      const isCreate = proposal.operation === "create";
-      const relationId = proposal.base.relation?.relation_id;
-      if (!isCreate && !relationId) {
-        throw new Error("This relationship is not saved yet. Open the entity editor to apply it.");
-      }
-      const url = isCreate
-        ? `${API_URL}/worlds/${worldId}/relations`
-        : `${API_URL}/worlds/${worldId}/relations/${relationId}`;
-      const body = isCreate
-        ? relationCreationPayload(proposal, worldId)
-        : {
-            ...(args.relation_type !== undefined ? { relation_type: args.relation_type } : {}),
-            ...(args.directed !== undefined ? { directed: args.directed } : {}),
-            ...(args.color !== undefined ? { color: Number.parseInt(args.color.replace(/^#/, ""), 16) } : {}),
-          };
-      const response = await aiWrites.save(url, chatbotProps.versionContext, {
-        method: isCreate ? "POST" : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(body),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error || data?.detail || "Could not save this relationship.");
-      notifyWorldContentChanged(worldId);
-      if (!proposal.batch_id) showToast(isCreate ? "Relationship created." : "Relationship updated.", "success");
-      return;
-    }
-
-    if (mode === "accept" && proposal.target !== "relation" && proposal.operation === "create") {
-      const isWorld = proposal.target === "world";
-      const payload = isWorld
-        ? {
-            name: proposal.arguments.title,
-            genre: proposal.arguments.genre,
-            tags: proposal.arguments.tags,
-            description: proposal.arguments.description,
-            image_url: "",
-            is_private: false,
-          }
-        : {
-            name: proposal.arguments.name,
-            entity_type: proposal.arguments.entity_type,
-            tags: proposal.arguments.tags,
-            description: proposal.arguments.description,
-            images: [],
-            ...(proposal.relationships?.length ? {
-              relations: proposal.relationships.map((relation) => ({
-                other_entity_id: relation.arguments.other_entity_id,
-                direction: relation.arguments.direction,
-                relation_type: relation.arguments.relation_type,
-                directed: relation.arguments.directed,
-                color: Number.parseInt((relation.arguments.color ?? DEFAULT_RELATION_COLOR).replace(/^#/, ""), 16),
-              })),
-            } : {}),
-          };
-      const url = isWorld ? `${API_URL}/worlds/new` : worldId ? `${API_URL}/worlds/${worldId}/entities` : null;
-      if (!url) throw new Error("Create or open a world before accepting a new entity.");
-      const request: RequestInit = {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(payload),
-      };
-      const response = isWorld
-        ? await apiMutate(url, request)
-        : await aiWrites.save(url, chatbotProps.versionContext, request);
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.error || data?.detail || `Could not create ${isWorld ? "world" : "entity"}.`);
-      if (!isWorld && worldId) notifyWorldContentChanged(worldId);
-      const entityHasRelations = !isWorld && proposal.relationships?.length;
-      if (!proposal.batch_id) {
-        showToast(isWorld
-          ? "World created successfully."
-          : entityHasRelations
-            ? `Entity and ${entityHasRelations} relationship${entityHasRelations === 1 ? "" : "s"} created successfully.`
-            : "Entity created successfully.", "success");
-      }
-      if (isWorld && data?.world?.world_id) navigate(`/worlds/${data.world.world_id}`);
-      return;
-    }
-
-    const destinations = {
-      create_world: "/worlds/new",
-      create_entity: worldId ? `/worlds/${worldId}/entities/new` : null,
-      patch_world: worldId ? `/worlds/${worldId}/edit` : null,
-      update_world: worldId ? `/worlds/${worldId}/edit` : null,
-      patch_entity: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
-      update_entity: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
-      relation_creation: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
-      relation_update: worldId && context.entity?.id ? `/worlds/${worldId}/entities/${context.entity.id}/edit` : null,
-    };
-    const destination = destinations[proposal.function as keyof typeof destinations];
-    if (!destination) throw new Error("Open or save the relevant world or entity first, then apply this change.");
-    navigate(destination, { state: { aiChange: {
-      proposal: proposal.target !== "relation" && proposal.operation === "create" ? { ...proposal, base: null } : proposal,
-      mode,
-    } } });
+    await applyAIProposalAction(proposal, mode, {
+      apiUrl: API_URL, context: chatbotProps.context ?? {}, versionContext: chatbotProps.versionContext,
+      saveWorld: apiMutate, saveVersioned: aiWrites.save, navigate,
+      notifyWorldChanged: notifyWorldContentChanged, showToast,
+    });
   };
 
   const executeSearch = (queryText: string) => {

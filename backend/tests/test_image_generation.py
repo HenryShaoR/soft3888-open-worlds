@@ -147,12 +147,18 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("history", kwargs)
         self.mocks["store_generated_cover"].assert_called_once_with(image_bytes(), 7)
 
-    async def test_optional_input_uses_default_prompt(self):
-        await routes.generate_cover(request({"title": "Moonsea"}))
-        self.assertIn("evocative visual style", self.mocks["generate"].call_args.args[0])
+    async def test_image_generation_requires_a_nonblank_prompt(self):
+        for fields in ({}, {"additional_input": ""}, {"additional_input": " \n\t "}):
+            with self.subTest(fields=fields):
+                response = await routes.generate_cover(request({"title": "Moonsea", **fields}))
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("image prompt", json.loads(response.body)["error"])
+        self.mocks["check_generation_rate_limit"].assert_not_called()
+        self.mocks["generate"].assert_not_called()
+        self.mocks["store_generated_cover"].assert_not_called()
 
     async def test_entity_cover_uses_entity_context_and_prompt(self):
-        payload = {"target": "entity", "title": "A" * 120, "description": "An ancient guardian"}
+        payload = {"target": "entity", "title": "A" * 120, "description": "An ancient guardian", "additional_input": "Watercolor"}
         result = await routes.generate_cover(request(payload))
         self.assertIn("image_url", result)
         args, kwargs = self.mocks["generate"].call_args
@@ -161,7 +167,7 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["system_prompt"], routes.ENTITY_COVER_PROMPT)
 
     async def test_title_limits_depend_on_artwork_target(self):
-        self.assertIn("image_url", await routes.generate_cover(request({"target": "entity", "title": "A"})))
+        self.assertIn("image_url", await routes.generate_cover(request({"target": "entity", "title": "A", "additional_input": "Watercolor"})))
         self.mocks["generate"].reset_mock()
         for payload in (
             {"title": "AB"},
@@ -171,7 +177,7 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
             {"target": "unknown", "title": "Moonsea"},
         ):
             with self.subTest(payload=payload):
-                self.assertEqual((await routes.generate_cover(request(payload))).status_code, 400)
+                self.assertEqual((await routes.generate_cover(request({"additional_input": "Watercolor", **payload}))).status_code, 400)
         self.mocks["generate"].assert_not_called()
 
     async def test_authentication_precedes_generation(self):
@@ -185,7 +191,7 @@ class ImageRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_requests_never_generate(self):
         for payload in ({}, {"title": " "}, {"title": "Moonsea", "additional_input": "x" * 2001}, {"title": "Moonsea", "description": 12}, {"title": "Moonsea", "genre": "Fantasy"}):
-            response = await routes.generate_cover(request(payload))
+            response = await routes.generate_cover(request({"additional_input": "Watercolor", **payload}))
             self.assertEqual(response.status_code, 400)
         self.assertEqual((await routes.generate_cover(request(raw=b"{"))).status_code, 400)
         self.mocks["generate"].assert_not_called()

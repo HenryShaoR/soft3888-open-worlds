@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useToast } from "./Toast";
-import { applyEditorProposal, applyRelationProposal, applyRelationProposals, worldRelationFromApi, type AIRelationContext, type AIRelationDraft, type AIRelationProposal, type AIDocument, type AIProposal, type ApplyMode, type AIContext, type AITarget, type PendingAIChange } from "../utils/aiChanges";
+import { applyEditorProposal, applyRelationProposal, worldRelationFromApi, type AIRelationContext, type AIRelationDraft, type AIDocument, type AIProposal, type ApplyMode, type AIContext, type AITarget, type PendingAIChange } from "../utils/aiChanges";
 import type { ChatbotButtonProps } from "../Components/UI/ChatbotButton";
 import { fetchWorldEntities, fetchWorldRelations } from "../Components/World/entityConstants";
 import type { VersionContext } from "../utils/versioning";
@@ -50,9 +50,6 @@ export function useAIEditor(
     configure({
       context,
       versionContext,
-      ...(relation && onRelationsChange ? { onApplyRelationBatch: (proposals: AIRelationProposal[]) => {
-        onRelationsChange(applyRelationProposals(relation, proposals, "accept"));
-      } } : {}),
       handlers: {
         [target]: (proposal: AIProposal, mode: ApplyMode) => {
           const next = applyEditorProposal(document, proposal, mode, relation);

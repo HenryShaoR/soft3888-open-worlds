@@ -14,7 +14,6 @@ const loader = registerTypeScript((source, url) => {
   return source.replace('import.meta.env.VITE_API_URL', '"http://localhost:8000"');
 });
 const { ChatbotButton } = await import("../src/Components/UI/ChatbotButton.tsx");
-const { applyRelationProposals } = await import("../src/utils/aiChanges.ts");
 loader.deregister();
 
 function nodes(tree, predicate = () => true) {
@@ -23,9 +22,10 @@ function nodes(tree, predicate = () => true) {
 }
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const footer = (tree) => nodes(tree, (node) => node.props?.["data-batch-id"])[0];
-const accepts = (tree) => nodes(tree, (node) => node.props?.["data-message-id"]);
+const accepts = (tree) => nodes(tree, (node) => node.props?.["data-mode"] === "accept");
+const edits = (tree) => nodes(tree, (node) => node.props?.["data-mode"] === "edit");
 const clickFooter = (tree) => footer(tree).props.onClick({ currentTarget: { dataset: { batchId: "relations-batch" } } });
-const clickAccept = (node) => node.props.onClick({ currentTarget: { dataset: { messageId: node.props["data-message-id"] } } });
+const clickAccept = (node) => node.props.onClick({ currentTarget: { dataset: { messageId: node.props["data-message-id"], mode: node.props["data-mode"] } } });
 const context = { world: { id: "1", title: "Hogwarts", description: "", tags: [] } };
 const proposals = [20, 30, 40].map((other_entity_id, batch_index) => ({
   function: "relation_creation", target: "relation", operation: "create",
@@ -115,42 +115,66 @@ test("pending batches block duplicate bulk and individual clicks", async (t) => 
   assert.deepEqual(applied, [20, 30, 40]);
 });
 
-test("Accept All applies every local draft relationship in one atomic editor update", async (t) => {
-  let draft = { world_id: "1", entity_id: "10", relations: [],
-    entities: [20, 30, 40].map((id) => ({ id, name: `House ${id}`, entity_type: "faction" })) };
-  let updates = 0;
-  const render = await setup(t, { context: { ...context, relation: draft },
-    handlers: { relation: () => { throw new Error("Must use one editor batch update"); } },
-    onApplyRelationBatch: (batch) => {
-      const relations = applyRelationProposals(draft, batch, "accept");
-      draft = { ...draft, relations };
-      updates++;
-    },
+test("Accept All immediately saves relationships even when an entity editor is open", async (t) => {
+  const saved = [];
+  const relation = { world_id: "1", entity_id: "10", relations: [], entities: [] };
+  const render = await setup(t, {
+    context: { ...context, relation },
+    handlers: { relation: () => { throw new Error("Accept must save immediately"); } },
+    onApply: async (proposal, mode) => { assert.equal(mode, "accept"); saved.push(proposal.arguments.other_entity_id); },
   });
   clickFooter(render());
   await tick();
-  assert.equal(updates, 1);
-  assert.deepEqual(draft.relations.map((edge) => edge.other_entity_id), [20, 30, 40]);
+  assert.deepEqual(saved, [20, 30, 40]);
   assert.equal(footer(render()).props.disabled, true);
-  assert.match(globalThis.chatbotToasts.at(-1)[0], /Save the editor draft/);
+  assert.equal(globalThis.chatbotToasts.at(-1)[0], "3 relationships created successfully.");
 });
 
-test("a batch spanning saved entities and the open editor saves remote links then applies the local group once", async (t) => {
-  let draft = { world_id: "1", entity_id: "10", relations: [],
-    entities: [20, 30, 40].map((id) => ({ id, name: `House ${id}`, entity_type: "faction" })) };
-  const mixed = structuredClone(proposals);
-  mixed[1].base.entity_id = "20";
-  const actions = [];
-  const render = await setup(t, { context: { ...context, relation: draft },
-    onApply: async (proposal) => actions.push(`saved:${proposal.base.entity_id}`),
-    onApplyRelationBatch: (batch) => {
-      draft = { ...draft, relations: applyRelationProposals(draft, batch, "accept") };
-      actions.push(`draft:${batch.length}`);
-    },
-  }, mixed);
+test("Edit delegates to the global navigation handler and Accept All skips the edited proposal", async (t) => {
+  const applied = [];
+  const render = await setup(t, { context: { ...context, relation: { world_id: "1", entity_id: "10", relations: [], entities: [] } },
+    handlers: { relation: () => { throw new Error("Edit must open the related entity page"); } },
+    onApply: async (proposal, mode) => applied.push([proposal.arguments.other_entity_id, mode]),
+  });
+  assert.equal(edits(render()).length, 3);
+  clickAccept(edits(render())[0]);
+  await tick();
+  assert.equal(edits(render())[0].props.disabled, true);
   clickFooter(render());
   await tick();
-  assert.deepEqual(actions, ["saved:20", "draft:2"]);
-  assert.deepEqual(draft.relations.map((row) => row.other_entity_id), [20, 40]);
-  assert.equal(footer(render()).props.disabled, true);
+  assert.deepEqual(applied, [[20, "edit"], [30, "accept"], [40, "accept"]]);
 });
+
+for (const target of ["world", "entity"]) {
+  const args = target === "world" ? { title: "Moonsea", genre: "Fantasy", tags: [], description: "World lore." }
+    : { name: "Keeper", entity_type: "character", tags: [], description: "Entity lore." };
+  test(`${target} creation routes both Accept and Edit through the creation action handler`, async (t) => {
+    for (const mode of ["accept", "edit"]) {
+      const applied = [];
+      const proposal = { function: `create_${target}`, target, operation: "create", arguments: args, content: "New lore", base: null };
+      const render = await setup(t, { handlers: { [target]: () => { throw new Error("Must not apply a creation to the current draft"); } },
+        onApply: async (change, action) => applied.push([change.function, action]),
+      }, [proposal]);
+      assert.equal(edits(render()).length, 1);
+      clickAccept((mode === "edit" ? edits : accepts)(render())[0]);
+      await tick();
+      assert.deepEqual(applied, [[`create_${target}`, mode]]);
+    }
+  });
+  for (const operation of ["patch", "update"]) {
+    test(`${operation}_${target} shows only Accept and applies to the current editor`, async (t) => {
+      const applied = [];
+      const proposal = { function: `${operation}_${target}`, target, operation,
+        arguments: operation === "patch" ? { section: "Lore", replacement_section: "New lore" } : { description: "New lore" },
+        base: { description: "Lore", tags: [] }, content: "New lore",
+      };
+      const render = await setup(t, { handlers: { [target]: (_proposal, mode) => applied.push(mode) },
+        onApply: () => { throw new Error("Should use the open document editor"); },
+      }, [proposal]);
+      assert.equal(edits(render()).length, 0);
+      clickAccept(accepts(render())[0]);
+      await tick();
+      assert.deepEqual(applied, ["accept"]);
+    });
+  }
+}

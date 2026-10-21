@@ -1,7 +1,7 @@
 import type { ApiEntityRelation } from "../Components/World/entityConstants";
 
 export type AITarget = "world" | "entity";
-export type ApplyMode = "accept";
+export type ApplyMode = "accept" | "edit";
 export interface AIDocument {
   id?: string;
   title?: string;
@@ -89,6 +89,11 @@ export interface AIDocumentProposal extends AIBatchMetadata {
 export type AIProposal = AIDocumentProposal | AIRelationProposal;
 export interface PendingAIChange { proposal: AIProposal; mode: ApplyMode }
 
+/** World/entity field updates and section patches apply directly to the draft. */
+export function canEditProposal(proposal: AIProposal): boolean {
+  return proposal.target === "relation" || proposal.operation === "create";
+}
+
 const FUNCTIONS: Record<string, { target: AITarget; operation: AIProposal["operation"] }> = {
   create_world: { target: "world", operation: "create" },
   patch_world: { target: "world", operation: "patch" },
@@ -141,7 +146,9 @@ export function parseProposal(value: unknown): AIProposal {
 export function applyProposal(current: AIDocument, proposal: AIProposal, mode: ApplyMode): AIDocument {
   parseProposal(proposal);
   if (proposal.target === "relation") throw new Error("Open the entity relationship editor to apply this change.");
-  if (mode !== "accept") throw new Error("Invalid change action.");
+  if ((mode !== "accept" && mode !== "edit") || (mode === "edit" && !canEditProposal(proposal))) {
+    throw new Error("Invalid change action.");
+  }
   if (proposal.base?.id !== current.id && (proposal.base?.id || current.id)) {
     throw new Error("This change belongs to another document. Request a new change here.");
   }
@@ -223,7 +230,7 @@ export function relationCreationPayload(proposal: AIRelationProposal, worldId: s
 /** Apply an AI relationship change to the editor draft. */
 export function applyRelationProposal(current: AIRelationContext, proposal: AIRelationProposal, mode: ApplyMode): AIRelationDraft[] {
   parseRelationProposal(proposal);
-  if (mode !== "accept") throw new Error("Invalid change action.");
+  if (mode !== "accept" && mode !== "edit") throw new Error("Invalid change action.");
   if (current.world_id !== proposal.base.world_id || current.entity_id !== proposal.base.entity_id) {
     throw new Error("This relationship change belongs to another entity or world.");
   }
@@ -256,15 +263,6 @@ export function applyRelationProposal(current: AIRelationContext, proposal: AIRe
   delete next.relation_id;
   next.key = crypto.randomUUID();
   return [...current.relations.map((item) => ({ ...item })), next];
-}
-
-/** Prepare a whole editor batch before notifying the form, so later failures are atomic. */
-export function applyRelationProposals(current: AIRelationContext, proposals: AIRelationProposal[], mode: ApplyMode): AIRelationDraft[] {
-  let relations = current.relations;
-  for (const proposal of proposals) {
-    relations = applyRelationProposal({ ...current, relations }, proposal, mode);
-  }
-  return relations;
 }
 
 /** Validate the entire entity/relationship bundle before changing either form state. */

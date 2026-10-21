@@ -1,12 +1,24 @@
 # AI module
 
 `POST /ai/chat` accepts `{prompt, context, history}` and returns either a Markdown
-`response` or reviewable `proposals`. Tools never save changes. Accept Change
-accepts one proposal; Accept All accepts the remaining proposals in a batch. Document updates apply the proposed fields or replace
-the selected section in the editor draft; the user must save the draft. Stale-edit
-checks and field limits still apply. Creation and relationship proposals retain
-their existing Accept behavior. New review actions accept only `accept`; historical
-Edit statuses remain readable in conversation history.
+`response` or reviewable `proposals`. Tools prepare proposals; the user's chosen
+action determines whether to save immediately or open an editor:
+
+- World creation: Accept creates the world and navigates to its viewing page.
+  Edit opens the world creation form with the AI fields prefilled.
+- Entity creation, including each batch card: Accept creates the entity immediately
+  in the current world. Edit opens a prefilled entity creation form, including any
+  bundled relationships. Accept All creates the remaining entities in the batch.
+- Relationship creation, including batch cards: Accept creates the relationship
+  immediately, including when an entity editor is open. Edit opens the proposal's
+  related entity editor with the relationship fields prefilled. Accept All creates
+  the remaining relationships sequentially. Existing relationship updates also
+  offer Accept and Edit.
+- Only `patch_world`, `patch_entity`, `update_world`, and `update_entity` omit Edit.
+  Accept applies their fields or section replacements to the editor draft, which
+  the user then saves. Stale-edit checks and field limits remain enforced.
+
+Conversation history records `accept` or `edit`; Append remains unsupported.
 
 `batch_relation_creation` proposes 2–50 new relationships between existing entities
 in the current world. Each entry specifies `source_entity_id` and `other_entity_id`;
@@ -21,19 +33,18 @@ Each entry becomes a standard `relation_creation` proposal with the source ID in
 `batch_id`, a zero-based `batch_index`, and `batch_count`, matching entity batches.
 The widget displays collapsible relationship cards with one Accept All button at
 the bottom, including when a conversation is reloaded. Accept uses these endpoints
-when calling `POST /worlds/{world_id}/relations`. Proposals belonging to the open
-entity editor apply to its draft; other saved entities use the world relationship
-endpoint. Existing version checks still apply. World pages supply entity choices
+when calling `POST /worlds/{world_id}/relations`. Edit uses the source entity's
+editing route, even when the proposal was generated from a world page or another
+entity's page. Existing version checks still apply. World pages supply entity choices
 and existing relationships from the displayed version. The batch validates both
 endpoints, duplicate/reversed mutual links, and each entity's 50-relationship limit
 before returning any proposals. Labels remain limited to five letters (for example,
 `in` for a house belonging to a school, and `ally` or `rival` between houses).
 
-Accept All skips already accepted proposals, saves remote relationships sequentially
-with the existing version-token chaining, and stops on the first failure. The open
-entity editor applies its relationships together after validating the whole local
-group, retaining every new draft row; the draft still needs saving. Other entities'
-relationships in the same batch use the existing world relationship endpoint.
+Accept All skips proposals already accepted or opened for editing, saves the rest
+sequentially with the existing version-token chaining, and stops on the first
+failure. Each creation card retains its own Accept and Edit actions. An unsaved
+source entity must be saved before its relationship can be created immediately.
 
 The relationship tool guidance explicitly requires each mutual pair once, using
 the smaller ID as source and `directed=false` for ally/rival. Membership links use
@@ -92,7 +103,7 @@ and constraints without a custom reference-inlining implementation. See the
 3. Register an instance in `default_tools()` and add command tests.
 
 No provider or route changes are required to register another command. A new
-proposal type may also need support in the frontend's Accept handlers.
+proposal type may also need support in the frontend's Accept/Edit handlers.
 
 ## Compatibility and verification
 
@@ -154,7 +165,8 @@ Authenticated, non-guest clients can call `POST /ai/images/generate` with:
 {"title":"Moonsea", "description":"A city beneath twin moons.", "additional_input":"Watercolor, violet dusk, no people."}
 ```
 
-`additional_input` is optional and limited to 2,000 characters. The backend
+`additional_input` is required for image generation, must contain non-whitespace
+text, and is limited to 2,000 characters. The backend
 writes the cover-art prompt and appends this art direction. The context contains
 only the world title and description (up to 12,000 characters).
 
@@ -164,11 +176,12 @@ the images table. It returns `{s3_key, image_url, image_hash}` using the same sh
 as `/images/upload`. PostgreSQL, Redis and S3 must be configured. Provider and
 storage failures return safe `{error}` messages without upstream response text.
 
-“Dream up a Cover” expands an optional art-direction textarea. “Generate Cover”
-sends the current title and first 12,000 lore characters, excluding untouched
+The AI Generation textarea supplies art direction. “Generate Cover” requires a
+nonblank prompt and sends the current title and first 12,000 lore characters, excluding untouched
 starter lore. A popup previews the result. “Accept this Cover Image” applies its
 storage key and URL to the draft; “Reject this Cover Image”, closing the popup,
-or Escape leaves the existing cover untouched. The world is saved separately.
+or Escape leaves the existing cover untouched. The world is saved separately;
+neither a prompt nor a cover image is required to create or save it.
 Rejected images are not attached to the world; like unused uploads, they remain
 in image storage. While generation runs, duplicate requests, cover edits, reset
 and submission are blocked. Failures preserve the current cover.
