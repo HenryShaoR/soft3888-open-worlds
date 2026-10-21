@@ -28,19 +28,21 @@ for (const [path, method] of [["/entities", "POST"], ["/relations", "POST"], ["/
   });
 }
 
-test("Accept all chains its own returned tokens even when the page and batch still hold the original snapshot", async (t) => {
-  const tokens = [];
-  const contexts = [pending, next, { ...next, revision: 3, write_token: '"71:12:3"' }];
-  t.mock.method(globalThis, "fetch", async (_url, init) => {
-    tokens.push(init.headers.get("If-Match"));
-    return Response.json({ version_context: contexts.shift() });
+for (const path of ["/entities", "/relations"]) {
+  test(`Accept All ${path} chains its own returned tokens even when the page and batch still hold the original snapshot`, async (t) => {
+    const tokens = [];
+    const contexts = [pending, next, { ...next, revision: 3, write_token: '"71:12:3"' }];
+    t.mock.method(globalThis, "fetch", async (_url, init) => {
+      tokens.push(init.headers.get("If-Match"));
+      return Response.json({ version_context: contexts.shift() });
+    });
+    const save = createAIWriteSession();
+    await save(root + path, release, request);
+    await save(root + path, pending, request); // The page has refreshed after the first save.
+    await save(root + path, release, request); // The batch callback still closes over the original page.
+    assert.deepEqual(tokens, [release.write_token, pending.write_token, next.write_token]);
   });
-  const save = createAIWriteSession();
-  await save(root + "/entities", release, request);
-  await save(root + "/entities", pending, request); // The page has refreshed after the first save.
-  await save(root + "/entities", release, request); // The batch callback still closes over the original page.
-  assert.deepEqual(tokens, [release.write_token, pending.write_token, next.write_token]);
-});
+}
 
 test("missing snapshot blocks the AI request before it reaches the backend", async (t) => {
   t.mock.method(globalThis, "fetch");

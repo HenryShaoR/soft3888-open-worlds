@@ -117,10 +117,13 @@ class GeminiTest(unittest.TestCase):
         provider.generate("Hello", {}, system_prompt="System", functions=provider.function_declarations, history=[])
         body = json.loads(self.send.call_args.args[0].content)
         declarations = body["tools"][0]["functionDeclarations"]
-        self.assertEqual(len(declarations), 9)
+        self.assertEqual(len(declarations), 10)
         for declaration, tool in zip(declarations, provider.tools.values()):
             self.assertEqual(declaration["parameters_json_schema"], tool.parameters_schema)
             self.assertNotIn("parameters", declaration)
+        batch = next(item for item in declarations if item["name"] == "batch_relation_creation")
+        self.assertEqual(batch["parameters_json_schema"]["properties"]["relations"]["minItems"], 2)
+        self.assertEqual(batch["parameters_json_schema"]["properties"]["relations"]["maxItems"], 50)
         entity = next(item for item in declarations if item["name"] == "create_entity")
         schema = entity["parameters_json_schema"]
         self.assertEqual(schema["$defs"]["RelationCreationArguments"]["properties"]["relation_type"]["maxLength"], 5)
@@ -170,6 +173,60 @@ class GeminiTest(unittest.TestCase):
                 self.assertEqual(self.send.call_count, 2 if code in (500, 502, 503) else 1)
                 if status == 504:
                     self.assertEqual(str(error), self.provider.TIMEOUT_MESSAGE)
+
+    def batch_response_with_service_tier(self):
+        rows = [
+            {"source_entity_id": 175, "other_entity_id": 174, "relation_type": "in", "direction": "outgoing"},
+            {"source_entity_id": 178, "other_entity_id": 174, "relation_type": "in", "direction": "outgoing"},
+            {"source_entity_id": 177, "other_entity_id": 174, "relation_type": "in", "direction": "outgoing"},
+            {"source_entity_id": 176, "other_entity_id": 174, "relation_type": "in", "direction": "outgoing"},
+            {"source_entity_id": 175, "other_entity_id": 177, "relation_type": "ally", "direction": "outgoing", "color": "#4287f5"},
+            {"source_entity_id": 175, "other_entity_id": 176, "relation_type": "rival", "direction": "outgoing", "color": "#f54242"},
+            {"source_entity_id": 175, "other_entity_id": 178, "relation_type": "ally", "direction": "outgoing", "color": "#42f554"},
+            {"source_entity_id": 177, "other_entity_id": 176, "relation_type": "rival", "direction": "outgoing", "color": "#f54242"},
+            {"source_entity_id": 177, "other_entity_id": 178, "relation_type": "ally", "direction": "outgoing", "color": "#42f554"},
+        ]
+        payload = response_with([{"functionCall": {"name": "batch_relation_creation", "args": {"relations": rows}, "id": "call_884094"}}])
+        payload["usageMetadata"] = {"promptTokenCount": 6573, "candidatesTokenCount": 381,
+                                    "totalTokenCount": 6954, "serviceTier": "standard"}
+        payload["modelVersion"] = "gemini-3.5-flash-lite"
+        context = {"world": {"id": "1"}, "relation": {"world_id": "1", "relations": [], "entities": [
+            {"id": entity_id, "name": name, "entity_type": "location" if entity_id == 174 else "faction"}
+            for entity_id, name in zip(range(174, 179), ("Hogwarts", "Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"))
+        ]}}
+        return payload, context
+
+    def test_batch_response_with_new_service_tier_metadata_returns_all_nine_proposals(self):
+        payload, context = self.batch_response_with_service_tier()
+        # Unknown fields can also arrive at other levels of the provider envelope.
+        payload["futureResponseMetadata"] = {"provider": "new field"}
+        payload["candidates"][0]["futureCandidateMetadata"] = {"score": 1}
+        payload["candidates"][0]["content"]["parts"][0]["futurePartMetadata"] = True
+        raw = json.dumps(payload, indent=3)
+        self.send.side_effect = None
+        self.send.return_value = httpx.Response(200, text=raw)
+        provider = Gemini(default_tools())
+        response = provider.generate("Create the house relationships", context, system_prompt="System")
+        result = provider.respond("Create the house relationships", context, system_prompt="System", history=[])
+        self.assertEqual(response.function_calls[0]["args"], payload["candidates"][0]["content"]["parts"][0]["functionCall"]["args"])
+        self.assertEqual(len(result["proposals"]), 9)
+        self.assertEqual([item["base"]["entity_id"] for item in result["proposals"][:4]], ["175", "178", "177", "176"])
+        self.assertTrue(all(item["function"] == "relation_creation" for item in result["proposals"]))
+
+    def test_ignoring_provider_metadata_does_not_relax_tool_argument_validation(self):
+        payload, context = self.batch_response_with_service_tier()
+        payload["candidates"][0]["content"]["parts"][0]["functionCall"]["args"]["relations"][0]["unknown_argument"] = True
+        raw = json.dumps(payload, indent=3)
+        self.send.side_effect = None
+        self.send.return_value = httpx.Response(200, text=raw)
+        provider = Gemini(default_tools())
+        self.assert_provider_error(lambda: provider.respond("Create", context, system_prompt="System", history=[]), 502)
+
+    def test_new_provider_metadata_does_not_bypass_safety_rejection(self):
+        payload = response_with([{"text": "Blocked"}], finish_reason="SAFETY")
+        payload["usageMetadata"] = {"serviceTier": "standard"}
+        self.mock_response(payload)
+        self.assert_provider_error(self.generate, 422)
 
     def test_network_and_response_read_errors_are_sanitized(self):
         failures = ((TimeoutError("fake-test-key"), 504), (httpx.ReadTimeout("fake-test-key"), 504),

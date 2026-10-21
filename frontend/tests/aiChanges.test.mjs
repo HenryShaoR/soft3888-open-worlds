@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyProposal, applyEditorProposal, applyRelationProposal, getAIPromptError, parseProposal, relationDraftFromApi } from "../src/utils/aiChanges.ts";
-import { fetchWorldEntities } from "../src/Components/World/entityConstants.ts";
+import { applyProposal, applyEditorProposal, applyRelationProposal, applyRelationProposals, getAIPromptError, parseProposal, relationDraftFromApi, relationCreationPayload, worldRelationFromApi } from "../src/utils/aiChanges.ts";
+import { fetchWorldEntities, fetchWorldRelations } from "../src/Components/World/entityConstants.ts";
 
 const world = { title: "Moonsea", genre: "Fantasy", tags: ["Magic"], description: "# Moonsea\n\n## History\nOld story.\n\n## Culture\nMemory bells." };
 const entity = { name: "Keeper", entity_type: "character", tags: ["Guide"], description: "## History\nOld story.\n\n## Role\nProtects books." };
@@ -332,4 +332,52 @@ test("only accept can apply document or relationship proposals", () => {
       relation_key: "existing-5", color: "#ffffff",
     }), mode), /Invalid change action/);
   }
+});
+
+test("world-wide relationship accepts use each proposal owner and preserve direction", () => {
+  const context = { ...relationContext(), entity_id: "2" };
+  const houseToSchool = relationProposal("create", { other_entity_id: 1, relation_type: "in", directed: true,
+    direction: "outgoing", color: "#8d74ff" }, context);
+  assert.deepEqual(relationCreationPayload(houseToSchool, "1"), {
+    entity_1: 2, entity_2: 1, relation_type: "in", directed: true, color: 0x8d74ff,
+  });
+  const houseRivalry = relationProposal("create", { other_entity_id: 3, relation_type: "rival", directed: false,
+    direction: "incoming", color: "#abcdef" }, { ...context, entity_id: "4" });
+  assert.deepEqual(relationCreationPayload(houseRivalry, "1"), {
+    entity_1: 3, entity_2: 4, relation_type: "rival", directed: false, color: 0xabcdef,
+  });
+  assert.throws(() => relationCreationPayload(houseToSchool, "2"), /current world/);
+  assert.throws(() => relationCreationPayload({ ...houseToSchool, base: { ...houseToSchool.base, entity_id: undefined } }, "1"), /saved entities/);
+  assert.throws(() => relationCreationPayload({ ...houseToSchool, arguments: { ...houseToSchool.arguments, other_entity_id: 2 } }, "1"), /saved entities/);
+});
+
+test("AI world graph preserves both endpoints, labels and colors in the selected snapshot", async (t) => {
+  const edge = { entity_1: 2, entity_2: 1, relation_type: "in", directed: true, color: 0x0000ff };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(new URL(url).pathname, "/worlds/1/relations");
+    assert.equal(new URL(url).searchParams.get("version"), "7");
+    assert.equal(options.credentials, "include");
+    return Response.json({ relations: [edge], version: 7 });
+  });
+  const graph = await fetchWorldRelations("https://api.example.test", "1", new AbortController().signal, "7");
+  assert.deepEqual(graph.map(worldRelationFromApi), [{
+    entity_1: 2, entity_2: 1, relation_type: "in", directed: true, color: "#0000ff",
+  }]);
+});
+
+test("relationship batch acceptance accumulates every edge and validates before changing the draft", () => {
+  const context = relationContext();
+  const before = structuredClone(context);
+  const proposals = [creation(), relationProposal("create", {
+    other_entity_id: 20, relation_type: "home", directed: false, direction: "outgoing", color: "#8d74ff",
+  })].map((proposal, index) => parseProposal({ ...proposal, batch_id: "relations-batch", batch_index: index, batch_count: 2 }));
+  const result = applyRelationProposals(context, proposals, "accept");
+  assert.deepEqual(result.slice(1).map((edge) => edge.relation_type), ["ally", "home"]);
+  assert.equal(result.length, 3);
+  assert.equal(proposals[1].batch_id, "relations-batch");
+  assert.deepEqual(context, before);
+  const invalid = structuredClone(proposals);
+  invalid[1].arguments.other_entity_id = 999;
+  assert.throws(() => applyRelationProposals(context, invalid, "accept"), /another existing entity/);
+  assert.deepEqual(context, before);
 });

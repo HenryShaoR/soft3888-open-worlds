@@ -37,11 +37,24 @@ export interface AIRelationDraft {
   direction: "outgoing" | "incoming";
   color: string;
 }
+export interface AIWorldRelation {
+  entity_1: number;
+  entity_2: number;
+  relation_type: string;
+  directed: boolean;
+  color: string;
+}
+export function worldRelationFromApi(relation: ApiEntityRelation): AIWorldRelation {
+  return { entity_1: relation.entity_1, entity_2: relation.entity_2,
+    relation_type: relation.relation_type, directed: relation.directed,
+    color: `#${relation.color.toString(16).padStart(6, "0")}` };
+}
 export interface AIRelationContext {
   world_id: string;
   entity_id?: string;
   entities: { id: number; name: string; entity_type: string }[];
   relations: AIRelationDraft[];
+  world_relations?: AIWorldRelation[];
 }
 export function relationDraftFromApi(relation: ApiEntityRelation, entityId: string): AIRelationDraft {
   const outgoing = relation.entity_1 === Number(entityId);
@@ -50,7 +63,12 @@ export function relationDraftFromApi(relation: ApiEntityRelation, entityId: stri
     relation_type: relation.relation_type, directed: relation.directed,
     direction: outgoing ? "outgoing" : "incoming", color: `#${relation.color.toString(16).padStart(6, "0")}` };
 }
-export interface AIRelationProposal {
+export interface AIBatchMetadata {
+  batch_id?: string;
+  batch_index?: number;
+  batch_count?: number;
+}
+export interface AIRelationProposal extends AIBatchMetadata {
   function: "relation_creation" | "relation_update";
   target: "relation";
   operation: "create" | "update";
@@ -59,13 +77,10 @@ export interface AIRelationProposal {
   content: string;
   base: { world_id: string; entity_id?: string; relation: AIRelationDraft | null };
 }
-export interface AIDocumentProposal {
+export interface AIDocumentProposal extends AIBatchMetadata {
   function: string;
   target: AITarget;
   operation: "create" | "patch" | "update";
-  batch_id?: string;
-  batch_index?: number;
-  batch_count?: number;
   arguments: Record<string, string | string[]>;
   content: string;
   base: AIDocument | null;
@@ -188,6 +203,23 @@ function parseRelationProposal(proposal: AIRelationProposal): AIRelationProposal
   return proposal;
 }
 
+/** Build the REST request using the proposal owner, including world-wide batches. */
+export function relationCreationPayload(proposal: AIRelationProposal, worldId: string) {
+  parseRelationProposal(proposal);
+  const owner = Number(proposal.base.entity_id);
+  if (proposal.operation !== "create" || proposal.base.world_id !== worldId ||
+      !Number.isSafeInteger(owner) || owner <= 0 || owner === proposal.arguments.other_entity_id) {
+    throw new Error("This relationship needs two saved entities in the current world.");
+  }
+  const args = proposal.arguments;
+  return {
+    entity_1: args.direction === "incoming" ? args.other_entity_id : owner,
+    entity_2: args.direction === "incoming" ? owner : args.other_entity_id,
+    relation_type: args.relation_type, directed: args.directed,
+    color: Number.parseInt(args.color!.slice(1), 16),
+  };
+}
+
 /** Apply an AI relationship change to the editor draft. */
 export function applyRelationProposal(current: AIRelationContext, proposal: AIRelationProposal, mode: ApplyMode): AIRelationDraft[] {
   parseRelationProposal(proposal);
@@ -224,6 +256,15 @@ export function applyRelationProposal(current: AIRelationContext, proposal: AIRe
   delete next.relation_id;
   next.key = crypto.randomUUID();
   return [...current.relations.map((item) => ({ ...item })), next];
+}
+
+/** Prepare a whole editor batch before notifying the form, so later failures are atomic. */
+export function applyRelationProposals(current: AIRelationContext, proposals: AIRelationProposal[], mode: ApplyMode): AIRelationDraft[] {
+  let relations = current.relations;
+  for (const proposal of proposals) {
+    relations = applyRelationProposal({ ...current, relations }, proposal, mode);
+  }
+  return relations;
 }
 
 /** Validate the entire entity/relationship bundle before changing either form state. */

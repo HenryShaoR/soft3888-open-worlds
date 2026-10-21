@@ -193,22 +193,68 @@ class AIChatTest(unittest.IsolatedAsyncioTestCase):
     async def test_one_relationship_function_call_returns_multiple_reviewable_changes(self):
         self.add_relationship_context()
         self.payload["context"]["relation"]["entities"].append({"id": 30, "name": "Council", "entity_type": "faction"})
-        calls = [
-            {"name": "relation_creation", "args": {"relations": [
-                {"other_entity_id": 20, "relation_type": "home"},
-                {"other_entity_id": 30, "relation_type": "ally"},
-            ]}},
-            {"name": "update_entity", "args": {"tags": ["Guide", "Diplomat"]}},
-        ]
-        self.mock_provider(provider_response(text="", calls=calls))
-        result = await ai.chat(request=request_for(self.payload))
-        self.assertEqual(result["response"], "")
-        self.assertEqual([proposal["function"] for proposal in result["proposals"]],
-                         ["relation_creation", "relation_creation", "update_entity"])
-        self.assertEqual([proposal["arguments"]["other_entity_id"] for proposal in result["proposals"][:2]], [20, 30])
-        for proposal in result["proposals"][:2]:
-            self.assertEqual(proposal["base"]["entity_id"], "10")
-            self.assertNotIn("relations", proposal["arguments"])
+        for name in ("relation_creation", "batch_relation_creation"):
+            calls = [
+                {"name": name, "args": {"relations": [
+                    {"other_entity_id": 20, "relation_type": "home"},
+                    {"other_entity_id": 30, "relation_type": "ally"},
+                ]}},
+                {"name": "update_entity", "args": {"tags": ["Guide", "Diplomat"]}},
+            ]
+            self.mock_provider(provider_response(text="", calls=calls))
+            result = await ai.chat(request=request_for(self.payload))
+            self.assertEqual(result["response"], "")
+            self.assertEqual([proposal["function"] for proposal in result["proposals"]],
+                             ["relation_creation", "relation_creation", "update_entity"])
+            self.assertEqual([proposal["arguments"]["other_entity_id"] for proposal in result["proposals"][:2]], [20, 30])
+            for proposal in result["proposals"][:2]:
+                self.assertEqual(proposal["base"]["entity_id"], "10")
+                self.assertNotIn("relations", proposal["arguments"])
+            if name == "batch_relation_creation":
+                self.assertEqual(result["proposals"][0]["batch_id"], result["proposals"][1]["batch_id"])
+                self.assertEqual(result["proposals"][1]["batch_index"], 1)
+                self.assertEqual(result["proposals"][1]["batch_count"], 2)
+                self.assertNotIn("batch_id", result["proposals"][2])
+            request_body = json.loads(self.send.call_args.args[0].content)
+            declarations = request_body["tools"][0]["functionDeclarations"]
+            batch = next(tool for tool in declarations if tool["name"] == "batch_relation_creation")
+            self.assertEqual(batch["parameters_json_schema"]["properties"]["relations"]["minItems"], 2)
+            guidance = request_body["systemInstruction"]["parts"][0]["text"]
+            self.assertIn("emit the pair ONCE", guidance)
+            self.assertIn("smaller entity ID as source_entity_id", guidance)
+            self.assertIn("Do not add reciprocal entries", guidance)
+            self.assertIn("Explicitly set directed=true", guidance)
+
+    async def test_world_prompt_creates_relationships_between_different_houses_and_school(self):
+        context = {"page": "/worlds/1", "world": {**WORLD_FIELDS, "id": "1"}, "relation": {
+            "world_id": "1", "relations": [], "world_relations": [], "entities": [
+                {"id": i, "name": name, "entity_type": "faction"}
+                for i, name in enumerate(("Hogwarts", "Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"), 1)
+            ],
+        }}
+        rows = [{"source_entity_id": i, "other_entity_id": 1, "relation_type": "in", "directed": True} for i in range(2, 6)]
+        rows += [{"source_entity_id": left, "other_entity_id": right, "relation_type": "rival" if (left, right) == (2, 3) else "ally"}
+                 for left in range(2, 6) for right in range(left + 1, 6)]
+        self.mock_provider(provider_response(text="", calls=[{"name": "batch_relation_creation", "args": {"relations": rows}}]))
+        response = await ai.chat(request=request_for({
+            "prompt": "Create the relationship between every entity. Each house should belong to Hogwarts and each house have relationships such as ally or rival",
+            "context": context,
+        }))
+        self.assertIsInstance(response, dict)
+        self.assertEqual(len(response["proposals"]), 10)
+        self.assertEqual([p["base"]["entity_id"] for p in response["proposals"][:4]], ["2", "3", "4", "5"])
+        self.assertEqual(response["proposals"][4]["arguments"]["relation_type"], "rival")
+
+    async def test_invalid_world_batch_returns_safe_422(self):
+        self.add_relationship_context()
+        raw = json.dumps(provider_response(text="An explanation", calls=[{"name": "batch_relation_creation", "args": {"relations": [
+            {"source_entity_id": 10, "other_entity_id": 20, "relation_type": "ally"},
+            {"source_entity_id": 999, "other_entity_id": 20, "relation_type": "rival"},
+        ]}}]), indent=3)
+        self.send.side_effect = None
+        self.send.return_value = httpx.Response(200, text=raw)
+        response = await ai.chat(request=request_for(self.payload))
+        self.assert_error(response, 422)
 
     async def test_provider_request_runs_off_the_event_loop_thread(self):
         event_loop_thread = threading.get_ident()

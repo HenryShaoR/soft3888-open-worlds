@@ -4,7 +4,7 @@ import { useAuth, useToast } from "../../Context";
 import NotificationBell from "./NotificationBell";
 import { ChatbotButton, type ChatbotButtonProps } from "../UI/ChatbotButton";
 import { ChatbotContext } from "../../Context/Chatbot";
-import type { AIProposal, ApplyMode } from "../../utils/aiChanges";
+import { relationCreationPayload, type AIProposal, type ApplyMode } from "../../utils/aiChanges";
 import { WorldSearchAutocomplete } from "../World/WorldSearchAutocomplete";
 import { parseSearchParams } from "../../utils/worldSearch";
 import { UserAvatar } from "../UI/UserAvatar";
@@ -113,13 +113,7 @@ export default function MainLayout({
         ? `${API_URL}/worlds/${worldId}/relations`
         : `${API_URL}/worlds/${worldId}/relations/${relationId}`;
       const body = isCreate
-        ? {
-            entity_1: args.direction === "incoming" ? args.other_entity_id : Number(proposal.base.entity_id),
-            entity_2: args.direction === "incoming" ? Number(proposal.base.entity_id) : args.other_entity_id,
-            relation_type: args.relation_type,
-            directed: args.directed,
-            color: Number.parseInt((args.color ?? DEFAULT_RELATION_COLOR).replace(/^#/, ""), 16),
-          }
+        ? relationCreationPayload(proposal, worldId)
         : {
             ...(args.relation_type !== undefined ? { relation_type: args.relation_type } : {}),
             ...(args.directed !== undefined ? { directed: args.directed } : {}),
@@ -134,7 +128,7 @@ export default function MainLayout({
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || data?.detail || "Could not save this relationship.");
       notifyWorldContentChanged(worldId);
-      showToast(isCreate ? "Relationship created." : "Relationship updated.", "success");
+      if (!proposal.batch_id) showToast(isCreate ? "Relationship created." : "Relationship updated.", "success");
       return;
     }
 

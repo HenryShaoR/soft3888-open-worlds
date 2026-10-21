@@ -81,13 +81,16 @@ class AIProviderTest(unittest.TestCase):
             self.assertEqual(caught.exception.status_code, 502)
 
     def test_incompatible_commands_rejected_before_any_proposal_execution(self):
-        calls = [{"name": "create_entity", "args": {}}, {"name": "relation_creation", "args": {}}]
-        with patch.object(self.provider, "generate", return_value=AIResponse(function_calls=calls)), \
-                patch.object(self.provider.tools["create_entity"], "execute") as execute:
-            with self.assertRaises(AIError) as caught:
-                self.provider.respond("Create", {}, system_prompt="System", history=[])
-        self.assertIn("reviewed together", str(caught.exception))
-        execute.assert_not_called()
+        for entity_tool in ("create_entity", "create_entities"):
+            for relation_tool in ("relation_creation", "batch_relation_creation"):
+                calls = [{"name": entity_tool, "args": {}}, {"name": relation_tool, "args": {}}]
+                with self.subTest(entity_tool=entity_tool, relation_tool=relation_tool), \
+                        patch.object(self.provider, "generate", return_value=AIResponse(function_calls=calls)), \
+                        patch.object(self.provider.tools[entity_tool], "execute") as execute:
+                    with self.assertRaises(AIError) as caught:
+                        self.provider.respond("Create", {}, system_prompt="System", history=[])
+                    self.assertIn("reviewed together", str(caught.exception))
+                    execute.assert_not_called()
 
     def test_call_limit_applies_to_any_provider(self):
         calls = [{"name": "echo", "args": {"text": "Hi"}}] * (ChatAIProvider.MAX_FUNCTION_CALLS + 1)

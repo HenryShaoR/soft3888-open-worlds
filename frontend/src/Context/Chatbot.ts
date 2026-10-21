@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useToast } from "./Toast";
-import { applyEditorProposal, applyRelationProposal, type AIRelationContext, type AIRelationDraft, type AIDocument, type AIProposal, type ApplyMode, type AIContext, type AITarget, type PendingAIChange } from "../utils/aiChanges";
+import { applyEditorProposal, applyRelationProposal, applyRelationProposals, worldRelationFromApi, type AIRelationContext, type AIRelationDraft, type AIRelationProposal, type AIDocument, type AIProposal, type ApplyMode, type AIContext, type AITarget, type PendingAIChange } from "../utils/aiChanges";
 import type { ChatbotButtonProps } from "../Components/UI/ChatbotButton";
-import { fetchWorldEntities } from "../Components/World/entityConstants";
+import { fetchWorldEntities, fetchWorldRelations } from "../Components/World/entityConstants";
 import type { VersionContext } from "../utils/versioning";
 
 export const ChatbotContext = createContext<(configuration: ChatbotButtonProps | null) => void>(() => {});
@@ -28,15 +28,20 @@ export function useAIEditor(
   useEffect(() => {
     if (!editorWorldId) return;
     const controller = new AbortController();
-    fetchWorldEntities(import.meta.env.VITE_API_URL || "http://localhost:8000", editorWorldId,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]))
-      .then((entities) => {
-        if (!controller.signal.aborted) setWorldChoices({ world_id: editorWorldId, relations: [],
+    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+    const version = versionContext?.version == null ? undefined : String(versionContext.version);
+    Promise.all([
+      fetchWorldEntities(apiUrl, editorWorldId, signal, version),
+      fetchWorldRelations(apiUrl, editorWorldId, signal, version),
+    ])
+      .then(([entities, graph]) => {
+        if (!controller.signal.aborted) setWorldChoices({ world_id: editorWorldId, relations: [], world_relations: graph.map(worldRelationFromApi),
           entities: entities.map((item) => ({ id: item.entity_id, name: item.name, entity_type: item.entity_type })) });
       })
       .catch(() => { /* Continue document chat while relationship choices are unavailable. */ });
     return () => controller.abort();
-  }, [editorWorldId]);
+  }, [editorWorldId, versionContext?.version]);
   const currentRelation = relation ?? (worldChoices?.world_id === editorWorldId ? worldChoices : undefined);
 
   useEffect(() => {
@@ -45,6 +50,9 @@ export function useAIEditor(
     configure({
       context,
       versionContext,
+      ...(relation && onRelationsChange ? { onApplyRelationBatch: (proposals: AIRelationProposal[]) => {
+        onRelationsChange(applyRelationProposals(relation, proposals, "accept"));
+      } } : {}),
       handlers: {
         [target]: (proposal: AIProposal, mode: ApplyMode) => {
           const next = applyEditorProposal(document, proposal, mode, relation);

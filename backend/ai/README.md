@@ -1,19 +1,64 @@
 # AI module
 
 `POST /ai/chat` accepts `{prompt, context, history}` and returns either a Markdown
-`response` or reviewable `proposals`. Tools never save changes. Accept Change is
-the only proposal action. Document updates apply the proposed fields or replace
+`response` or reviewable `proposals`. Tools never save changes. Accept Change
+accepts one proposal; Accept All accepts the remaining proposals in a batch. Document updates apply the proposed fields or replace
 the selected section in the editor draft; the user must save the draft. Stale-edit
 checks and field limits still apply. Creation and relationship proposals retain
 their existing Accept behavior. New review actions accept only `accept`; historical
 Edit statuses remain readable in conversation history.
 
-`relation_creation` accepts a `relations` array, allowing multiple relationships
-in a single function call. Each entry becomes a separate reviewable proposal with
-its own Accept Change action. Older single-relationship arguments remain valid.
-The batch must contain unique relationships using valid same-world targets and fit within the entity's
-50-relationship limit; labels remain limited to five letters. New entity drafts
-continue to bundle multiple relationships in `create_entity.relations`.
+`batch_relation_creation` proposes 2–50 new relationships between existing entities
+in the current world. Each entry specifies `source_entity_id` and `other_entity_id`;
+`direction` is relative to the source. This works on world pages without an open
+entity and supports connections between other entities while an entity is open.
+Omitting `source_entity_id` retains the current-entity behavior, including unsaved
+drafts. A school such as Hogwarts must exist as an entity to be a relationship
+endpoint; the world title alone is not an entity ID.
+
+Each entry becomes a standard `relation_creation` proposal with the source ID in
+`base.entity_id` and its own Accept Change action. Every card includes a shared
+`batch_id`, a zero-based `batch_index`, and `batch_count`, matching entity batches.
+The widget displays collapsible relationship cards with one Accept All button at
+the bottom, including when a conversation is reloaded. Accept uses these endpoints
+when calling `POST /worlds/{world_id}/relations`. Proposals belonging to the open
+entity editor apply to its draft; other saved entities use the world relationship
+endpoint. Existing version checks still apply. World pages supply entity choices
+and existing relationships from the displayed version. The batch validates both
+endpoints, duplicate/reversed mutual links, and each entity's 50-relationship limit
+before returning any proposals. Labels remain limited to five letters (for example,
+`in` for a house belonging to a school, and `ally` or `rival` between houses).
+
+Accept All skips already accepted proposals, saves remote relationships sequentially
+with the existing version-token chaining, and stops on the first failure. The open
+entity editor applies its relationships together after validating the whole local
+group, retaining every new draft row; the draft still needs saving. Other entities'
+relationships in the same batch use the existing world relationship endpoint.
+
+The relationship tool guidance explicitly requires each mutual pair once, using
+the smaller ID as source and `directed=false` for ally/rival. Membership links use
+`directed=true`. It tells the model to check the whole array for exact and reversed
+duplicates and skip existing links before returning. Server validation still
+rejects duplicate proposals if the model violates these instructions.
+
+Use `relation_creation` for one connection; its older single-object and `relations`
+array arguments remain supported. Do not combine it with a batch call in one
+response. New entity drafts bundle relationships in `create_entity.relations` or
+each `create_entities` entry instead of separate relationship calls.
+
+Example function arguments (assuming these IDs exist in the current world):
+
+```json
+{
+  "name": "batch_relation_creation",
+  "args": {
+    "relations": [
+      {"source_entity_id": 2, "other_entity_id": 1, "relation_type": "in", "directed": true},
+      {"source_entity_id": 2, "other_entity_id": 3, "relation_type": "rival"}
+    ]
+  }
+}
+```
 
 ## Responsibilities
 
@@ -23,7 +68,7 @@ continue to bundle multiple relationships in `create_entity.relations`.
   relevant field limits. Partial updates reject explicit nulls and unknown fields.
 - `tools/base.py`: the `AITool` command contract, argument validation, and shared
   document proposal/patch behavior. Tools own their preconditions and guidance.
-- `tools/world.py`, `tools/entity.py`, `tools/relation.py`: the eight commands.
+- `tools/world.py`, `tools/entity.py`, `tools/relation.py`: the world, entity, and relationship commands.
   Entity creation bundles relationships belonging to the new draft.
 - `tools/__init__.py`: `default_tools()` is the explicit registration point.
 - `provider.py`: the shared abstract `AIProvider`, provider-neutral `AIResponse`,
@@ -43,7 +88,7 @@ and constraints without a custom reference-inlining implementation. See the
 1. Define its argument model in `schemas.py` using `AISchema`.
 2. Implement an `AITool` subclass with `name`, `description`, `arguments_model`
    and `execute(arguments, context)`. Add `system_prompt_guidance` and preconditions
-   when needed. `execute` returns a proposal dictionary, never a database write.
+   when needed. `execute` returns a proposal dictionary or list, never a database write.
 3. Register an instance in `default_tools()` and add command tests.
 
 No provider or route changes are required to register another command. A new
@@ -59,13 +104,12 @@ ambiguous document targets return 422. Patch tools accept either a unique Markdo
 heading (resolved to its entire section and subsections) or an original passage.
 Whitespace-only copying differences are tolerated; duplicate or changed passages
 are rejected. Proposals always contain the exact original editor text so the
-frontend can still reject stale edits when accepting or editing a change.
+frontend can still reject stale edits when accepting a change.
 
 Timeout responses remain 504, with the configured 60-second browser/backend
 deadline. Gemini 500/502/503 responses are retried once after a short delay, using
 only the remaining network time budget. Authentication, quota, invalid-input and
-timeout errors are not retried. Server logs include the provider HTTP status,
-without credentials or prompt content. Gemini's separate server deadline remains
+timeout errors are not retried. Server logs include only the provider HTTP status. Gemini's separate server deadline remains
 at least ten seconds to avoid its deadline rejection.
 
 From the repository root:
