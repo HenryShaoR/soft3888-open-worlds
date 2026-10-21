@@ -205,7 +205,7 @@ export default function MainLayout({
     if (!destination) throw new Error("Open or save the relevant world or entity first, then apply this change.");
     navigate(destination, { state: { aiChange: {
       proposal: proposal.target !== "relation" && proposal.operation === "create" ? { ...proposal, base: null } : proposal,
-      mode: "edit",
+      mode,
     } } });
   };
 

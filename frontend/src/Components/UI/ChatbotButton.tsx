@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, useCallback, type FormEve
 import { ArrowUp, BotMessageSquare, ChevronDown, LoaderCircle, Sparkles, X, History, Plus, Trash2, ExternalLink } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { MarkdownEditor } from "../Markdown/MarkdownEditor.tsx";
-import { getAIPromptError, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
+import { getAIPromptError, isEntityUpdate, parseProposal, type AIContext, type AIProposal, type AITarget, type ApplyMode } from "../../utils/aiChanges";
 import { formatRelativeTime } from "../../utils/formatRelativeTime";
 import { useToast } from "../../Context/Toast";
 import Button from "./Button.tsx";
@@ -243,7 +243,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
           prompt: text,
           context: props.context ?? {},
           history: messages.slice(-12).map(({ role, content, applied }) => ({
-            role, content: `${applied ? `[User ${applied === "accept" ? "accepted" : "chose to edit"} this proposal]\n` : ""}${content}`.slice(0, 8000),
+            role, content: `${applied ? `[User ${applied === "accept" ? "accepted" : applied === "append" ? "appended" : "chose to edit"} this proposal]\n` : ""}${content}`.slice(0, 8000),
           })),
           ...(activeConversationId ? { conversation_id: activeConversationId } : {}),
         }),
@@ -337,7 +337,7 @@ export function ChatbotButton(props: ChatbotButtonProps) {
     const messageId = event.currentTarget.dataset.messageId;
     const mode = event.currentTarget.dataset.mode;
     const message = messagesRef.current.find((item) => item.id === messageId);
-    if (message && (mode === "accept" || mode === "edit")) void applyChange(message, mode);
+    if (message && (mode === "accept" || mode === "edit" || mode === "append")) void applyChange(message, mode);
   };
 
   const acceptAll = async (batchId: string) => {
@@ -591,17 +591,19 @@ export function ChatbotButton(props: ChatbotButtonProps) {
                           data-mode="accept"
                           onClick={handleApplyClick}
                           className="rounded-lg bg-brand-primary px-3 py-2 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-40">
-                          {pendingMessageIds.includes(message.id) ? "Accepting…" : "Accept this change"}
+                          {pendingMessageIds.includes(message.id) ? "Applying…" : isEntityUpdate(message.proposal) ? "Accept Change" : "Accept this change"}
                         </Button>
-                        <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
-                          data-message-id={message.id}
-                          data-mode="edit"
-                          onClick={handleApplyClick}
-                          className="rounded-lg border border-brand-primary/50 px-3 py-2 text-xs font-medium text-brand-200 hover:bg-brand-primary/10 disabled:opacity-40">
-                          Edit this change
-                        </Button>
+                        {!isEntityUpdate(message.proposal) && (
+                          <Button type="button" disabled={Boolean(message.applied) || pendingMessageIds.includes(message.id) || Boolean(message.batchId && pendingBatchIds.includes(message.batchId)) || isSubmitting}
+                            data-message-id={message.id}
+                            data-mode="edit"
+                            onClick={handleApplyClick}
+                            className="rounded-lg border border-brand-primary/50 px-3 py-2 text-xs font-medium text-brand-200 hover:bg-brand-primary/10 disabled:opacity-40">
+                            Edit this change
+                          </Button>
+                        )}
                         {message.applied && <p role="status" className="w-full text-xs text-emerald-300">
-                          {message.applied === "accept" ? "Accepted" : "Opened for editing"}.
+                          {message.applied === "accept" ? "Accepted" : message.applied === "append" ? "Appended" : "Opened for editing"}.
                         </p>}
                       </div>
                     )}

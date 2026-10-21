@@ -53,7 +53,8 @@ Use a suitable function for proposed changes; otherwise answer normally in Markd
 When the user asks to create multiple entities, use create_entities once so each
 entity is returned as a separate proposal in one batch.
 Functions prepare reviewable proposals only. Nothing is automatically applied or
-saved. The user chooses Accept this change or Edit this change. Never claim a
+saved. For update_entity and patch_entity, the user chooses Accept Change to apply
+the proposed changes. Other proposals offer Accept this change or Edit this change. Never claim a
 document was saved, created or changed. Return function arguments instead of
 narrating an edit. Use at most six calls per response.
 """

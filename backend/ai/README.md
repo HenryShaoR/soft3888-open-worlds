@@ -1,8 +1,12 @@
 # AI module
 
 `POST /ai/chat` accepts `{prompt, context, history}` and returns either a Markdown
-`response` or reviewable `proposals`. Tools never save changes. The existing
-Accept/Edit workflow and function names remain unchanged.
+`response` or reviewable `proposals`. Tools never save changes. Entity updates
+(`update_entity` and `patch_entity`, including section rewrites) offer only
+Accept Change. It applies the proposed fields or replaces the selected section,
+preserving stale-edit checks and the 4000-character limit. The user must save the
+editor draft. Other proposals keep Accept/Edit. Migration `008_ai_append_action.sql`
+preserves support for historical Append actions in conversation history.
 
 `relation_creation` accepts a `relations` array, allowing multiple relationships
 in a single function call. Each entry becomes a separate reviewable proposal with

@@ -43,7 +43,7 @@ export interface ConversationMessage {
   content: string;
   proposal?: AIProposal | null;
   batch_id?: string | null;
-  applied?: "accept" | "edit" | null;
+  applied?: "accept" | "edit" | "append" | null;
   created_at: string;
 }
 
@@ -592,7 +592,7 @@ export default function ConversationsPage() {
                                         ) : (
                                           <>
                                             <Edit3 className="h-3 w-3" />
-                                            <span>Edited</span>
+                                            <span>{message.applied === "append" ? "Appended" : "Edited"}</span>
                                           </>
                                         )}
                                       </span>

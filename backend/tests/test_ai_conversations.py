@@ -330,6 +330,18 @@ class TestAIConversations(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["applied"], "accept")
             self.assertEqual(conn.commits, 1)
 
+    async def test_patch_message_append_status_is_saved(self):
+        cursor = FakeCursor(fetchone_results=[{"?column?": 1}, {"message_id": 12}])
+        conn = FakeConnection(cursor)
+
+        with patch.object(conversation_routes.database, "get_db", return_value=conn):
+            req = make_request(method="PATCH", payload={"applied": "append"})
+            res = await conversation_routes.patch_message_applied(req, conversation_id=1, message_id=12)
+            self.assertEqual(res["applied"], "append")
+            self.assertTrue(any("UPDATE ai_messages" in query and params == ("append", 12, 1)
+                                for query, params in cursor.queries))
+            self.assertEqual(conn.commits, 1)
+
     async def test_chat_with_invalid_conversation_id_returns_404(self):
         cursor = FakeCursor(fetchone_results=[None])
         conn = FakeConnection(cursor)

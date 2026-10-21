@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyProposal, applyEditorProposal, applyRelationProposal, getAIPromptError, parseProposal, relationDraftFromApi } from "../src/utils/aiChanges.ts";
+import { applyProposal, applyEditorProposal, applyRelationProposal, getAIPromptError, isEntityUpdate, parseProposal, relationDraftFromApi } from "../src/utils/aiChanges.ts";
 import { fetchWorldEntities } from "../src/Components/World/entityConstants.ts";
 
 const world = { title: "Moonsea", genre: "Fantasy", tags: ["Magic"], description: "# Moonsea\n\n## History\nOld story.\n\n## Culture\nMemory bells." };
@@ -89,6 +89,65 @@ test("oversized edits are rejected without changing the entity", () => {
   const current = { ...entity, description: "x".repeat(3999) };
   assert.throws(() => applyProposal(current, proposed("entity", "update", { description: "x".repeat(4001) }, current), "edit"), /field limits/);
   assert.equal(current.description.length, 3999);
+});
+
+test("entity updates offer append for full descriptions and section rewrites", () => {
+  for (const operation of ["update", "patch"]) {
+    assert.equal(isEntityUpdate(proposed("entity", operation, {})), true);
+    assert.equal(isEntityUpdate(proposed("world", operation, {})), false);
+  }
+  assert.equal(isEntityUpdate(proposed("entity", "create", entity)), false);
+});
+
+test("append preserves entity lore and applies the other requested fields", () => {
+  const change = proposed("entity", "update", { description: "Additional lore.", tags: ["Revised"] });
+  const before = structuredClone(entity);
+  assert.deepEqual(applyEditorProposal(entity, change, "append").document, {
+    ...entity, tags: ["Revised"], description: entity.description + "\n\nAdditional lore.",
+  });
+  assert.equal(applyProposal(entity, change, "accept").description, "Additional lore.");
+  assert.deepEqual(entity, before);
+});
+
+test("append a rewritten section once at the end while retaining the original section", () => {
+  const section = "## History\nOld story.";
+  const replacement_section = "## History\nNew story.";
+  const change = proposed("entity", "patch", { section, replacement_section });
+  assert.equal(applyEditorProposal(entity, change, "append").document.description,
+    entity.description + "\n\n" + replacement_section);
+  assert.equal(applyProposal(entity, change, "accept").description,
+    entity.description.replace(section, replacement_section));
+  const unrelated = { ...entity, description: entity.description + "\n\n## Appearance\nA cloak." };
+  assert.equal(applyProposal(unrelated, change, "append").description,
+    unrelated.description + "\n\n" + replacement_section);
+});
+
+test("append protects changed descriptions, ambiguous sections, and document identity", () => {
+  const update = proposed("entity", "update", { description: "New story." });
+  assert.throws(() => applyProposal({ ...entity, description: "User edit." }, update, "append"), /draft has changed/);
+  const patch = proposed("entity", "patch", { section: "Old story.", replacement_section: "New story." });
+  assert.throws(() => applyProposal({ ...entity, description: "User edit." }, patch, "append"), /changed or is ambiguous/);
+  assert.throws(() => applyProposal({ ...entity, description: entity.description.repeat(2) }, patch, "append"), /ambiguous/);
+  assert.throws(() => applyProposal({ ...entity, id: "2" }, { ...update, base: { ...entity, id: "1" } }, "append"), /another document/);
+});
+
+test("append enforces the combined entity description limit and handles empty text", () => {
+  const current = { ...entity, description: "x".repeat(3990) };
+  for (const change of [
+    proposed("entity", "update", { description: "y".repeat(9) }, current),
+    proposed("entity", "patch", { section: current.description, replacement_section: "y".repeat(9) }, current),
+  ]) {
+    assert.throws(() => applyProposal(current, change, "append"), /field limits/);
+  }
+  const empty = { ...entity, description: "" };
+  assert.equal(applyProposal(empty, proposed("entity", "update", { description: "New lore." }, empty), "append").description, "New lore.");
+  assert.equal(applyProposal(entity, proposed("entity", "update", { description: "" }), "append").description, entity.description);
+  assert.deepEqual(applyProposal(entity, proposed("entity", "update", { tags: ["New"] }), "append"), { ...entity, tags: ["New"] });
+});
+
+test("append cannot be used for world changes or entity creation", () => {
+  assert.throws(() => applyProposal(world, proposed("world", "update", { description: "New lore." }), "append"), /only available for entity updates/);
+  assert.throws(() => applyProposal(entity, proposed("entity", "create", entity), "append"), /only available for entity updates/);
 });
 
 const relationContext = () => ({
