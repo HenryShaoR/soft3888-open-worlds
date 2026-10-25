@@ -188,10 +188,14 @@ Everyone automatically gets the roles of developer and tester
 ## Chengye Li (540016705)
 
 **Goals**
+- Keep maintaining the system to improve the overall usability and stability
+- Test for potential risks
 
 **Progress Made**
+- Routine maintenance applied
 
-**Blockers to Progress/Issues**
+**Blockers to Progress/Issues** 
+- NA
 
 ## Xuhao Qiu (540254949)
 
