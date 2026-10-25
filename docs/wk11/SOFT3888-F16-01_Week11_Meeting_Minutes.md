@@ -159,11 +159,13 @@ Everyone automatically gets the roles of developer and tester
 
 ## Ruiheng Shao (540760716)
 
-**Goals**
+**Goals** Finalise project
 
-**Progress Made**
+**Progress Made** 
 
-**Blockers to Progress/Issues**
+- Implement AI chatbot history
+
+**Blockers to Progress/Issues** NA
 
 ## Yuchen Liu (540761263)
 
