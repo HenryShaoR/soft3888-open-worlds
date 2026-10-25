@@ -181,11 +181,13 @@ Everyone automatically gets the roles of developer and tester
 
 ## Fudong Chen (540237920)
 
-**Goals**
+**Goals** Reprot writing and system testing
 
-**Progress Made**
+**Progress Made** 
+- draft the section 2
+- no unexpected behaviour from system test
 
-**Blockers to Progress/Issues**
+**Blockers to Progress/Issues** N/A
 
 ## Chengye Li (540016705)
 
