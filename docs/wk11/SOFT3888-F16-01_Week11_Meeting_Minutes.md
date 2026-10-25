@@ -200,10 +200,13 @@ Everyone automatically gets the roles of developer and tester
 ## Xuhao Qiu (540254949)
 
 **Goals**
+- Regression testing 
 
 **Progress Made**
+- everything is fine
 
 **Blockers to Progress/Issues**
+-NA
 
 ## Xiang Li (530216124)
 
