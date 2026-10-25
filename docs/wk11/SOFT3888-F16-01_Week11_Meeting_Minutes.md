@@ -211,10 +211,12 @@ Everyone automatically gets the roles of developer and tester
 ## Xiang Li (530216124)
 
 **Goals**
+- Ensure requirements and individual contributions are supported by repository evidence.
 
 **Progress Made**
+- Prepared and added the final report’s NFR subsection, covering security, usability, performance, reliability, data integrity and auditability.
+- Reviewed existing implementation and test evidence on GitHub for backend permissions, API logging and performance optimisations, distinguishing implemented mechanisms from unverified performance targets.
 
-**Blockers to Progress/Issues**
 
 ## Xieyu Huang (540313453)
 
