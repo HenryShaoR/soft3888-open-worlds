@@ -1,8 +1,8 @@
 """Isolate endpoint unit tests from the version service's SQL protocol.
 
-Version authorization, locking, preconditions and snapshot selection are tested
-against PostgreSQL in test_linear_versions_integration.py. These stubs let the
-existing queued-cursor tests continue testing payloads and content SQL.
+The service itself (authorization, locking, preconditions, snapshot selection)
+is covered by test_versions_service.py against a fake cursor. These stubs let
+the existing queued-cursor endpoint tests keep testing payloads and content SQL.
 """
 from contextlib import contextmanager
 from unittest.mock import patch
