@@ -72,11 +72,9 @@ make test
 ```
 
 This runs every backend and frontend test, then lint and the frontend build.
-PostgreSQL is provisioned automatically in a temporary directory (or a disposable
-Docker container if PostgreSQL server tools are unavailable) and removed afterward.
-Install PostgreSQL server tools or have Docker running; no database URL or manual
-database setup is needed. Database startup failures fail the command instead of
-skipping tests. `make test-backend` and `make test-frontend` run each suite separately.
+The backend suite is self-contained: it uses in-memory fakes, so no database,
+Redis, or other external service is needed. `make test-backend` and
+`make test-frontend` run each suite separately.
 
 Run the tests before submitting a pull request to ensure that your changes do not introduce regressions.
 

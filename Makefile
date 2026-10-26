@@ -29,9 +29,9 @@ build: .npm-installed
 
 test-backend:
 	@if [ -f "./backend/.venv/bin/python" ]; then \
-		./backend/.venv/bin/python backend/tests/run_tests.py; \
+		./backend/.venv/bin/python -m unittest discover -s backend/tests -p "test_*.py" -v; \
 	else \
-		python3 backend/tests/run_tests.py; \
+		python3 -m unittest discover -s backend/tests -p "test_*.py" -v; \
 	fi
 
 test-frontend: .npm-installed

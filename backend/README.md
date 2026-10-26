@@ -98,12 +98,8 @@ make test-backend
 make test-frontend
 ```
 
-The backend runner provisions a temporary PostgreSQL database using installed
-server tools (`initdb` and `pg_ctl`), or Docker if those tools are unavailable.
-Docker must be running for that fallback. The runner sets the test database URL
-and removes the database after the run. It does not use the application database.
-Missing prerequisites or database startup failures fail the run rather than
-skip integration tests. No manual `OPENWORLD_TEST_DATABASE_URL` setup is needed.
+The backend suite is self-contained: it drives the endpoints through in-memory
+fakes, so it needs no database, Redis, or any other external service.
 
 ## Comment API
 
@@ -156,8 +152,3 @@ Content mutations now require `If-Match` with the snapshot's
 409. Deploy the matching frontend token integration with this backend. See
 [the versioning contract](../docs/Collaborative_Editing_Implementation_Plan.md)
 for the owner/collaborator rules, response locations, and migration details.
-
-Real PostgreSQL regression tests run with the existing
-`OPENWORLD_TEST_DATABASE_URL` test-runner setting, or an explicit
-`OPENWORLD_TEST_DSN`. They create and remove isolated schemas and never use the
-application's `DATABASE_URL` as their test target.

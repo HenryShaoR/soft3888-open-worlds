@@ -21,6 +21,24 @@ with auth_dependency_fakes():
     from endpoint import users
 
 
+# The cache helpers resolve a Redis client lazily, so without this the endpoint
+# tests would read and write whatever Redis the environment points at.
+_cache_patches = [
+    patch.object(users, "get_cache", return_value=None),
+    patch.object(users, "set_cache", return_value=True),
+]
+
+
+def setUpModule():
+    for cache_patch in _cache_patches:
+        cache_patch.start()
+
+
+def tearDownModule():
+    for cache_patch in reversed(_cache_patches):
+        cache_patch.stop()
+
+
 class FakeRequest:
     def __init__(
         self,
