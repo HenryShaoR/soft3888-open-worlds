@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Logo from "../../assets/react.svg";
 
 export const authFieldClassName =
   "w-full rounded-xl border border-white/[0.08] bg-white/[0.065] px-4 py-3.5 text-base text-text-primary outline-none transition placeholder:text-text-subtle hover:bg-white/[0.08] focus:border-brand-primary/40 focus:bg-white/[0.09] focus:ring-4 focus:ring-brand-primary/10";
@@ -94,11 +95,7 @@ export default function AuthLayout({
 
           <div className="hidden w-full max-w-2xl lg:block">
             <div className="mb-7 flex items-center gap-3">
-              <img
-                src="/src/assets/react.svg"
-                alt="OpenWorld logo"
-                className="h-10 w-10 object-contain"
-              />
+              <img src={Logo} alt="Logo" className="w-10 h-10" />
 
               <span className="text-2xl font-semibold text-text-primary">
                 OpenWorld
