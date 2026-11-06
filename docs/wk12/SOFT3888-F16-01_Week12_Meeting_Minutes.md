@@ -173,16 +173,14 @@ The following are proposed follow-up actions. Owners and deadlines must be confi
 ## Ruiheng Shao (540760716)
 
 **Goals**
-
-To be completed by Ruiheng Shao.
+Client demo
 
 **Progress Made**
-
-To be completed by Ruiheng Shao.
+- preparing the slides
+- technical support
 
 **Blockers to Progress/Issues**
-
-To be completed by Ruiheng Shao.
+- unstable of the AI performance
 
 ## Yuchen Liu (540671263)
 
@@ -201,44 +199,42 @@ NA
 ## Fudong Chen (540237920)
 
 **Goals**
-
-To be completed by Fudong Chen.
+Host the client demo
 
 **Progress Made**
-
-To be completed by Fudong Chen.
+Talk about the project progress and testing strategy
 
 **Blockers to Progress/Issues**
 
-To be completed by Fudong Chen.
+NA
 
 ## Chengye Li (540016705)
 
 **Goals**
 
-To be completed by Chengye Li.
+Client demo
 
 **Progress Made**
 
-To be completed by Chengye Li.
+Praticipate the demo
 
 **Blockers to Progress/Issues**
 
-To be completed by Chengye Li.
+NA
 
 ## Xuhao Qiu (540254949)
 
 **Goals**
 
-To be completed by Xuhao Qiu.
+Client demo
 
 **Progress Made**
 
-To be completed by Xuhao Qiu.
+Praticipate the demo
 
 **Blockers to Progress/Issues**
 
-To be completed by Xuhao Qiu.
+NA
 
 ## Xiang Li (530216124)
 
@@ -257,12 +253,12 @@ To be completed by Xuhao Qiu.
 
 **Goals**
 
-To be completed by Xieyu Huang.
+Client demo
 
 **Progress Made**
 
-To be completed by Xieyu Huang.
+Praticipate the demo
 
 **Blockers to Progress/Issues**
 
-To be completed by Xieyu Huang.
+NA
