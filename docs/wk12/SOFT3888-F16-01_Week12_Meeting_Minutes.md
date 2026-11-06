@@ -188,15 +188,15 @@ To be completed by Ruiheng Shao.
 
 **Goals**
 
-To be completed by Yuchen Liu.
+Complete the presentation.
 
 **Progress Made**
 
-To be completed by Yuchen Liu.
+Presentation slide is completed.
 
 **Blockers to Progress/Issues**
 
-To be completed by Yuchen Liu.
+NA
 
 ## Fudong Chen (540237920)
 
