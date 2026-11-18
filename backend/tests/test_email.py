@@ -19,6 +19,7 @@ from util import import_real
 
 email_module = import_real("utils.email")
 GmailEmail = email_module.GmailEmail
+ResendEmail = email_module.ResendEmail
 EmailConfigError = email_module.EmailConfigError
 email_templates = import_real("utils.email_templates")
 access_shared_email = email_templates.access_shared_email
@@ -202,11 +203,53 @@ class SendTest(unittest.TestCase):
             server.send_message.assert_not_called()
 
 
+class ResendEmailTest(unittest.TestCase):
+    def test_reads_from_env_and_defaults_from_email(self):
+        with patch.dict(os.environ, {"RESEND_API_KEY": "re_test_123"}, clear=True):
+            client = ResendEmail.from_env()
+
+        self.assertEqual(client.api_key, "re_test_123")
+        self.assertIn("onboarding@resend.dev", client.from_email)
+
+    def test_raises_when_api_key_is_missing(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(EmailConfigError) as ctx:
+                ResendEmail.from_env()
+
+        self.assertIn("RESEND_API_KEY", str(ctx.exception))
+
+    def test_send_posts_payload_to_resend_api(self):
+        client = ResendEmail(api_key="re_test_123", from_email="OpenWorld <noreply@example.com>")
+        mock_response = MagicMock()
+
+        with patch("httpx.post", return_value=mock_response) as mock_post:
+            client.send(
+                "rider@example.com",
+                "Your code",
+                "123456",
+                html_body="<p>123456</p>",
+                inline_images={"logo": b"\x89PNG"},
+            )
+
+        mock_post.assert_called_once()
+        _, kwargs = mock_post.call_args
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer re_test_123")
+        self.assertEqual(kwargs["json"]["to"], ["rider@example.com"])
+        self.assertEqual(kwargs["json"]["subject"], "Your code")
+        self.assertEqual(kwargs["json"]["text"], "123456")
+        self.assertEqual(kwargs["json"]["html"], "<p>123456</p>")
+        self.assertEqual(kwargs["json"]["attachments"][0]["content_id"], "logo")
+        mock_response.raise_for_status.assert_called_once_with()
+
+
 class SendEmailHelperTest(unittest.TestCase):
+    def test_default_provider_is_resend(self):
+        self.assertIs(email_module.EMAIL_PROVIDER, ResendEmail)
+
     def test_builds_a_client_from_env_and_forwards_every_argument(self):
         client = MagicMock()
 
-        with patch.object(GmailEmail, "from_env", return_value=client) as mock_from_env:
+        with patch.object(ResendEmail, "from_env", return_value=client) as mock_from_env:
             email_module.send_email(
                 "rider@example.com",
                 "Your code",
@@ -224,8 +267,12 @@ class SendEmailHelperTest(unittest.TestCase):
             inline_images={"logo": b"\x89PNG"},
         )
 
-    def test_helper_never_opens_a_connection_of_its_own(self):
-        with patch.dict(os.environ, FULL_ENV, clear=True), patch("smtplib.SMTP") as mock_smtp:
+    def test_can_swap_to_gmail_provider_in_one_line(self):
+        with (
+            patch.object(email_module, "EMAIL_PROVIDER", GmailEmail),
+            patch.dict(os.environ, FULL_ENV, clear=True),
+            patch("smtplib.SMTP") as mock_smtp,
+        ):
             mock_smtp.return_value.__enter__.return_value = MagicMock()
             email_module.send_email("rider@example.com", "Your code", "123456")
 

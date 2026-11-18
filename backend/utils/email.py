@@ -1,9 +1,11 @@
+import base64
 import os
 import smtplib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from email.message import EmailMessage
 
+import httpx
 from dotenv import load_dotenv
 
 
@@ -108,6 +110,63 @@ class GmailEmail(Email):
         return message
 
 
+@dataclass
+class ResendEmail(Email):
+    api_key: str
+    from_email: str
+    api_url: str = "https://api.resend.com/emails"
+
+    @classmethod
+    def from_env(cls) -> "ResendEmail":
+        return cls(
+            api_key=_get_required_env("RESEND_API_KEY"),
+            from_email=os.getenv("RESEND_FROM_EMAIL", "OpenWorld <onboarding@resend.dev>"),
+            api_url=os.getenv("RESEND_API_URL", "https://api.resend.com/emails"),
+        )
+
+    def send(
+        self,
+        to_email: str,
+        subject: str,
+        body: str,
+        *,
+        html_body: str | None = None,
+        inline_images: dict[str, bytes] | None = None,
+    ) -> None:
+        payload: dict[str, object] = {
+            "from": self.from_email,
+            "to": [to_email],
+            "subject": subject,
+            "text": body,
+        }
+        if html_body:
+            payload["html"] = html_body
+        if inline_images:
+            payload["attachments"] = [
+                {
+                    "filename": f"{content_id}.png",
+                    "content": base64.b64encode(image).decode("ascii"),
+                    "content_id": content_id,
+                }
+                for content_id, image in inline_images.items()
+            ]
+
+        response = httpx.post(
+            self.api_url,
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=10.0,
+        )
+        response.raise_for_status()
+
+
+# One-line switch between ResendEmail and GmailEmail:
+EMAIL_PROVIDER: type[Email] = ResendEmail
+
+
 def send_email(
     to_email: str,
     subject: str,
@@ -116,7 +175,7 @@ def send_email(
     html_body: str | None = None,
     inline_images: dict[str, bytes] | None = None,
 ) -> None:
-    GmailEmail.from_env().send(
+    EMAIL_PROVIDER.from_env().send(
         to_email,
         subject,
         body,
