@@ -34,15 +34,16 @@ async def set_cache_control(request: Request, call_next):
 
 app.add_middleware(ETagCacheMiddleware)
 
+def _get_allowed_origins() -> list[str]:
+    raw = os.getenv("CORS_ALLOWED_ORIGINS", "")
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://openworld.ruihengshao.workers.dev",
-        "https://openworld.wibecoders.site",
-    ],
-    allow_origin_regex=r"^https://.*-openworld\.ruihengshao\.workers\.dev$",
+    allow_origins=_get_allowed_origins(),
+    allow_origin_regex=os.getenv("CORS_ALLOW_ORIGIN_REGEX", "").strip() or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

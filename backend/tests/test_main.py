@@ -1,6 +1,7 @@
 """Exercise the assembled ASGI app without database or Redis connections."""
 
 import importlib.util
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -29,6 +30,7 @@ class ApplicationTest(unittest.IsolatedAsyncioTestCase):
         modules = {name: load_file(name, backend / "utils" / filename) for name, filename in (
             ("utils.etag", "etag.py"), ("utils.http_cache", "http_cache.py"))}
         with auth_dependency_fakes(), patch.dict(sys.modules, modules), \
+                patch.dict(os.environ, {"CORS_ALLOW_ORIGIN_REGEX": r"^https?://(.*\.)?ruihengshao\.(com|workers\.dev)$"}), \
                 patch.object(fake_utils_rate_limiter, "enforce_ip_rate_limit", lambda: None, create=True):
             self.main = load_file("_main_under_test", backend / "main.py")
 
